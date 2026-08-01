@@ -49,7 +49,25 @@
 - [ ] Map hierarchy visualization
 
 ## Phase 7: Testing & Deployment
-- [ ] Ensure 80%+ code coverage
+- [x] Set up backend test suite (pytest, hermetic settings via tests/conftest.py)
+- [x] Set up frontend test suite (vitest + testing-library, jsdom)
+- [ ] Ensure 80%+ code coverage — currently backend 60%, frontend 41% (issue #4)
 - [ ] Set up CI/CD pipeline
-- [ ] Document deployment steps in deployment_tasks.md
+- [ ] Document deployment steps in deployment_tasks.md (issue #19)
 - [ ] Production environment configuration
+
+## Code review fixes (2026-08-02)
+
+Full findings tracked as GitHub issues #2-#20, indexed by epic #1.
+
+- [x] #2 Fix `AmbiguousForeignKeysError` on `ProcessMap.nodes`
+- [x] #6 Keep custom labels on start/end nodes in Mermaid export
+- [x] #7 Escape pipes, quotes and newlines in Mermaid labels
+- [x] #8 Use `screenToFlowPosition` for drag-drop placement
+- [ ] #3 Replace `pass` stubs with real endpoints
+- [ ] #5 Wire the frontend to the API
+- [ ] #9 Use `server_default` in migrations
+- [ ] #10 Move timestamps to `timestamptz`
+- [ ] #11-#15 Backend hygiene
+- [ ] #16-#18 Frontend and security
+- [ ] #19-#20 Documentation

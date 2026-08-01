@@ -40,7 +40,9 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     )
     creator: Mapped["User"] = relationship()
     swimlanes: Mapped[list["Swimlane"]] = relationship(back_populates="process_map")
-    nodes: Mapped[list["Node"]] = relationship(back_populates="process_map")
+    nodes: Mapped[list["Node"]] = relationship(
+        back_populates="process_map", foreign_keys="Node.map_id"
+    )
     edges: Mapped[list["Edge"]] = relationship(back_populates="process_map")
     improvement_areas: Mapped[list["ImprovementArea"]] = relationship(back_populates="process_map")
 

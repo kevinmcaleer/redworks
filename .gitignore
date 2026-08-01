@@ -28,7 +28,9 @@ build/
 # Testing
 .coverage
 htmlcov/
+coverage/
 .pytest_cache/
+.vitest/
 
 # Logs
 *.log

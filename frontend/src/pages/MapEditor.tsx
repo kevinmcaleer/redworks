@@ -2,11 +2,13 @@ import { useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   ReactFlow,
+  ReactFlowProvider,
   Controls,
   Background,
   applyNodeChanges,
   applyEdgeChanges,
   addEdge,
+  useReactFlow,
   BackgroundVariant,
 } from '@xyflow/react';
 import type { Node, Edge, OnNodesChange, OnEdgesChange, OnConnect } from '@xyflow/react';
@@ -64,8 +66,9 @@ const initialEdges: Edge[] = [
   { id: 'e5-6', source: '5', target: '6' },
 ];
 
-function MapEditor() {
+function MapEditorCanvas() {
   const { mapId: _mapId } = useParams();
+  const { screenToFlowPosition } = useReactFlow();
   const [nodes, setNodes] = useState<Node[]>(initialNodes);
   const [edges, setEdges] = useState<Edge[]>(initialEdges);
   const [mermaidCollapsed, setMermaidCollapsed] = useState(false);
@@ -97,10 +100,12 @@ function MapEditor() {
       const type = event.dataTransfer.getData('application/reactflow');
       if (!type) return;
 
-      const position = {
-        x: event.clientX - 250,
-        y: event.clientY - 100,
-      };
+      // Converts viewport coordinates to canvas coordinates, so the node lands
+      // under the cursor at any pan offset or zoom level.
+      const position = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      });
 
       const newNode: Node = {
         id: `${Date.now()}`,
@@ -111,7 +116,7 @@ function MapEditor() {
 
       setNodes((nds) => nds.concat(newNode));
     },
-    []
+    [screenToFlowPosition]
   );
 
   const mermaidCode = generateMermaid(nodes, edges);
@@ -141,6 +146,16 @@ function MapEditor() {
         onToggle={() => setMermaidCollapsed(!mermaidCollapsed)}
       />
     </div>
+  );
+}
+
+// useReactFlow needs a provider above it, and MapEditor owns the only ReactFlow
+// instance on the page.
+function MapEditor() {
+  return (
+    <ReactFlowProvider>
+      <MapEditorCanvas />
+    </ReactFlowProvider>
   );
 }
 
