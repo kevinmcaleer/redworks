@@ -1,0 +1,164 @@
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.main-content {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+.canvas-container {
+  flex: 1;
+  height: 100%;
+}
+
+.mermaid-pane {
+  width: 400px;
+  border-left: 1px solid #dee2e6;
+  display: flex;
+  flex-direction: column;
+  background: #f8f9fa;
+}
+
+.mermaid-pane.collapsed {
+  width: 40px;
+}
+
+.mermaid-pane-header {
+  padding: 0.5rem;
+  border-bottom: 1px solid #dee2e6;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mermaid-pane-content {
+  flex: 1;
+  overflow: auto;
+  padding: 1rem;
+}
+
+.mermaid-pane-content pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-size: 0.875rem;
+}
+
+.toolbar {
+  padding: 0.5rem;
+  border-bottom: 1px solid #dee2e6;
+  background: #fff;
+}
+
+.node-palette {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.node-palette-item {
+  padding: 0.5rem 1rem;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  cursor: grab;
+  background: #fff;
+  font-size: 0.875rem;
+}
+
+.node-palette-item:hover {
+  background: #e9ecef;
+}
+
+/* React Flow custom styles */
+.react-flow__node {
+  font-size: 12px;
+}
+
+.react-flow__node-start,
+.react-flow__node-end {
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.react-flow__node-start {
+  background: #28a745;
+  color: white;
+  border: 2px solid #1e7e34;
+}
+
+.react-flow__node-end {
+  background: #dc3545;
+  color: white;
+  border: 2px solid #bd2130;
+}
+
+.react-flow__node-task {
+  background: #fff;
+  border: 2px solid #007bff;
+  border-radius: 8px;
+  padding: 10px 20px;
+  min-width: 120px;
+  text-align: center;
+}
+
+.react-flow__node-decision {
+  background: #fff;
+  border: 2px solid #ffc107;
+  transform: rotate(45deg);
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.react-flow__node-decision .node-label {
+  transform: rotate(-45deg);
+}
+
+.react-flow__node-system {
+  background: #e9ecef;
+  border: 2px solid #6c757d;
+  border-radius: 4px;
+  padding: 10px 20px;
+  min-width: 120px;
+  text-align: center;
+}
+
+.react-flow__node-subprocess {
+  background: #fff;
+  border: 2px solid #007bff;
+  border-radius: 8px;
+  padding: 10px 20px;
+  min-width: 120px;
+  text-align: center;
+  border-style: double;
+  border-width: 4px;
+}
+
+.swimlane {
+  background: rgba(0, 123, 255, 0.05);
+  border: 1px dashed #007bff;
+  border-radius: 4px;
+}
+
+.swimlane-header {
+  background: #007bff;
+  color: white;
+  padding: 0.5rem;
+  font-weight: bold;
+}

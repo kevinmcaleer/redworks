@@ -1,0 +1,200 @@
+// Redworks Database Schema
+// BPMN Process Mapping Tool
+
+// ============================================
+// AUTHENTICATION & MULTI-TENANCY
+// ============================================
+
+Table organizations {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name varchar(255) [not null]
+  slug varchar(100) [unique, not null]
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+}
+
+Table teams {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null]
+  name varchar(255) [not null]
+  description text
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+
+  indexes {
+    (organization_id, name) [unique]
+  }
+}
+
+Table users {
+  id uuid [pk, default: `gen_random_uuid()`]
+  email varchar(255) [unique, not null]
+  password_hash varchar(255) [note: 'null if OAuth-only user']
+  display_name varchar(255)
+  avatar_url varchar(500)
+  is_active boolean [default: true]
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+}
+
+Table oauth_accounts {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id, not null]
+  provider varchar(50) [not null, note: 'google, microsoft, etc.']
+  provider_user_id varchar(255) [not null]
+  access_token text
+  refresh_token text
+  token_expires_at timestamp
+  created_at timestamp [default: `now()`]
+
+  indexes {
+    (provider, provider_user_id) [unique]
+  }
+}
+
+// User membership in organizations with role
+Table organization_members {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null]
+  user_id uuid [ref: > users.id, not null]
+  role varchar(50) [not null, note: 'owner, admin, member']
+  created_at timestamp [default: `now()`]
+
+  indexes {
+    (organization_id, user_id) [unique]
+  }
+}
+
+// User membership in teams
+Table team_members {
+  id uuid [pk, default: `gen_random_uuid()`]
+  team_id uuid [ref: > teams.id, not null]
+  user_id uuid [ref: > users.id, not null]
+  role varchar(50) [not null, note: 'lead, member']
+  created_at timestamp [default: `now()`]
+
+  indexes {
+    (team_id, user_id) [unique]
+  }
+}
+
+// ============================================
+// PROCESS MAPS
+// ============================================
+
+Table process_maps {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null]
+  team_id uuid [ref: > teams.id, note: 'optional - can be org-wide']
+  parent_map_id uuid [ref: > process_maps.id, note: 'for hierarchy/sub-processes']
+  created_by uuid [ref: > users.id, not null]
+
+  name varchar(255) [not null]
+  description text
+  version int [default: 1]
+  status varchar(50) [default: 'draft', note: 'draft, published, archived']
+
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+
+  indexes {
+    organization_id
+    parent_map_id
+    (organization_id, name) [unique]
+  }
+}
+
+Table swimlanes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  map_id uuid [ref: > process_maps.id, not null]
+
+  name varchar(255) [not null]
+  role varchar(255) [note: 'role/department responsible']
+  color varchar(7) [note: 'hex color code']
+  order_index int [not null, default: 0]
+
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+
+  indexes {
+    map_id
+    (map_id, order_index) [unique]
+  }
+}
+
+Table nodes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  map_id uuid [ref: > process_maps.id, not null]
+  swimlane_id uuid [ref: > swimlanes.id, note: 'optional - node can be outside swimlane']
+
+  type varchar(50) [not null, note: 'start, end, task, decision, system, subprocess, gateway']
+  label varchar(500)
+  description text
+
+  position_x float [not null]
+  position_y float [not null]
+  width float
+  height float
+
+  // For subprocess nodes - link to another map
+  linked_map_id uuid [ref: > process_maps.id]
+
+  // Flexible metadata storage
+  data jsonb [default: '{}', note: 'additional node-specific data']
+
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+
+  indexes {
+    map_id
+    swimlane_id
+    type
+  }
+}
+
+Table edges {
+  id uuid [pk, default: `gen_random_uuid()`]
+  map_id uuid [ref: > process_maps.id, not null]
+
+  source_node_id uuid [ref: > nodes.id, not null]
+  target_node_id uuid [ref: > nodes.id, not null]
+
+  label varchar(255) [note: 'e.g., Yes/No for decision branches']
+  edge_type varchar(50) [default: 'default', note: 'default, conditional, exception']
+
+  // Optional waypoints for curved/routed edges
+  waypoints jsonb [default: '[]']
+
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+
+  indexes {
+    map_id
+    source_node_id
+    target_node_id
+  }
+}
+
+// ============================================
+// IMPROVEMENT TRACKING
+// ============================================
+
+Table improvement_areas {
+  id uuid [pk, default: `gen_random_uuid()`]
+  map_id uuid [ref: > process_maps.id, not null]
+  node_id uuid [ref: > nodes.id, note: 'optional - can be map-wide']
+
+  title varchar(255) [not null]
+  description text
+  priority varchar(50) [default: 'medium', note: 'low, medium, high, critical']
+  status varchar(50) [default: 'identified', note: 'identified, in_progress, resolved']
+
+  created_by uuid [ref: > users.id, not null]
+  created_at timestamp [default: `now()`]
+  updated_at timestamp [default: `now()`]
+
+  indexes {
+    map_id
+    status
+  }
+}

@@ -1,0 +1,54 @@
+import uuid
+from typing import Optional
+
+from sqlalchemy import String, Text, Integer, ForeignKey, UniqueConstraint
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+from app.models.base import UUIDMixin, TimestampMixin
+
+
+class ProcessMap(Base, UUIDMixin, TimestampMixin):
+    __tablename__ = "process_maps"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "name", name="uq_map_org_name"),
+    )
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    team_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id"), nullable=True
+    )
+    parent_map_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("process_maps.id"), nullable=True, index=True
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(50), default="draft")
+
+    organization: Mapped["Organization"] = relationship(back_populates="process_maps")
+    team: Mapped[Optional["Team"]] = relationship(back_populates="process_maps")
+    parent_map: Mapped[Optional["ProcessMap"]] = relationship(
+        remote_side="ProcessMap.id", backref="child_maps"
+    )
+    creator: Mapped["User"] = relationship()
+    swimlanes: Mapped[list["Swimlane"]] = relationship(back_populates="process_map")
+    nodes: Mapped[list["Node"]] = relationship(back_populates="process_map")
+    edges: Mapped[list["Edge"]] = relationship(back_populates="process_map")
+    improvement_areas: Mapped[list["ImprovementArea"]] = relationship(back_populates="process_map")
+
+
+from app.models.organization import Organization
+from app.models.team import Team
+from app.models.user import User
+from app.models.swimlane import Swimlane
+from app.models.node import Node
+from app.models.edge import Edge
+from app.models.improvement import ImprovementArea
