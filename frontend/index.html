@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>redworks — Process Mapping</title>
+
+  <!-- bpmn-js styles (vendored for offline / local-first use) -->
+  <link rel="stylesheet" href="/vendor/assets/diagram-js.css" />
+  <link rel="stylesheet" href="/vendor/assets/bpmn-js.css" />
+  <link rel="stylesheet" href="/vendor/assets/bpmn-font/css/bpmn-embedded.css" />
+
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">◆</span> redworks
+      <span class="brand-sub">Process Mapping</span>
+    </div>
+    <div class="topbar-actions">
+      <span id="save-status" class="save-status"></span>
+      <button id="btn-save" class="btn btn-primary" disabled>Save</button>
+      <button id="btn-pdf" class="btn" disabled>Export PDF</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <h2>Processes</h2>
+        <button id="btn-new" class="btn btn-small">+ New</button>
+      </div>
+      <ul id="process-list" class="process-list"></ul>
+    </aside>
+
+    <main class="workspace">
+      <div id="meta-bar" class="meta-bar hidden">
+        <input id="proc-name" class="proc-name" placeholder="Process name" />
+        <label class="meta-field">
+          Level
+          <select id="proc-level">
+            <option value="1">1 — Overview</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5 — Click level</option>
+          </select>
+        </label>
+        <input id="proc-desc" class="proc-desc" placeholder="Description (optional)" />
+      </div>
+
+      <div id="canvas" class="canvas"></div>
+
+      <div id="empty-state" class="empty-state">
+        <div>
+          <h1>No process selected</h1>
+          <p>Create a new process or pick one from the left to start mapping.</p>
+          <button id="btn-new-empty" class="btn btn-primary">+ New Process</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- bpmn-js modeler bundle (exposes window.BpmnJS) -->
+  <script src="/vendor/bpmn-modeler.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

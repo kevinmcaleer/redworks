@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Launch the redworks app. Open http://127.0.0.1:8000 in your browser.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+if [ ! -d .venv ]; then
+  python3 -m venv .venv
+  ./.venv/bin/pip install --upgrade pip
+  ./.venv/bin/pip install -r requirements.txt
+fi
+
+exec ./.venv/bin/uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
