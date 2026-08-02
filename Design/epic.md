@@ -133,9 +133,46 @@ Required configuration (see `.env.example`):
 - `OAUTH_GOOGLE_CLIENT_ID` / `OAUTH_GOOGLE_CLIENT_SECRET`
 - `OAUTH_MICROSOFT_CLIENT_ID` / `OAUTH_MICROSOFT_CLIENT_SECRET`
 
+## North Star: IBM Blueworks Live Parity
+
+Redworks is explicitly modelled on IBM Blueworks Live, and the goal is
+eventual feature parity (decided 2026-08-02). The delivery roadmap lives as
+19 sequenced sub-issues of GitHub epic #1 (issues #21-#39), built from a
+sourced 98-feature survey of Blueworks Live:
+
+1. **Foundation** (#21-#24) — real API + tests, wired persistent canvas,
+   auth (httpOnly JWT + OAuth + recovery), organizations/roles/deployment
+2. **Modeling core** (#25-#29) — the signature Discovery Map ↔ Process
+   Diagram dual view, one-click Create Diagram with constrained auto-layout,
+   Blueworks' curated BPMN vocabulary, power editing, process hierarchy
+3. **Documentation & lifecycle** (#30-#33) — per-element business
+   properties, Documentation view + glossary, snapshots/publishing with
+   revision history, Analyze mode + playbacks
+4. **Scale & multiplayer** (#34-#36) — spaces/Library/search, comments and
+   activity stream, real-time co-editing
+5. **Interchange & decisions** (#37-#39) — Word/PDF/Excel exports,
+   BPMN 2.0 round-trip, DMN-style decision artifacts
+
+Architectural decisions locked by the roadmap:
+
+- **Interim identity (until #23):** a migration seeds a default org + system
+  user; `get_current_user` is stubbed. #23 migrates ownership to the first
+  registered admin.
+- **Persistence contract (#21):** per-entity CRUD plus a version-checked
+  transactional canvas-save endpoint; real-time ops (#36) build on the same
+  version field.
+- **Node vocabulary (#25):** one-time refactor to kind + subtype columns
+  with an explicit remapping; later chunks extend data, never restructure.
+- **Snapshots (#32):** payloads carry a `schema_version` so later chunks can
+  extend them without stranding old snapshots.
+- **Diagram sync stance:** discovery-map edits after Create Diagram do NOT
+  auto-propagate — this matches verified Blueworks behaviour.
+
 ## Notes
 
-- Mermaid export is "best effort" - native Mermaid lacks true swimlane support
+- Mermaid export is "best effort" - native Mermaid lacks true swimlane support.
+  It is a deliberate Redworks differentiator (Blueworks has no equivalent)
+  and stays through parity.
 - Canvas visual editor is the authoritative source for map data
 - All database changes must be managed via Alembic migrations
 - Minimum 80% test coverage required
