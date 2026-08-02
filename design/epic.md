@@ -186,6 +186,48 @@ never inlined in Python. Everything the API needs today is expressible through
 the ORM; `map_element_counts.sql` is the worked example and is executed by a
 test so it cannot silently rot.
 
+## Frontend
+
+React 19 + TypeScript + Vite, Bootstrap via react-bootstrap, React Flow
+(`@xyflow/react`) for the canvas. `npm test` runs eslint then vitest; `npm run
+coverage` enforces 80% on statements, branches, functions and lines.
+
+### Canvas editing
+
+`useCanvas(mapId)` owns the persistence lifecycle — load, debounced save,
+conflict recovery — so `MapEditor` stays presentational:
+
+- **Debounced autosave.** An edit marks the canvas dirty and schedules a save
+  800ms later; rapid edits coalesce into one request. The toolbar shows
+  idle / unsaved / saving / saved / conflict / error.
+- **Conflict recovery.** A 409 puts the editor in a conflict state that stops
+  autosaving entirely — retrying would either fail again or, once the version
+  moved on, overwrite the other editor's work. The user resolves it by
+  reloading, which discards local edits and re-reads the server's copy.
+- **Id reconciliation.** A full-replace save issues fresh ids, so
+  `applySaveResult` rewrites client ids (and both endpoints of every edge) to
+  the ids the server assigned. Without it the canvas drifts from the database.
+- **What counts as an edit.** Only add / remove / replace / drag-end. React
+  Flow's mount-time `dimensions` measurement and plain selection are ignored,
+  otherwise merely opening a map would autosave it and bump the version.
+
+### Swimlanes
+
+Lanes render as horizontal bands (`LANE_HEIGHT` = 180px) behind the canvas, and
+a node belongs to whichever band it sits in — dragging a node into a lane *is*
+the assignment. Roadmap 06 (#26) replaces this with the full Blueworks
+constrained grid and participant coupling; bands are the honest minimum until
+then.
+
+### Mermaid pane
+
+Renders the live diagram with a source toggle, plus copy-to-clipboard that
+reports failure (the Clipboard API is unavailable on insecure origins). Node
+ids become short aliases `n1`, `n2`, … because raw ids are UUIDs once a map is
+saved, which makes the source unreadable. `frontend/src/utils/mermaidGenerator.ts`
+and `backend/app/services/mermaid.py` are deliberate mirrors, each with
+equivalent tests so a drift between them fails a build.
+
 ## North Star: IBM Blueworks Live Parity
 
 Redworks is explicitly modelled on IBM Blueworks Live, and the goal is

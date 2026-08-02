@@ -154,11 +154,38 @@ html, body, #root {
   background: rgba(0, 123, 255, 0.05);
   border: 1px dashed #007bff;
   border-radius: 4px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.swimlane-selected {
+  background: rgba(0, 123, 255, 0.12);
+  border-style: solid;
 }
 
 .swimlane-header {
   background: #007bff;
   color: white;
-  padding: 0.5rem;
+  padding: 0.35rem 0.75rem;
   font-weight: bold;
+  font-size: 0.85rem;
+  display: inline-block;
+  border-bottom-right-radius: 4px;
+}
+
+.swimlane-role {
+  font-weight: normal;
+  opacity: 0.85;
+}
+
+.mermaid-diagram {
+  display: flex;
+  justify-content: center;
+}
+
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
 }

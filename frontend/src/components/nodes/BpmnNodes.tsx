@@ -1,68 +1,63 @@
 import { Handle, Position } from '@xyflow/react';
 import type { NodeProps } from '@xyflow/react';
 
-function StartNode(_props: NodeProps) {
+function label(props: NodeProps): string {
+  return (props.data?.label as string) ?? '';
+}
+
+export function StartNode(props: NodeProps) {
   return (
-    <div className="react-flow__node-start">
+    <div className="react-flow__node-start" title={label(props)}>
       <Handle type="source" position={Position.Right} />
     </div>
   );
 }
 
-function EndNode(_props: NodeProps) {
+export function EndNode(props: NodeProps) {
   return (
-    <div className="react-flow__node-end">
+    <div className="react-flow__node-end" title={label(props)}>
       <Handle type="target" position={Position.Left} />
     </div>
   );
 }
 
-function TaskNode({ data }: NodeProps) {
+export function TaskNode(props: NodeProps) {
   return (
     <div className="react-flow__node-task">
       <Handle type="target" position={Position.Left} />
-      <div>{data.label as string}</div>
+      <div>{label(props)}</div>
       <Handle type="source" position={Position.Right} />
     </div>
   );
 }
 
-function DecisionNode({ data }: NodeProps) {
+export function DecisionNode(props: NodeProps) {
   return (
     <div className="react-flow__node-decision">
       <Handle type="target" position={Position.Left} style={{ left: -5 }} />
-      <div className="node-label">{data.label as string}</div>
+      <div className="node-label">{label(props)}</div>
       <Handle type="source" position={Position.Right} id="yes" style={{ right: -5 }} />
       <Handle type="source" position={Position.Bottom} id="no" style={{ bottom: -5 }} />
     </div>
   );
 }
 
-function SystemNode({ data }: NodeProps) {
+export function SystemNode(props: NodeProps) {
   return (
     <div className="react-flow__node-system">
       <Handle type="target" position={Position.Left} />
-      <div>{data.label as string}</div>
+      <div>{label(props)}</div>
       <Handle type="source" position={Position.Right} />
     </div>
   );
 }
 
-function SubprocessNode({ data }: NodeProps) {
+export function SubprocessNode(props: NodeProps) {
   return (
     <div className="react-flow__node-subprocess">
       <Handle type="target" position={Position.Left} />
-      <div>{data.label as string}</div>
+      <div>{label(props)}</div>
       <Handle type="source" position={Position.Right} />
     </div>
   );
 }
-
-export const nodeTypes = {
-  start: StartNode,
-  end: EndNode,
-  task: TaskNode,
-  decision: DecisionNode,
-  system: SystemNode,
-  subprocess: SubprocessNode,
-};

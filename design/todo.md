@@ -30,16 +30,17 @@
 ## Phase 4: Frontend - Canvas Editor
 - [x] Set up React Flow canvas component
 - [x] Create BPMN node types (start, end, task, decision, system, subprocess)
-- [ ] Implement swimlane rendering
+- [x] Implement swimlane rendering (bands; full grid in #26)
 - [x] Implement drag-drop node creation
 - [x] Implement edge connections
-- [ ] Implement subprocess linking (drill-down navigation)
-- [ ] Save/load map state to API
+- [x] Save/load map state to API (debounced, with 409 conflict recovery)
+- [ ] Implement subprocess linking (drill-down navigation) — #29
 
 ## Phase 5: Frontend - Mermaid Pane
 - [x] Create collapsible code editor panel
 - [x] Implement canvas-to-mermaid conversion
 - [x] Live sync on canvas changes
+- [x] Render the diagram, not just the source (toggle between the two)
 - [x] Copy-to-clipboard functionality
 
 ## Phase 6: Frontend - UI/UX
@@ -53,7 +54,7 @@
 ## Phase 7: Testing & Deployment
 - [x] Set up backend test suite (pytest, hermetic settings via tests/conftest.py)
 - [x] Set up frontend test suite (vitest + testing-library, jsdom)
-- [ ] Ensure 80%+ code coverage — currently backend 60%, frontend 41% (issue #4)
+- [x] Ensure 80%+ code coverage — backend 99%, frontend 89% (issue #4)
 - [ ] Set up CI/CD pipeline
 - [ ] Document deployment steps in deployment_tasks.md (issue #19)
 - [ ] Production environment configuration
@@ -75,9 +76,11 @@ Full findings tracked as GitHub issues #2-#20, indexed by epic #1.
 - [x] #14 Model imports under `TYPE_CHECKING`
 - [x] #15 No trailing-slash 307s (`redirect_slashes=False`)
 - [x] #20 `.sql` file convention (`backend/app/sql/`)
-- [ ] #4 80% coverage — backend done (99%); frontend closes with #22
-- [ ] #5 Wire the frontend to the API — Roadmap 02 (#22)
-- [ ] #16-#18 Frontend and security
+- [x] #4 80% coverage — backend 99%, frontend 89%
+- [x] #5 Wire the frontend to the API
+- [x] #17 eslint clean, and lint now runs as part of `npm test`
+- [x] #18 Mermaid pane renders a diagram with a source toggle
+- [ ] #16 JWT storage decision — Roadmap 03 (#23)
 - [ ] #19 deployment_tasks documentation — Roadmap 04 (#24)
 
 ## Blueworks-parity roadmap (2026-08-02)
@@ -90,7 +93,9 @@ that absorbs them (#21: backend, #22: frontend, #23: auth, #24: orgs/deploy).
 
 Phases (each issue carries full scope, schema changes and acceptance criteria):
 
-- [ ] #21-#24 Foundation: real API, wired frontend, auth, orgs & deployment
+- [x] #21 Real backend: API, hygiene & tests
+- [x] #22 Wired frontend: persistent canvas end-to-end
+- [ ] #23-#24 Auth, orgs & deployment
 - [ ] #25-#29 Modeling core: Discovery Map, Create Diagram + auto-layout,
       full BPMN vocabulary, power editing, process hierarchy
 - [ ] #30-#33 Documentation & lifecycle: properties, glossary,

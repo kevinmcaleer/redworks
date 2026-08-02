@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   ReactFlow,
@@ -11,81 +11,58 @@ import {
   useReactFlow,
   BackgroundVariant,
 } from '@xyflow/react';
-import type { Node, Edge, OnNodesChange, OnEdgesChange, OnConnect } from '@xyflow/react';
+import type { Node, OnConnect, OnEdgesChange, OnNodesChange } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { Alert, Button, Spinner } from 'react-bootstrap';
 import Toolbar from '../components/Toolbar';
 import MermaidPane from '../components/MermaidPane';
 import { nodeTypes } from '../components/nodes';
 import { generateMermaid } from '../utils/mermaidGenerator';
-
-const initialNodes: Node[] = [
-  {
-    id: '1',
-    type: 'start',
-    position: { x: 100, y: 200 },
-    data: { label: 'Start' },
-  },
-  {
-    id: '2',
-    type: 'task',
-    position: { x: 250, y: 200 },
-    data: { label: 'Review Request' },
-  },
-  {
-    id: '3',
-    type: 'decision',
-    position: { x: 450, y: 200 },
-    data: { label: 'Approved?' },
-  },
-  {
-    id: '4',
-    type: 'task',
-    position: { x: 650, y: 100 },
-    data: { label: 'Process Order' },
-  },
-  {
-    id: '5',
-    type: 'task',
-    position: { x: 650, y: 300 },
-    data: { label: 'Send Rejection' },
-  },
-  {
-    id: '6',
-    type: 'end',
-    position: { x: 850, y: 200 },
-    data: { label: 'End' },
-  },
-];
-
-const initialEdges: Edge[] = [
-  { id: 'e1-2', source: '1', target: '2' },
-  { id: 'e2-3', source: '2', target: '3' },
-  { id: 'e3-4', source: '3', target: '4', label: 'Yes' },
-  { id: 'e3-5', source: '3', target: '5', label: 'No' },
-  { id: 'e4-6', source: '4', target: '6' },
-  { id: 'e5-6', source: '5', target: '6' },
-];
+import { isLaneNode, isUserEdit, LANE_HEIGHT, laneNodeId } from '../utils/canvasMapper';
+import { useCanvas } from '../hooks/useCanvas';
 
 function MapEditorCanvas() {
-  const { mapId: _mapId } = useParams();
+  const { mapId } = useParams();
   const { screenToFlowPosition } = useReactFlow();
-  const [nodes, setNodes] = useState<Node[]>(initialNodes);
-  const [edges, setEdges] = useState<Edge[]>(initialEdges);
   const [mermaidCollapsed, setMermaidCollapsed] = useState(false);
 
+  const {
+    map,
+    nodes,
+    edges,
+    setNodes,
+    setEdges,
+    loading,
+    loadError,
+    saveState,
+    saveError,
+    markDirty,
+    saveNow,
+    reload,
+  } = useCanvas(mapId);
+
   const onNodesChange: OnNodesChange = useCallback(
-    (changes) => setNodes((nds) => applyNodeChanges(changes, nds)),
-    []
+    (changes) => {
+      setNodes((nds) => applyNodeChanges(changes, nds));
+      if (changes.some(isUserEdit)) markDirty();
+    },
+    [setNodes, markDirty]
   );
 
   const onEdgesChange: OnEdgesChange = useCallback(
-    (changes) => setEdges((eds) => applyEdgeChanges(changes, eds)),
-    []
+    (changes) => {
+      setEdges((eds) => applyEdgeChanges(changes, eds));
+      if (changes.some(isUserEdit)) markDirty();
+    },
+    [setEdges, markDirty]
   );
 
   const onConnect: OnConnect = useCallback(
-    (connection) => setEdges((eds) => addEdge(connection, eds)),
-    []
+    (connection) => {
+      setEdges((eds) => addEdge(connection, eds));
+      markDirty();
+    },
+    [setEdges, markDirty]
   );
 
   const onDragOver = useCallback((event: React.DragEvent) => {
@@ -108,37 +85,105 @@ function MapEditorCanvas() {
       });
 
       const newNode: Node = {
-        id: `${Date.now()}`,
+        id: `new-${crypto.randomUUID()}`,
         type,
         position,
         data: { label: type.charAt(0).toUpperCase() + type.slice(1) },
       };
 
       setNodes((nds) => nds.concat(newNode));
+      markDirty();
     },
-    [screenToFlowPosition]
+    [screenToFlowPosition, setNodes, markDirty]
   );
 
-  const mermaidCode = generateMermaid(nodes, edges);
+  const onAddSwimlane = useCallback(() => {
+    setNodes((nds) => {
+      const laneCount = nds.filter(isLaneNode).length;
+      const lane: Node = {
+        id: laneNodeId(`new-${crypto.randomUUID()}`),
+        type: 'swimlane',
+        position: { x: 0, y: laneCount * LANE_HEIGHT },
+        draggable: false,
+        selectable: true,
+        deletable: true,
+        zIndex: -1,
+        style: { width: 2400, height: LANE_HEIGHT },
+        data: {
+          label: `Lane ${laneCount + 1}`,
+          color: null,
+          role: null,
+          orderIndex: laneCount,
+        },
+      };
+      return [lane, ...nds];
+    });
+    markDirty();
+  }, [setNodes, markDirty]);
+
+  if (loading) {
+    return (
+      <div className="d-flex flex-column align-items-center justify-content-center h-100 w-100">
+        <Spinner animation="border" role="status" />
+        <p className="text-muted mt-2">Loading canvas…</p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <Alert variant="danger" className="m-4">
+        {loadError}{' '}
+        <Button variant="link" size="sm" className="p-0 align-baseline" onClick={() => void reload()}>
+          Try again
+        </Button>
+      </Alert>
+    );
+  }
+
+  const flowNodes = nodes.filter((n) => !isLaneNode(n));
+  const mermaidCode = generateMermaid(flowNodes, edges);
 
   return (
     <div className="main-content">
-      <div className="canvas-container">
-        <Toolbar />
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          onDragOver={onDragOver}
-          onDrop={onDrop}
-          nodeTypes={nodeTypes}
-          fitView
-        >
-          <Controls />
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-        </ReactFlow>
+      <div className="canvas-container d-flex flex-column">
+        <Toolbar
+          mapName={map?.name ?? 'Untitled map'}
+          saveState={saveState}
+          errorMessage={saveError}
+          onAddSwimlane={onAddSwimlane}
+          onSaveNow={() => void saveNow()}
+        />
+
+        {saveState === 'conflict' && (
+          <Alert variant="warning" className="m-0 rounded-0 d-flex align-items-center gap-3">
+            <div className="flex-grow-1">
+              <strong>Someone else saved this map first.</strong>{' '}
+              {saveError || 'Your changes were not applied.'} Reloading discards your
+              unsaved edits.
+            </div>
+            <Button variant="warning" size="sm" onClick={() => void reload()}>
+              Reload from server
+            </Button>
+          </Alert>
+        )}
+
+        <div className="flex-grow-1">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+            nodeTypes={nodeTypes}
+            fitView
+          >
+            <Controls />
+            <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+          </ReactFlow>
+        </div>
       </div>
       <MermaidPane
         code={mermaidCode}

@@ -53,9 +53,9 @@ describe('generateMermaid', () => {
     });
 
     it('keeps a renamed end node label', () => {
-      const output = generateMermaid([node('n2', 'end', 'Order shipped')], []);
+      const output = generateMermaid([node('e', 'end', 'Order shipped')], []);
 
-      expect(output).toContain('n2(("Order shipped"))');
+      expect(output).toContain('n1(("Order shipped"))');
       expect(output).not.toContain('"End"');
     });
   });
@@ -64,13 +64,16 @@ describe('generateMermaid', () => {
   // pipe terminated the label early and broke the diagram.
   describe('label escaping', () => {
     it('quotes edge labels', () => {
-      expect(generateMermaid([], [edge('a', 'b', 'Yes')])).toContain('a -->|"Yes"| b');
+      const nodes = [node('a', 'task', 'A'), node('b', 'task', 'B')];
+
+      expect(generateMermaid(nodes, [edge('a', 'b', 'Yes')])).toContain('n1 -->|"Yes"| n2');
     });
 
     it('escapes a pipe in an edge label', () => {
-      const output = generateMermaid([], [edge('a', 'b', 'Yes | fast track')]);
+      const nodes = [node('a', 'task', 'A'), node('b', 'task', 'B')];
+      const output = generateMermaid(nodes, [edge('a', 'b', 'Yes | fast track')]);
 
-      expect(output).toContain('a -->|"Yes #124; fast track"| b');
+      expect(output).toContain('n1 -->|"Yes #124; fast track"| n2');
       expect(output.split('-->')[1]).not.toContain('| fast track');
     });
 
@@ -93,9 +96,10 @@ describe('generateMermaid', () => {
     });
 
     it('collapses carriage returns in edge labels', () => {
-      const output = generateMermaid([], [edge('a', 'b', 'Yes\r\nreally')]);
+      const nodes = [node('a', 'task', 'A'), node('b', 'task', 'B')];
+      const output = generateMermaid(nodes, [edge('a', 'b', 'Yes\r\nreally')]);
 
-      expect(output).toContain('a -->|"Yes really"| b');
+      expect(output).toContain('n1 -->|"Yes really"| n2');
     });
 
     it('trims surrounding whitespace', () => {
@@ -105,7 +109,16 @@ describe('generateMermaid', () => {
 
   describe('edges', () => {
     it('renders an unlabelled edge without pipes', () => {
-      expect(generateMermaid([], [edge('a', 'b')])).toContain('a --> b');
+      const nodes = [node('a', 'task', 'A'), node('b', 'task', 'B')];
+
+      expect(generateMermaid(nodes, [edge('a', 'b')])).toContain('n1 --> n2');
+    });
+
+    it('drops an edge whose endpoints are not on the canvas', () => {
+      // Otherwise the output references an alias that was never defined.
+      expect(generateMermaid([node('a', 'task', 'A')], [edge('a', 'ghost')])).not.toContain(
+        '-->'
+      );
     });
 
     it('renders yes/no branches from a decision', () => {
@@ -114,26 +127,39 @@ describe('generateMermaid', () => {
         [edge('d', 'y', 'Yes'), edge('d', 'n', 'No')]
       );
 
-      expect(output).toContain('d -->|"Yes"| y');
-      expect(output).toContain('d -->|"No"| n');
+      expect(output).toContain('n1 -->|"Yes"| n2');
+      expect(output).toContain('n1 -->|"No"| n3');
     });
   });
 
   it('renders a full flow with nodes then edges', () => {
+    // Ids become short aliases: raw ids are UUIDs once a map is saved, which
+    // makes the source unreadable and useless to paste elsewhere.
     const output = generateMermaid(
-      [node('1', 'start', 'Start'), node('2', 'task', 'Review'), node('3', 'end', 'End')],
-      [edge('1', '2'), edge('2', '3', 'Done')]
+      [
+        node('4614ed14-95b6-4f51-8faa-69948da0524f', 'start', 'Start'),
+        node('20230c0d-6032-4c2d-aab4-947e70d79308', 'task', 'Review'),
+        node('e14b5db9-d829-4949-b4d9-2eac8576eb01', 'end', 'End'),
+      ],
+      [
+        edge('4614ed14-95b6-4f51-8faa-69948da0524f', '20230c0d-6032-4c2d-aab4-947e70d79308'),
+        edge(
+          '20230c0d-6032-4c2d-aab4-947e70d79308',
+          'e14b5db9-d829-4949-b4d9-2eac8576eb01',
+          'Done'
+        ),
+      ]
     );
 
     expect(output).toBe(
       [
         'flowchart LR',
-        '  1(("Start"))',
-        '  2["Review"]',
-        '  3(("End"))',
+        '  n1(("Start"))',
+        '  n2["Review"]',
+        '  n3(("End"))',
         '',
-        '  1 --> 2',
-        '  2 -->|"Done"| 3',
+        '  n1 --> n2',
+        '  n2 -->|"Done"| n3',
       ].join('\n')
     );
   });
