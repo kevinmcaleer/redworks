@@ -17,6 +17,12 @@ os.environ.setdefault("DATABASE_PASSWORD", "test_password")
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ["APP_ENV"] = "test"  # silences SQL echo regardless of .env
 os.environ["BCRYPT_ROUNDS"] = "4"  # cheapest legal cost; these are throwaway hashes
+# Overridden, not defaulted: a developer running Mailpit locally must not make
+# the suite behave differently from CI. Tests that want mail configured say so.
+os.environ["SMTP_HOST"] = ""
+os.environ["SMTP_USER"] = ""
+os.environ["SMTP_PASSWORD"] = ""
+os.environ["SMTP_USE_TLS"] = "true"
 
 import uuid  # noqa: E402
 
@@ -29,7 +35,13 @@ from app.api.deps import SYSTEM_ORG_ID, SYSTEM_USER_ID  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Organization, OrganizationMember, ProcessMap, User  # noqa: E402
+from app.models import (  # noqa: E402
+    Organization,
+    OrganizationMember,
+    ProcessMap,
+    User,
+    roles,
+)
 from app.services import auth as auth_service  # noqa: E402
 from app.services import security  # noqa: E402
 
@@ -115,7 +127,8 @@ async def test_engine():
             id=uuid.uuid4(),
             organization_id=SYSTEM_ORG_ID,
             user_id=SYSTEM_USER_ID,
-            role="owner",
+            role=roles.EDITOR,
+            is_admin=True,
         )
     )
     await seed.commit()
@@ -186,6 +199,8 @@ async def make_user(
     password: str = "correct horse battery",
     verified: bool = True,
     organization_id: uuid.UUID | None = SYSTEM_ORG_ID,
+    role: str = roles.EDITOR,
+    is_admin: bool = True,
 ) -> User:
     """A user with a password and a membership, without going through signup.
 
@@ -208,7 +223,8 @@ async def make_user(
                 id=uuid.uuid4(),
                 organization_id=organization_id,
                 user_id=user.id,
-                role="owner",
+                role=role,
+                is_admin=is_admin,
             )
         )
         await db_session.flush()

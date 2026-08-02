@@ -9,6 +9,7 @@ from app.api.deps import SYSTEM_ORG_ID, SYSTEM_USER_ID
 from app.config import get_settings
 from app.models import EmailToken, Organization, ProcessMap, Session, User
 from app.models.email_token import RESET_PASSWORD, VERIFY_EMAIL
+from app.models import roles
 from app.models.membership import OrganizationMember
 from app.services import auth as auth_service
 from app.services import security
@@ -156,7 +157,8 @@ async def test_first_registration_claims_the_seeded_organization(
         )
     )
     assert membership.user_id == new_id
-    assert membership.role == "owner"
+    assert membership.role == roles.EDITOR
+    assert membership.is_admin is True
 
     assert await db_session.get(User, SYSTEM_USER_ID) is None, "placeholder removed"
 

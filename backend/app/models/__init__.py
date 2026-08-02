@@ -10,8 +10,10 @@ from app.models.base import TimestampMixin, UUIDMixin
 from app.models.edge import Edge
 from app.models.email_token import EmailToken
 from app.models.improvement import ImprovementArea
+from app.models.invitation import Invitation
 from app.models.membership import OrganizationMember, TeamMember
 from app.models.node import Node
+from app.models import roles
 from app.models.oauth import OAuthAccount
 from app.models.organization import Organization
 from app.models.process_map import ProcessMap
@@ -25,11 +27,13 @@ __all__ = [
     "Edge",
     "EmailToken",
     "ImprovementArea",
+    "Invitation",
     "Node",
     "OAuthAccount",
     "Organization",
     "OrganizationMember",
     "ProcessMap",
+    "roles",
     "Session",
     "Swimlane",
     "Team",

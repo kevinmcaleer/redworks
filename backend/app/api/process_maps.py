@@ -8,11 +8,12 @@ from app.api.deps import (
     get_current_organization_id,
     get_current_user,
     get_owned_map,
-    get_verified_user,
     get_writable_map,
+    require_editor,
 )
 from app.database import get_db
 from app.models import Edge, Node, ProcessMap, User
+from app.models.membership import OrganizationMember
 from app.schemas import (
     CanvasRead,
     CanvasSave,
@@ -31,7 +32,9 @@ router = APIRouter()
 async def create_map(
     payload: ProcessMapCreate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_verified_user),
+    user: User = Depends(get_current_user),
+    # Creating a map is an editor action; a viewer or contributor gets 403.
+    membership: OrganizationMember = Depends(require_editor),
     organization_id: uuid.UUID = Depends(get_current_organization_id),
 ) -> ProcessMap:
     process_map = ProcessMap(

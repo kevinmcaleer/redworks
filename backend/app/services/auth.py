@@ -13,6 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.models import roles
 from app.models import (
     EmailToken,
     ImprovementArea,
@@ -88,7 +89,8 @@ async def create_personal_organization(db: AsyncSession, user: User) -> Organiza
             id=uuid.uuid4(),
             organization_id=org.id,
             user_id=user.id,
-            role="owner",
+            role=roles.EDITOR,
+            is_admin=True,
         )
     )
     await db.flush()
@@ -141,7 +143,7 @@ async def claim_seeded_data(db: AsyncSession, user: User) -> bool:
             OrganizationMember.user_id == SYSTEM_USER_ID,
             OrganizationMember.organization_id == SYSTEM_ORG_ID,
         )
-        .values(user_id=user.id, role="owner")
+        .values(user_id=user.id, role=roles.EDITOR, is_admin=True)
     )
     if result.rowcount == 0:
         db.add(
@@ -149,7 +151,8 @@ async def claim_seeded_data(db: AsyncSession, user: User) -> bool:
                 id=uuid.uuid4(),
                 organization_id=SYSTEM_ORG_ID,
                 user_id=user.id,
-                role="owner",
+                role=roles.EDITOR,
+                is_admin=True,
             )
         )
     await db.flush()

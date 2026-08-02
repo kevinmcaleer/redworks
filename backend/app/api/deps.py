@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_db
-from app.models import ProcessMap, Session, User
+from app.models import ProcessMap, Session, User, roles
 from app.models.membership import OrganizationMember
 from app.services import security
 from app.services.auth import SYSTEM_ORG_ID, SYSTEM_USER_ID
@@ -90,29 +90,81 @@ async def get_verified_user(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-async def get_current_organization_id(
+async def get_membership(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
-) -> uuid.UUID:
-    """The organization a request is scoped to.
+) -> OrganizationMember:
+    """The caller's membership — their organization *and* their role in it.
 
-    A user belongs to exactly one organization until Roadmap 04 (#24) adds
-    multi-org membership and switching, so the first membership is the answer.
+    Resolved once and reused, because every authorisation question needs both
+    halves: which organization the request is scoped to, and what the caller
+    may do inside it.
+
+    A user belongs to exactly one organization until Roadmap 14 (#34) adds
+    spaces and switching, so the earliest membership is the answer.
     """
-    org_id = await db.scalar(
-        select(OrganizationMember.organization_id)
+    membership = await db.scalar(
+        select(OrganizationMember)
         .where(OrganizationMember.user_id == user.id)
         .order_by(OrganizationMember.created_at)
         .limit(1)
     )
-    if org_id is None:
+    if membership is None:
         # Every user gets a membership at registration; a missing one means
         # data was created out of band.
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             "This account does not belong to an organization",
         )
-    return org_id
+    return membership
+
+
+async def get_current_organization_id(
+    membership: OrganizationMember = Depends(get_membership),
+) -> uuid.UUID:
+    """The organization a request is scoped to."""
+    return membership.organization_id
+
+
+def require_role(required: str):
+    """A dependency that refuses callers below `required`.
+
+    Roles are checked here rather than inside handlers so a new endpoint has
+    to state its level explicitly — forgetting shows up as a route with no
+    role dependency, not as a silent hole.
+    """
+
+    async def dependency(
+        membership: OrganizationMember = Depends(get_membership),
+        user: User = Depends(get_verified_user),
+    ) -> OrganizationMember:
+        if not membership.allows(required):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                f"Your role ({membership.role}) cannot do that. "
+                f"This needs at least {required} access.",
+            )
+        return membership
+
+    return dependency
+
+
+async def require_admin(
+    membership: OrganizationMember = Depends(get_membership),
+    user: User = Depends(get_verified_user),
+) -> OrganizationMember:
+    """Administering the organization: members, roles, invitations."""
+    if not membership.is_admin:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Only an organization administrator can do that",
+        )
+    return membership
+
+
+# Named dependencies for the two content tiers, so routes read as intent.
+require_editor = require_role(roles.EDITOR)
+require_contributor = require_role(roles.CONTRIBUTOR)
 
 
 async def get_owned_map(
@@ -133,9 +185,14 @@ async def get_owned_map(
 
 async def get_writable_map(
     process_map: ProcessMap = Depends(get_owned_map),
-    user: User = Depends(get_verified_user),
+    membership: OrganizationMember = Depends(require_editor),
 ) -> ProcessMap:
-    """A map the caller may change — same as above, plus the verification gate."""
+    """A map the caller may change: owned by their org, and they are an editor.
+
+    A viewer or contributor reaching this gets 403, not 404 — they can see the
+    map, so pretending it does not exist would be confusing rather than
+    protective.
+    """
     return process_map
 
 
@@ -144,7 +201,12 @@ __all__ = [
     "SYSTEM_USER_ID",
     "get_current_organization_id",
     "get_current_user",
+    "get_membership",
     "get_owned_map",
     "get_verified_user",
     "get_writable_map",
+    "require_admin",
+    "require_contributor",
+    "require_editor",
+    "require_role",
 ]
