@@ -223,6 +223,24 @@ With no SMTP host configured, messages are **logged at WARNING** instead of
 sent, link included — loud rather than silent, because logging a password-reset
 link is not something that should pass unnoticed in production.
 
+For local development, **Mailpit** gives a real inbox without a mail provider:
+
+```bash
+brew install mailpit && brew services start mailpit
+# then in backend/.env
+SMTP_HOST=localhost
+SMTP_PORT=1025
+SMTP_USE_TLS=false   # Mailpit listens in the clear; STARTTLS would fail
+```
+
+It catches every message and delivers none, with a web inbox at
+<http://localhost:8025>. Both the verification and reset journeys were verified
+end to end through it.
+
+For real delivery, any transactional provider's SMTP credentials work; the
+one-off cost is adding their SPF and DKIM DNS records, without which mail sends
+but lands in spam.
+
 ### Brute force
 
 Login locks the *account* after `LOGIN_MAX_ATTEMPTS` failures in a window,
