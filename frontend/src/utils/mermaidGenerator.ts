@@ -1,4 +1,5 @@
 import type { Node, Edge } from '@xyflow/react';
+import type { DiscoveryActivity, DiscoveryMilestone } from '../services/api';
 
 /**
  * Makes a label safe to embed in Mermaid source.
@@ -20,22 +21,29 @@ function nodeLabel(node: Node): string {
   return escapeLabel(label);
 }
 
-function nodeDefinition(node: Node, alias: string): string {
+/**
+ * One node's shape, keyed on its React Flow type.
+ *
+ * React Flow needs a single string to pick a component, so the canvas carries
+ * `kind/subtype` flattened into one — see `flowTypeFor` in canvasMapper. An
+ * unrecognised type falls through to the plain activity box, so a map authored
+ * by a newer version still renders.
+ */
+function nodeDefinition(node: Node, alias: string, indent = '  '): string {
   const label = nodeLabel(node);
 
   switch (node.type) {
-    case 'start':
-    case 'end':
-      return `  ${alias}(("${label}"))`;
-    case 'decision':
-      return `  ${alias}{"${label}"}`;
-    case 'system':
-      return `  ${alias}[/"${label}"/]`;
-    case 'subprocess':
-      return `  ${alias}[["${label}"]]`;
-    case 'task':
+    case 'event/start_normal':
+    case 'event/end_normal':
+      return `${indent}${alias}(("${label}"))`;
+    case 'gateway/exclusive':
+      return `${indent}${alias}{"${label}"}`;
+    case 'activity/service':
+      return `${indent}${alias}[/"${label}"/]`;
+    case 'activity/subprocess':
+      return `${indent}${alias}[["${label}"]]`;
     default:
-      return `  ${alias}["${label}"]`;
+      return `${indent}${alias}["${label}"]`;
   }
 }
 
@@ -70,4 +78,67 @@ export function generateMermaid(nodes: Node[], edges: Edge[]): string {
       .filter((edge) => aliases.has(edge.source) && aliases.has(edge.target))
       .map((edge) => edgeDefinition(edge, aliases)),
   ].join('\n');
+}
+
+// ---------------------------------------------------------- discovery map
+
+/** Assigns a1, a2, … in the order the outline reads, depth-first. */
+function assignAliases(
+  activities: DiscoveryActivity[],
+  aliases: Map<DiscoveryActivity, string>
+): void {
+  for (const activity of activities) {
+    aliases.set(activity, `a${aliases.size + 1}`);
+    assignAliases(activity.children, aliases);
+  }
+}
+
+/**
+ * One activity per line, its children indented beneath it.
+ *
+ * Nesting is indentation rather than a subgraph per parent: a subgraph would
+ * draw a box around every activity that happens to have steps, which is a lot
+ * of boxes for something the outline shows as one level of indent.
+ */
+function activityLines(
+  activities: DiscoveryActivity[],
+  aliases: Map<DiscoveryActivity, string>,
+  depth: number
+): string[] {
+  return activities.flatMap((activity) => [
+    `${'  '.repeat(depth + 1)}${aliases.get(activity)}["${escapeLabel(activity.label)}"]`,
+    ...activityLines(activity.children, aliases, depth + 1),
+  ]);
+}
+
+/**
+ * Render the discovery map: a subgraph per milestone, activities inside.
+ *
+ * Activities in no milestone are grouped last under "Unassigned", the same
+ * place the editor shows them, rather than being left out of the picture.
+ * Mirrors `generate_discovery_mermaid` in `backend/app/services/mermaid.py`.
+ */
+export function generateDiscoveryMermaid(
+  milestones: DiscoveryMilestone[],
+  unassigned: DiscoveryActivity[]
+): string {
+  const aliases = new Map<DiscoveryActivity, string>();
+  for (const milestone of milestones) assignAliases(milestone.activities, aliases);
+  assignAliases(unassigned, aliases);
+
+  const lines = ['flowchart TB'];
+
+  milestones.forEach((milestone, index) => {
+    lines.push(`  subgraph m${index + 1}["${escapeLabel(milestone.name)}"]`);
+    lines.push(...activityLines(milestone.activities, aliases, 1));
+    lines.push('  end');
+  });
+
+  if (unassigned.length) {
+    lines.push('  subgraph unassigned["Unassigned"]');
+    lines.push(...activityLines(unassigned, aliases, 1));
+    lines.push('  end');
+  }
+
+  return lines.join('\n');
 }

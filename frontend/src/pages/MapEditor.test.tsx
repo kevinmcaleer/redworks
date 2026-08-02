@@ -277,14 +277,16 @@ describe('MapEditor saving', () => {
 
   it('sends the dropped node in the save payload', async () => {
     await renderLoaded();
-    dropNode('subprocess', 100, 100);
+    dropNode('activity/subprocess', 100, 100);
 
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
     const payload = saveCanvas.mock.calls[0][1];
     expect(payload.nodes).toHaveLength(1);
-    expect(payload.nodes[0].type).toBe('subprocess');
+    // The canvas carries the pair flattened; the API takes it back apart.
+    expect(payload.nodes[0].kind).toBe('activity');
+    expect(payload.nodes[0].subtype).toBe('subprocess');
   });
 
   it('adds a swimlane and includes it in the payload', async () => {

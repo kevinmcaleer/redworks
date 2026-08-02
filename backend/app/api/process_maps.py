@@ -20,6 +20,7 @@ from app.schemas import (
     CanvasSaveResult,
     DiscoveryRead,
     DiscoverySave,
+    DiscoverySaveResult,
     ProcessMapCreate,
     ProcessMapRead,
     ProcessMapUpdate,
@@ -123,12 +124,12 @@ async def get_discovery(
     return await discovery_service.load_discovery(db, process_map)
 
 
-@router.put("/{map_id}/discovery", response_model=DiscoveryRead)
+@router.put("/{map_id}/discovery", response_model=DiscoverySaveResult)
 async def save_discovery(
     payload: DiscoverySave,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
-) -> DiscoveryRead:
+) -> DiscoverySaveResult:
     """Make the outline match the payload, returning what was stored.
 
     Shares the map's ``version`` with the canvas save, so editing the same

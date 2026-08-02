@@ -185,6 +185,109 @@ async def test_activities_get_spread_out_on_the_diagram(client, process_map, db_
     assert len(positions) == 3, "every activity needs its own place"
 
 
+async def test_an_activity_inserted_in_the_middle_does_not_land_on_another(
+    client, process_map, db_session
+):
+    """Existing activities keep their coordinates, so the rows below shift.
+
+    Placing the new one purely by its row would drop it exactly on top of one
+    that has not moved.
+    """
+    first = (
+        await save(
+            client,
+            process_map.id,
+            1,
+            milestones=[milestone("M", [activity("A"), activity("B")])],
+        )
+    ).json()
+    kept = [
+        {"id": a["id"], "label": a["label"], "children": []}
+        for a in first["milestones"][0]["activities"]
+    ]
+
+    await save(
+        client,
+        process_map.id,
+        2,
+        milestones=[
+            {
+                "id": first["milestones"][0]["id"],
+                "name": "M",
+                "activities": [kept[0], activity("Inserted"), kept[1]],
+            }
+        ],
+    )
+
+    nodes = list(
+        await db_session.scalars(select(Node).where(Node.map_id == process_map.id))
+    )
+    positions = [(n.position_x, n.position_y) for n in nodes]
+    assert len(set(positions)) == len(positions), f"two activities share a spot: {positions}"
+
+
+async def test_a_save_names_the_ids_it_assigned(client, process_map):
+    """So an editor still being typed into can learn them without adopting
+    the whole answer and undoing the keystroke that arrived mid-save."""
+    response = await client.put(
+        f"/api/maps/{process_map.id}/discovery",
+        json={
+            "version": 1,
+            "milestones": [
+                {
+                    "local_id": "m-new",
+                    "name": "Capture",
+                    "activities": [{"local_id": "a-new", "label": "A", "children": []}],
+                }
+            ],
+            "unassigned": [],
+        },
+    )
+
+    body = response.json()
+    assert body["milestone_ids"]["m-new"] == body["milestones"][0]["id"]
+    assert body["activity_ids"]["a-new"] == body["milestones"][0]["activities"][0]["id"]
+
+
+async def test_a_local_id_on_something_that_already_exists_still_maps(
+    client, process_map
+):
+    """The editor keeps one handle per activity for its whole life."""
+    first = (
+        await save(client, process_map.id, 1, milestones=[milestone("M", [activity("A")])])
+    ).json()
+    milestone_id = first["milestones"][0]["id"]
+    activity_id = first["milestones"][0]["activities"][0]["id"]
+
+    second = (
+        await client.put(
+            f"/api/maps/{process_map.id}/discovery",
+            json={
+                "version": 2,
+                "milestones": [
+                    {
+                        "id": milestone_id,
+                        "local_id": "handle-m",
+                        "name": "M",
+                        "activities": [
+                            {
+                                "id": activity_id,
+                                "local_id": "handle-a",
+                                "label": "A",
+                                "children": [],
+                            }
+                        ],
+                    }
+                ],
+                "unassigned": [],
+            },
+        )
+    ).json()
+
+    assert second["milestone_ids"]["handle-m"] == milestone_id
+    assert second["activity_ids"]["handle-a"] == activity_id
+
+
 # ------------------------------------------------- what a save may not touch
 
 

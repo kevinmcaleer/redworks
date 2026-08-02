@@ -147,8 +147,10 @@ exactly one canonical URL and no request is ever answered with a 307.
 | `GET` / `PUT` / `DELETE` | `/api/maps/{id}` | Read, update, delete a map |
 | `GET` | `/api/maps/{id}/canvas` | Whole canvas in one response |
 | `PUT` | `/api/maps/{id}/canvas` | Bulk save (see below) |
-| `GET` | `/api/maps/{id}/mermaid` | Server-rendered Mermaid source |
-| CRUD | `/api/maps/{id}/{nodes,edges,swimlanes}` | Per-element operations |
+| `GET` | `/api/maps/{id}/discovery` | The outline: milestones and their activities |
+| `PUT` | `/api/maps/{id}/discovery` | Save the outline (see below) |
+| `GET` | `/api/maps/{id}/mermaid?view=` | Server-rendered Mermaid, `diagram` or `discovery` |
+| CRUD | `/api/maps/{id}/{nodes,edges,swimlanes,milestones}` | Per-element operations |
 | `GET` / `PUT` | `/api/users/me` | Current user |
 
 ### Auth
@@ -169,19 +171,109 @@ against endpoints that only look like they work.
 ### Canvas persistence contract
 
 The editor holds the whole graph in memory, so it saves the whole graph:
-`PUT /api/maps/{id}/canvas` is a **transactional full replace**, not a diff.
+`PUT /api/maps/{id}/canvas` says what the map **is**, and anything the payload
+omits is deleted.
 
-- The payload carries client-side `local_id`s; edges and swimlane assignments
+- The payload carries `local_id`s; edges, lane and milestone assignments
   reference those. The response returns `local_id → persisted id` maps so the
   client reconciles in one round trip.
+- **Elements are matched by identity, not recreated.** A client sends the
+  persisted id as `local_id` for anything it loaded, and an invented string for
+  anything new, so a save leaves ids alone. Until Roadmap 05 a save deleted
+  everything and reinserted it — cheap when nothing outside the canvas
+  referenced a node, ruinous once the discovery map held the same ones.
 - `version` is an optimistic-concurrency token. The endpoint takes a row lock,
   compares, and rejects a stale save with **409** having written nothing. A
   successful save increments it.
-- Improvement areas are **detached, not deleted**, when a save replaces the
-  nodes they annotate — losing a user's flagged problem to a routine save would
-  be worse than losing its precise anchor.
+- Improvement areas are **detached, not deleted**, when a node they annotate
+  genuinely goes away — losing a user's flagged problem to a routine save would
+  be worse than losing its precise anchor. A node that survives the save keeps
+  its anchor.
 - Roadmap 16's real-time element-level operations build on this same `version`
   column rather than replacing the save path.
+
+## The process blueprint
+
+A blueprint is one process seen three ways, not three documents:
+
+| View | What it is |
+|---|---|
+| **Discovery Map** | Milestones across, activities stacked beneath — capture at interview speed |
+| **Process Diagram** | The same activities as a graph, with events and gateways |
+| **Documentation** | Placeholder until Roadmap 11 (#31) |
+
+`/maps/{id}/{view}`, defaulting to the Discovery Map because capture comes
+before drawing. Each view loads and saves its own slice — the outline and the
+graph are different shapes of the same activities and one loader would serve
+both badly — but they share the map's `version`, so editing one while the other
+is open conflicts rather than one silently winning.
+
+### The discovery map
+
+Milestones answer "where in the process are we"; swimlanes answer "who does
+it". Separate tables, because a process has both at once.
+
+**Capture is keyboard-first.** Cards are always-editable fields rather than
+labels you must first ask to edit, because typing in an interview has to land
+somewhere immediately:
+
+| Key | In a milestone header | On an activity |
+|---|---|---|
+| Enter | Start the next stage | Add a sibling below |
+| Tab | Move into the stage, creating its first activity | Make it a step of the one above |
+| Shift+Tab | — | Promote it to sit after its parent |
+| Shift+Delete | — | Remove it and everything under it |
+| Escape | — | Back to the milestone header |
+
+Plain Backspace edits the text: backspacing over a label must not delete the
+activity it is on. Right-click offers copy, insert-copied and delete; a copy
+carries the description and data, not just the label, and is copied again on
+insert so pasting twice yields two activities.
+
+Dragging moves activities between stages and reorders both. Dragging an
+activity **up into the header row** says "this is a stage, not a task", and the
+things that were steps of it become what happens during that stage; dragging a
+stage down onto a column is the reverse.
+
+The outline panel and the board render the same object and call the same
+setter, so "synced" is not a thing that has to be maintained — a rename in one
+*is* a rename in the other.
+
+### What an outline save may not do
+
+The discovery map and the diagram are two views of one set of activities, so
+`PUT /api/maps/{id}/discovery` reconciles by identity: an activity that already
+exists keeps its id, and with it its diagram position and its edges. Only what
+the outline governs — label, milestone, parent, order — is written. Two rules
+stop this view destroying the other:
+
+- **Only activities are governed.** Gateways and events never appear in the
+  outline, so an outline save may not delete them.
+- **Nothing is deleted for being invisible.** Activities in no milestone read
+  back under `unassigned` and are sent again. An activity is deleted only when
+  the client had it and left it out.
+
+The save answers with the stored outline *and* a `local_id → id` mapping. A
+client that has stopped typing can adopt the outline; one that has not uses the
+mapping, so a keystroke that arrives mid-save is not undone by its response.
+
+An activity captured as text still needs somewhere to be on the canvas, so new
+ones are placed by their position in the outline, skipping any spot already
+taken. Roadmap 06 (#26) replaces that with real auto-layout.
+
+### The node vocabulary
+
+`nodes.kind` is the BPMN category — `activity`, `gateway`, `event`, three of
+them and there will not be more. `nodes.subtype` is the flavour within it, and
+is the half that grows: Roadmap 07 adds the rest of the BPMN vocabulary as
+subtypes, touching no columns. Kept in one string, every new element widened a
+list that layout code also switched on.
+
+`app/models/node_kinds.py` holds the vocabulary and migration 005 applies
+exactly it, so the migration, the schema and both Mermaid renderers cannot
+disagree about what a shape means. Writes reject an undefined pair; reads
+tolerate one, so a map authored by a newer version opens looking wrong rather
+than refusing to open.
 
 ## Authentication
 

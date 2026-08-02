@@ -26,6 +26,7 @@ from app.schemas.discovery import (
     DiscoveryMilestone,
     DiscoveryRead,
     DiscoverySave,
+    DiscoverySaveResult,
 )
 from app.schemas.common import ORMModel
 from app.schemas.process_map import (
@@ -47,6 +48,7 @@ __all__ = [
     "DiscoveryMilestone",
     "DiscoveryRead",
     "DiscoverySave",
+    "DiscoverySaveResult",
     "EdgeCreate",
     "EdgeRead",
     "EdgeUpdate",

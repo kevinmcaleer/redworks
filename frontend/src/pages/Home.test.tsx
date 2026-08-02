@@ -73,7 +73,7 @@ describe('Home', () => {
 
     renderHome();
 
-    expect(screen.getByText(/loading maps/i)).toBeTruthy();
+    expect(screen.getByText(/loading processes/i)).toBeTruthy();
   });
 
   it('lists maps returned by the API', async () => {
@@ -90,7 +90,7 @@ describe('Home', () => {
 
     renderHome();
 
-    await screen.findByText(/no process maps yet/i);
+    await screen.findByText(/no process blueprints yet/i);
     expect(screen.queryByText('Support Ticket Flow')).toBeNull();
     expect(list).toHaveBeenCalled();
   });
@@ -98,8 +98,8 @@ describe('Home', () => {
   it('shows an empty state with a create prompt', async () => {
     renderHome();
 
-    expect(await screen.findByText(/no process maps yet/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /create your first map/i })).toBeTruthy();
+    expect(await screen.findByText(/no process blueprints yet/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /create your first blueprint/i })).toBeTruthy();
   });
 
   it('shows an error with a retry that refetches', async () => {
@@ -119,9 +119,9 @@ describe('Home', () => {
     create.mockResolvedValue(map({ id: 'new-1' }));
 
     renderHome();
-    await screen.findByText(/no process maps yet/i);
+    await screen.findByText(/no process blueprints yet/i);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /new map/i })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
     fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Payroll' } });
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
 
@@ -133,9 +133,9 @@ describe('Home', () => {
     create.mockResolvedValue(map({ id: 'new-1' }));
 
     renderHome();
-    await screen.findByText(/no process maps yet/i);
+    await screen.findByText(/no process blueprints yet/i);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /new map/i })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
     fireEvent.change(screen.getByLabelText(/name/i), { target: { value: '  Padded  ' } });
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
 
@@ -146,9 +146,9 @@ describe('Home', () => {
     create.mockRejectedValue(new Error('Name already taken'));
 
     renderHome();
-    await screen.findByText(/no process maps yet/i);
+    await screen.findByText(/no process blueprints yet/i);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /new map/i })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
     fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Dup' } });
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
 
@@ -224,14 +224,14 @@ describe('what a viewer is offered', () => {
     expect(await screen.findByRole('button', { name: /open/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /rename/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /new map/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /new blueprint/i })).toBeNull();
   });
 
   it('offers no create prompt in the empty state', async () => {
     renderHome({ user: { ...makeUser(), role: 'viewer', is_admin: false } });
 
-    await screen.findByText(/no process maps yet/i);
-    expect(screen.queryByRole('button', { name: /create your first map/i })).toBeNull();
+    await screen.findByText(/no process blueprints yet/i);
+    expect(screen.queryByRole('button', { name: /create your first blueprint/i })).toBeNull();
   });
 
   it('still offers everything to an editor', async () => {
@@ -240,6 +240,6 @@ describe('what a viewer is offered', () => {
     renderHome();
 
     expect(await screen.findByRole('button', { name: /rename/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /new map/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /new blueprint/i })).toBeTruthy();
   });
 });

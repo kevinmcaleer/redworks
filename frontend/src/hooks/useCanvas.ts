@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
-import { ApiError, mapsApi, type ProcessMap } from '../services/api';
+import { ApiError, mapsApi, type Milestone, type ProcessMap } from '../services/api';
 import { applySaveResult, toFlow, toSavePayload } from '../utils/canvasMapper';
 import type { SaveState } from '../components/Toolbar';
 
@@ -44,6 +44,9 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
   // Refs so the debounced save always reads current values without being
   // re-created on every keystroke.
   const versionRef = useRef(1);
+  // Not state: the diagram never renders milestones, it only has to hand
+  // them back so that saving the diagram does not delete the outline.
+  const milestonesRef = useRef<Milestone[]>([]);
   const nodesRef = useRef<Node[]>([]);
   const edgesRef = useRef<Edge[]>([]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -71,6 +74,7 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
       setNodes(flow.nodes);
       setEdges(flow.edges);
       versionRef.current = flow.version;
+      milestonesRef.current = flow.milestones;
       conflictRef.current = false;
       setSaveState('idle');
       setSaveError(null);
@@ -96,7 +100,12 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     setSaveError(null);
 
     try {
-      const payload = toSavePayload(nodesRef.current, edgesRef.current, versionRef.current);
+      const payload = toSavePayload(
+        nodesRef.current,
+        edgesRef.current,
+        versionRef.current,
+        milestonesRef.current
+      );
       const result = await mapsApi.saveCanvas(mapId, payload);
 
       // Adopt the server's ids so the canvas and the database stay in step.
@@ -147,10 +156,19 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     await load();
   }, [load]);
 
+  // A pending save must not be lost to a view switch or a navigation. The
+  // debounce means an edit can be up to 800ms unsaved, and unmounting used to
+  // clear the timer and take the edit with it.
+  const flushRef = useRef<() => void>(() => {});
+  flushRef.current = () => {
+    if (!timerRef.current) return;
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+    void save();
+  };
+
   useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
+    return () => flushRef.current();
   }, []);
 
   return {

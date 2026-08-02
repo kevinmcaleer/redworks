@@ -20,6 +20,7 @@ function canvas(overrides: Partial<Canvas> = {}): Canvas {
     map_id: 'map-1',
     version: 3,
     swimlanes: [],
+    milestones: [],
     nodes: [],
     edges: [],
     ...overrides,
@@ -31,14 +32,18 @@ function apiNode(id: string, over: Partial<Canvas['nodes'][0]> = {}): Canvas['no
     id,
     map_id: 'map-1',
     swimlane_id: null,
+    milestone_id: null,
+    parent_node_id: null,
     linked_map_id: null,
-    type: 'task',
+    kind: 'activity' as const,
+    subtype: 'normal',
     label: `Node ${id}`,
     description: null,
     position_x: 10,
     position_y: 20,
     width: null,
     height: null,
+    order_index: 0,
     data: {},
     ...stamps,
     ...over,
@@ -114,7 +119,7 @@ describe('toFlow', () => {
 
     expect(flow.nodes[0]).toMatchObject({
       id: 'n1',
-      type: 'task',
+      type: 'activity/normal',
       position: { x: 5, y: 7 },
       data: { label: 'Review' },
     });
@@ -123,7 +128,54 @@ describe('toFlow', () => {
   it('preserves a node’s data payload alongside its label', () => {
     const flow = toFlow(canvas({ nodes: [apiNode('n1', { data: { colour: 'red' } })] }));
 
-    expect(flow.nodes[0].data).toEqual({ colour: 'red', label: 'Node n1' });
+    expect(flow.nodes[0].data).toMatchObject({ colour: 'red', label: 'Node n1' });
+  });
+
+  it('carries the outline fields the diagram does not draw', () => {
+    /**
+     * The diagram has no idea what a milestone is, but its save replaces the
+     * whole map. Dropping these would move every activity out of its milestone
+     * the first time anyone opened the diagram view.
+     */
+    const flow = toFlow(
+      canvas({
+        milestones: [
+          {
+            id: 'm1',
+            map_id: 'map-1',
+            name: 'Capture',
+            color: null,
+            order_index: 0,
+            ...stamps,
+          },
+        ],
+        nodes: [apiNode('n1', { milestone_id: 'm1', parent_node_id: null, order_index: 2 })],
+      })
+    );
+
+    expect(flow.milestones).toHaveLength(1);
+    expect(flow.nodes[0].data).toMatchObject({ milestoneId: 'm1', orderIndex: 2 });
+
+    const payload = toSavePayload(flow.nodes, flow.edges, flow.version, flow.milestones);
+    expect(payload.milestones).toEqual([
+      { local_id: 'm1', name: 'Capture', color: null, order_index: 0 },
+    ]);
+    expect(payload.nodes[0].milestone_local_id).toBe('m1');
+    expect(payload.nodes[0].order_index).toBe(2);
+  });
+
+  it('drops a reference to something the payload does not carry', () => {
+    /**
+     * References are by local id within the payload, and the server rejects
+     * the whole save over one it cannot resolve.
+     */
+    const flow = toFlow(
+      canvas({ nodes: [apiNode('n1', { milestone_id: 'deleted-milestone' })] })
+    );
+
+    const payload = toSavePayload(flow.nodes, flow.edges, flow.version, flow.milestones);
+
+    expect(payload.nodes[0].milestone_local_id).toBeNull();
   });
 
   it('renders a null label as an empty string', () => {
@@ -290,6 +342,7 @@ describe('applySaveResult', () => {
     map_id: 'map-1',
     version: 4,
     swimlane_ids: { [laneNodeId('old-lane')]: 'server-lane' },
+    milestone_ids: {},
     node_ids: { 'new-abc': 'server-node-1', n2: 'server-node-2' },
     edge_ids: { 'new-edge': 'server-edge' },
   };

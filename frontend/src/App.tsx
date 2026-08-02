@@ -6,7 +6,7 @@ import Layout from './components/Layout';
 import RequireAuth from './components/RequireAuth';
 import RequireAdmin from './components/RequireAdmin';
 import Home from './pages/Home';
-import MapEditor from './pages/MapEditor';
+import Blueprint from './pages/Blueprint';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
@@ -34,7 +34,11 @@ function App() {
           <Route element={<RequireAuth />}>
             <Route path="/" element={<Layout />}>
               <Route index element={<Home />} />
-              <Route path="maps/:mapId" element={<MapEditor />} />
+              {/* A blueprint is three views of one process. Without a view in
+                  the address the Discovery Map opens, because capture comes
+                  before drawing. */}
+              <Route path="maps/:mapId" element={<Blueprint />} />
+              <Route path="maps/:mapId/:view" element={<Blueprint />} />
               <Route element={<RequireAdmin />}>
                 <Route path="admin" element={<Admin />} />
               </Route>

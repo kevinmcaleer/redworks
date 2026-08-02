@@ -27,9 +27,15 @@ class DiscoveryActivity(BaseModel):
     ``id`` absent means new. Present means "this existing node, moved and
     relabelled as described" — which is how a save keeps diagram positions and
     edges that the outline knows nothing about.
+
+    ``local_id`` is the client's own handle, echoed back in the save result. It
+    is what lets the editor learn the id of something it has just captured
+    without adopting the server's whole answer — which would throw away
+    anything typed while the save was in flight.
     """
 
     id: uuid.UUID | None = None
+    local_id: str | None = Field(default=None, max_length=100)
     label: str = Field(default="", max_length=500)
     description: str | None = None
     subtype: str = Field(default=node_kinds.NORMAL, max_length=50)
@@ -47,6 +53,7 @@ class DiscoveryActivity(BaseModel):
 
 class DiscoveryMilestone(BaseModel):
     id: uuid.UUID | None = None
+    local_id: str | None = Field(default=None, max_length=100)
     name: str = Field(default="", max_length=255)
     color: str | None = Field(default=None, max_length=7)
     activities: list[DiscoveryActivity] = Field(default_factory=list)
@@ -91,3 +98,20 @@ class DiscoveryRead(BaseModel):
     milestones: list[DiscoveryMilestone]
     unassigned: list[DiscoveryActivity]
     updated_at: datetime | None = None
+
+
+class DiscoverySaveResult(DiscoveryRead):
+    """What was stored, plus the ids assigned to what was newly captured.
+
+    The outline comes back in full because it is small and a client that has
+    stopped typing can simply adopt it. One that has *not* stopped typing uses
+    the mappings instead: they name the new ids without touching anything else,
+    so a keystroke that landed mid-save is not undone by its response.
+    """
+
+    milestone_ids: dict[str, uuid.UUID] = Field(
+        default_factory=dict, description="local_id -> persisted id"
+    )
+    activity_ids: dict[str, uuid.UUID] = Field(
+        default_factory=dict, description="local_id -> persisted id"
+    )

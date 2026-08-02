@@ -27,7 +27,15 @@ describe('Toolbar', () => {
   it('offers every palette item as a draggable', () => {
     renderToolbar();
 
-    for (const type of ['start', 'end', 'task', 'decision', 'system', 'subprocess']) {
+    const types = [
+      'event/start_normal',
+      'event/end_normal',
+      'activity/normal',
+      'gateway/exclusive',
+      'activity/service',
+      'activity/subprocess',
+    ];
+    for (const type of types) {
       expect(screen.getByTestId(`palette-${type}`)).toBeTruthy();
     }
   });
@@ -36,11 +44,11 @@ describe('Toolbar', () => {
     renderToolbar();
     const setData = vi.fn();
 
-    fireEvent.dragStart(screen.getByTestId('palette-task'), {
+    fireEvent.dragStart(screen.getByTestId('palette-activity/normal'), {
       dataTransfer: { setData, effectAllowed: '' },
     });
 
-    expect(setData).toHaveBeenCalledWith('application/reactflow', 'task');
+    expect(setData).toHaveBeenCalledWith('application/reactflow', 'activity/normal');
   });
 
   it('adds a swimlane', () => {

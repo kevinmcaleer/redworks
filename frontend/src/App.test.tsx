@@ -4,7 +4,7 @@ import { render, screen, cleanup, waitFor } from '@testing-library/react';
 
 // The pages have their own tests; here only the routing table matters.
 vi.mock('./pages/Home', () => ({ default: () => <div>Home page</div> }));
-vi.mock('./pages/MapEditor', () => ({ default: () => <div>Map editor</div> }));
+vi.mock('./pages/Blueprint', () => ({ default: () => <div>Blueprint</div> }));
 vi.mock('./pages/Login', () => ({ default: () => <div>Login page</div> }));
 vi.mock('./pages/Register', () => ({ default: () => <div>Register page</div> }));
 vi.mock('./pages/ForgotPassword', () => ({ default: () => <div>Forgot page</div> }));
@@ -64,11 +64,20 @@ describe('App routing when signed in', () => {
     expect(await screen.findByText('Home page')).toBeTruthy();
   });
 
-  it('renders the editor for a map id', async () => {
+  it('opens a blueprint for a map id', async () => {
     renderAt('/maps/abc-123');
 
-    expect(await screen.findByText('Map editor')).toBeTruthy();
+    expect(await screen.findByText('Blueprint')).toBeTruthy();
   });
+
+  it.each(['discovery', 'diagram', 'documentation'])(
+    'routes the %s view of a blueprint',
+    async (view) => {
+      renderAt(`/maps/abc-123/${view}`);
+
+      expect(await screen.findByText('Blueprint')).toBeTruthy();
+    }
+  );
 });
 
 describe('App routing when signed out', () => {
@@ -82,11 +91,11 @@ describe('App routing when signed out', () => {
     expect(await screen.findByText('Login page')).toBeTruthy();
   });
 
-  it('still reaches the editor route only after signing in', async () => {
+  it('still reaches a blueprint only after signing in', async () => {
     renderAt('/maps/abc-123');
 
     expect(await screen.findByText('Login page')).toBeTruthy();
-    expect(screen.queryByText('Map editor')).toBeNull();
+    expect(screen.queryByText('Blueprint')).toBeNull();
   });
 
   it.each([

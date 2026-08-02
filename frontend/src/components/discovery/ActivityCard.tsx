@@ -1,0 +1,132 @@
+import { useEffect, useRef } from 'react';
+import type { DiscoveryActivity } from '../../services/api';
+
+export interface ActivityKeys {
+  /** Enter: a sibling directly below. */
+  onAddSibling: () => void;
+  /** Tab: become a step of the activity above. */
+  onIndent: () => void;
+  /** Shift+Tab: promote to sit after the parent. */
+  onOutdent: () => void;
+  /** Shift+Delete: remove this activity and everything under it. */
+  onRemove: () => void;
+  onMoveFocus: (direction: -1 | 1) => void;
+  /** Escape: back up to the milestone header. */
+  onLeave: () => void;
+}
+
+interface ActivityCardProps extends ActivityKeys {
+  activity: DiscoveryActivity;
+  depth: number;
+  focused: boolean;
+  readOnly: boolean;
+  onRename: (label: string) => void;
+  onFocus: () => void;
+  onContextMenu: (event: React.MouseEvent) => void;
+  onDragStart: (event: React.DragEvent) => void;
+  onDrop: (event: React.DragEvent) => void;
+}
+
+/**
+ * One activity, as an always-editable field rather than a label you must first
+ * ask to edit.
+ *
+ * Capture happens at interview speed: typing has to go somewhere immediately,
+ * so a card focused by Enter or Tab is already accepting text. That also
+ * satisfies rename-by-click; double-click additionally selects the whole label,
+ * which is what people actually mean by "rename this".
+ */
+function ActivityCard({
+  activity,
+  depth,
+  focused,
+  readOnly,
+  onRename,
+  onFocus,
+  onAddSibling,
+  onIndent,
+  onOutdent,
+  onRemove,
+  onMoveFocus,
+  onLeave,
+  onContextMenu,
+  onDragStart,
+  onDrop,
+}: ActivityCardProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focused && inputRef.current && document.activeElement !== inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [focused]);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (readOnly) return;
+
+    switch (event.key) {
+      case 'Enter':
+        event.preventDefault();
+        onAddSibling();
+        break;
+      case 'Tab':
+        // The browser would move focus out of the board entirely, which is the
+        // opposite of what Tab means here.
+        event.preventDefault();
+        if (event.shiftKey) onOutdent();
+        else onIndent();
+        break;
+      case 'Delete':
+      case 'Backspace':
+        // Plain Delete edits the text. Only the modified form removes the card,
+        // so backspacing over a label cannot delete the activity by accident.
+        if (event.shiftKey) {
+          event.preventDefault();
+          onRemove();
+        }
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        onMoveFocus(-1);
+        break;
+      case 'ArrowDown':
+        event.preventDefault();
+        onMoveFocus(1);
+        break;
+      case 'Escape':
+        event.preventDefault();
+        onLeave();
+        break;
+      default:
+        break;
+    }
+  };
+
+  return (
+    <div
+      className="discovery-activity"
+      style={{ marginLeft: depth * 16 }}
+      draggable={!readOnly}
+      onDragStart={onDragStart}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDrop}
+      onContextMenu={onContextMenu}
+      data-testid={`activity-${activity.local_id}`}
+    >
+      <input
+        ref={inputRef}
+        className="discovery-activity-input"
+        value={activity.label}
+        readOnly={readOnly}
+        aria-label={`Activity ${activity.label || 'untitled'}`}
+        placeholder="Describe the step"
+        onChange={(event) => onRename(event.target.value)}
+        onFocus={onFocus}
+        onKeyDown={handleKeyDown}
+        onDoubleClick={(event) => event.currentTarget.select()}
+      />
+    </div>
+  );
+}
+
+export default ActivityCard;

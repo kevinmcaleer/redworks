@@ -10,6 +10,28 @@ html, body, #root {
   height: 100vh;
 }
 
+/* The blueprint shell sits between the page layout and a view, so it has to
+ * pass the available height through rather than absorb it. Without the flex
+ * chain below, the diagram's React Flow canvas resolves to zero height and
+ * renders nothing at all — no nodes, not even its background grid. */
+.blueprint {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.blueprint-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.blueprint-body > * {
+  flex: 1;
+  min-width: 0;
+}
+
 .main-content {
   flex: 1;
   display: flex;

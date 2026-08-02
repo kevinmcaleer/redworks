@@ -1,0 +1,531 @@
+import type { DiscoveryActivity, DiscoveryMilestone } from '../services/api';
+
+/**
+ * Editing rules for the discovery map, as pure functions.
+ *
+ * Every one takes an outline and returns a new one; nothing is mutated. That
+ * makes each rule testable on its own, and it means the editor's state and the
+ * save payload are the same object rather than two things kept in step.
+ *
+ * Activities are addressed by `local_id`, not by position. Paths shift the
+ * moment anything moves, and half of these operations move things.
+ */
+
+export interface Outline {
+  milestones: DiscoveryMilestone[];
+  unassigned: DiscoveryActivity[];
+}
+
+/** Where an activity lives: a milestone's local_id, or the unassigned group. */
+export const UNASSIGNED = '__unassigned__';
+
+export const EMPTY_OUTLINE: Outline = { milestones: [], unassigned: [] };
+
+let counter = 0;
+
+/**
+ * A handle for a newly created activity or milestone.
+ *
+ * `crypto.randomUUID` is not available on insecure origins, and an editor that
+ * throws when opened over plain HTTP would be a poor trade for prettier ids.
+ * A counter is enough: these only have to be unique within one session, and
+ * the server replaces them with real ids on the first save.
+ */
+export function newLocalId(prefix = 'new'): string {
+  counter += 1;
+  return `${prefix}-${counter}`;
+}
+
+export function newActivity(label = ''): DiscoveryActivity {
+  return { local_id: newLocalId('a'), label, children: [] };
+}
+
+export function newMilestone(name = ''): DiscoveryMilestone {
+  return { local_id: newLocalId('m'), name, activities: [] };
+}
+
+// ------------------------------------------------------------- inspection
+
+/** Every activity in the outline, parents before children. */
+export function flatten(activities: DiscoveryActivity[]): DiscoveryActivity[] {
+  return activities.flatMap((activity) => [activity, ...flatten(activity.children)]);
+}
+
+export function allActivities(outline: Outline): DiscoveryActivity[] {
+  return [
+    ...outline.milestones.flatMap((m) => flatten(m.activities)),
+    ...flatten(outline.unassigned),
+  ];
+}
+
+export function findActivity(
+  outline: Outline,
+  localId: string
+): DiscoveryActivity | undefined {
+  return allActivities(outline).find((a) => a.local_id === localId);
+}
+
+/** The local_id of the group an activity sits in, or undefined if not found. */
+export function groupOf(outline: Outline, localId: string): string | undefined {
+  for (const milestone of outline.milestones) {
+    if (flatten(milestone.activities).some((a) => a.local_id === localId)) {
+      return milestone.local_id;
+    }
+  }
+  if (flatten(outline.unassigned).some((a) => a.local_id === localId)) {
+    return UNASSIGNED;
+  }
+  return undefined;
+}
+
+function activitiesIn(outline: Outline, group: string): DiscoveryActivity[] {
+  if (group === UNASSIGNED) return outline.unassigned;
+  return outline.milestones.find((m) => m.local_id === group)?.activities ?? [];
+}
+
+function withActivitiesIn(
+  outline: Outline,
+  group: string,
+  activities: DiscoveryActivity[]
+): Outline {
+  if (group === UNASSIGNED) return { ...outline, unassigned: activities };
+  return {
+    ...outline,
+    milestones: outline.milestones.map((m) =>
+      m.local_id === group ? { ...m, activities } : m
+    ),
+  };
+}
+
+// -------------------------------------------------------- tree primitives
+
+/** Rebuild a tree with one activity replaced. */
+function mapTree(
+  activities: DiscoveryActivity[],
+  localId: string,
+  change: (activity: DiscoveryActivity) => DiscoveryActivity
+): DiscoveryActivity[] {
+  return activities.map((activity) =>
+    activity.local_id === localId
+      ? change(activity)
+      : { ...activity, children: mapTree(activity.children, localId, change) }
+  );
+}
+
+/** Rebuild a tree without one activity, returning the tree and what was cut. */
+function cut(
+  activities: DiscoveryActivity[],
+  localId: string
+): { rest: DiscoveryActivity[]; removed: DiscoveryActivity | null } {
+  let removed: DiscoveryActivity | null = null;
+  const rest: DiscoveryActivity[] = [];
+
+  for (const activity of activities) {
+    if (activity.local_id === localId) {
+      removed = activity;
+      continue;
+    }
+    const below = cut(activity.children, localId);
+    if (below.removed) removed = below.removed;
+    rest.push({ ...activity, children: below.rest });
+  }
+
+  return { rest, removed };
+}
+
+/** Rebuild a tree with an activity inserted after a sibling (or at the end). */
+function insertAfter(
+  activities: DiscoveryActivity[],
+  afterLocalId: string | null,
+  inserted: DiscoveryActivity
+): DiscoveryActivity[] {
+  if (afterLocalId === null) return [...activities, inserted];
+
+  const result: DiscoveryActivity[] = [];
+  let placed = false;
+  for (const activity of activities) {
+    const children = insertAfter(activity.children, afterLocalId, inserted);
+    if (children !== activity.children) placed = true;
+    result.push(children === activity.children ? activity : { ...activity, children });
+    if (activity.local_id === afterLocalId) {
+      result.push(inserted);
+      placed = true;
+    }
+  }
+  return placed ? result : activities;
+}
+
+function siblingsOf(
+  activities: DiscoveryActivity[],
+  localId: string
+): DiscoveryActivity[] | null {
+  if (activities.some((a) => a.local_id === localId)) return activities;
+  for (const activity of activities) {
+    const found = siblingsOf(activity.children, localId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The activity one level up, or null when the activity is already a root. */
+function parentOf(
+  activities: DiscoveryActivity[],
+  localId: string
+): DiscoveryActivity | null {
+  for (const activity of activities) {
+    if (activity.children.some((c) => c.local_id === localId)) return activity;
+    const found = parentOf(activity.children, localId);
+    if (found) return found;
+  }
+  return null;
+}
+
+// -------------------------------------------------------------- milestones
+
+export function addMilestone(outline: Outline, afterLocalId?: string): {
+  outline: Outline;
+  milestone: DiscoveryMilestone;
+} {
+  const milestone = newMilestone();
+  const index = outline.milestones.findIndex((m) => m.local_id === afterLocalId);
+  const milestones = [...outline.milestones];
+  milestones.splice(index < 0 ? milestones.length : index + 1, 0, milestone);
+  return { outline: { ...outline, milestones }, milestone };
+}
+
+export function renameMilestone(
+  outline: Outline,
+  localId: string,
+  name: string
+): Outline {
+  return {
+    ...outline,
+    milestones: outline.milestones.map((m) =>
+      m.local_id === localId ? { ...m, name } : m
+    ),
+  };
+}
+
+/**
+ * Remove a milestone. Its activities move to unassigned rather than going with
+ * it — losing the work because the stage it sat in was deleted would be a
+ * surprising amount of damage for one gesture.
+ */
+export function removeMilestone(outline: Outline, localId: string): Outline {
+  const doomed = outline.milestones.find((m) => m.local_id === localId);
+  if (!doomed) return outline;
+
+  return {
+    milestones: outline.milestones.filter((m) => m.local_id !== localId),
+    unassigned: [...outline.unassigned, ...doomed.activities],
+  };
+}
+
+export function moveMilestone(
+  outline: Outline,
+  localId: string,
+  toIndex: number
+): Outline {
+  const from = outline.milestones.findIndex((m) => m.local_id === localId);
+  if (from < 0) return outline;
+
+  const milestones = [...outline.milestones];
+  const [moved] = milestones.splice(from, 1);
+  milestones.splice(Math.max(0, Math.min(toIndex, milestones.length)), 0, moved);
+  return { ...outline, milestones };
+}
+
+// -------------------------------------------------------------- activities
+
+/** Add the first activity of a milestone, for Tab out of its header. */
+export function addFirstActivity(
+  outline: Outline,
+  group: string
+): { outline: Outline; activity: DiscoveryActivity } {
+  const activity = newActivity();
+  return {
+    outline: withActivitiesIn(outline, group, [
+      activity,
+      ...activitiesIn(outline, group),
+    ]),
+    activity,
+  };
+}
+
+/** Add a sibling directly after an activity — what Enter does. */
+export function addSibling(
+  outline: Outline,
+  localId: string
+): { outline: Outline; activity: DiscoveryActivity } {
+  const group = groupOf(outline, localId);
+  const activity = newActivity();
+  if (!group) return { outline, activity };
+
+  return {
+    outline: withActivitiesIn(
+      outline,
+      group,
+      insertAfter(activitiesIn(outline, group), localId, activity)
+    ),
+    activity,
+  };
+}
+
+export function renameActivity(
+  outline: Outline,
+  localId: string,
+  label: string
+): Outline {
+  const group = groupOf(outline, localId);
+  if (!group) return outline;
+
+  return withActivitiesIn(
+    outline,
+    group,
+    mapTree(activitiesIn(outline, group), localId, (activity) => ({ ...activity, label }))
+  );
+}
+
+/** Remove an activity and everything under it — what Shift+Delete does. */
+export function removeActivity(outline: Outline, localId: string): Outline {
+  const group = groupOf(outline, localId);
+  if (!group) return outline;
+
+  return withActivitiesIn(outline, group, cut(activitiesIn(outline, group), localId).rest);
+}
+
+/**
+ * Make an activity a child of the one above it — what Tab does.
+ *
+ * A no-op for the first activity in its group: there is nothing above it to
+ * become a step of, and silently moving it somewhere else would be worse than
+ * doing nothing.
+ */
+export function indentActivity(outline: Outline, localId: string): Outline {
+  const group = groupOf(outline, localId);
+  if (!group) return outline;
+
+  const roots = activitiesIn(outline, group);
+  const siblings = siblingsOf(roots, localId);
+  if (!siblings) return outline;
+
+  const index = siblings.findIndex((a) => a.local_id === localId);
+  if (index <= 0) return outline;
+
+  const newParent = siblings[index - 1];
+  const { rest, removed } = cut(roots, localId);
+  if (!removed) return outline;
+
+  return withActivitiesIn(
+    outline,
+    group,
+    mapTree(rest, newParent.local_id, (parent) => ({
+      ...parent,
+      children: [...parent.children, removed],
+    }))
+  );
+}
+
+/**
+ * Promote an activity to sit after its parent — what Shift+Tab does.
+ *
+ * Its own children come with it: they are steps of *it*, not of its parent.
+ */
+export function outdentActivity(outline: Outline, localId: string): Outline {
+  const group = groupOf(outline, localId);
+  if (!group) return outline;
+
+  const roots = activitiesIn(outline, group);
+  const parent = parentOf(roots, localId);
+  if (!parent) return outline;
+
+  const { rest, removed } = cut(roots, localId);
+  if (!removed) return outline;
+
+  return withActivitiesIn(outline, group, insertAfter(rest, parent.local_id, removed));
+}
+
+/** Move an activity to another group, or to a new place in its own. */
+export function moveActivity(
+  outline: Outline,
+  localId: string,
+  toGroup: string,
+  afterLocalId: string | null
+): Outline {
+  // Dropping something into its own subtree would detach both from the
+  // outline entirely — the branch would have no root.
+  if (afterLocalId && flatten([findActivity(outline, localId)!]).some(
+    (a) => a.local_id === afterLocalId
+  )) {
+    return outline;
+  }
+
+  const fromGroup = groupOf(outline, localId);
+  if (!fromGroup) return outline;
+
+  const { rest, removed } = cut(activitiesIn(outline, fromGroup), localId);
+  if (!removed) return outline;
+
+  const lifted = withActivitiesIn(outline, fromGroup, rest);
+  return withActivitiesIn(
+    lifted,
+    toGroup,
+    insertAfter(activitiesIn(lifted, toGroup), afterLocalId, removed)
+  );
+}
+
+// ------------------------------------------------------------- conversions
+
+/**
+ * Turn an activity into a milestone, its children becoming its activities.
+ *
+ * Dragging a step up into the milestone row says "this is a stage, not a task"
+ * — and the things that were steps of it are what happens during that stage.
+ */
+export function activityToMilestone(
+  outline: Outline,
+  localId: string,
+  atIndex?: number
+): Outline {
+  const group = groupOf(outline, localId);
+  if (!group) return outline;
+
+  const { rest, removed } = cut(activitiesIn(outline, group), localId);
+  if (!removed) return outline;
+
+  const lifted = withActivitiesIn(outline, group, rest);
+  const milestone: DiscoveryMilestone = {
+    local_id: newLocalId('m'),
+    name: removed.label,
+    activities: removed.children,
+  };
+  const milestones = [...lifted.milestones];
+  milestones.splice(atIndex ?? milestones.length, 0, milestone);
+  return { ...lifted, milestones };
+}
+
+/**
+ * Turn a milestone into an activity of another milestone — the reverse.
+ *
+ * Its activities become that activity's children, so the shape survives the
+ * round trip even though the level changed.
+ */
+export function milestoneToActivity(
+  outline: Outline,
+  milestoneLocalId: string,
+  toGroup: string,
+  afterLocalId: string | null = null
+): Outline {
+  const milestone = outline.milestones.find((m) => m.local_id === milestoneLocalId);
+  if (!milestone || milestone.local_id === toGroup) return outline;
+
+  const activity: DiscoveryActivity = {
+    local_id: newLocalId('a'),
+    label: milestone.name,
+    children: milestone.activities,
+  };
+  const without: Outline = {
+    ...outline,
+    milestones: outline.milestones.filter((m) => m.local_id !== milestoneLocalId),
+  };
+
+  return withActivitiesIn(
+    without,
+    toGroup,
+    insertAfter(activitiesIn(without, toGroup), afterLocalId, activity)
+  );
+}
+
+// -------------------------------------------------------- copy and insert
+
+/**
+ * A detached copy of an activity and everything under it.
+ *
+ * Fresh local ids throughout and no `id`, so pasting creates new activities
+ * rather than moving the originals. Descriptions and data come along — a copy
+ * that lost them would be a copy of the label only.
+ */
+export function copyActivity(activity: DiscoveryActivity): DiscoveryActivity {
+  return {
+    ...activity,
+    id: null,
+    local_id: newLocalId('a'),
+    children: activity.children.map(copyActivity),
+  };
+}
+
+/** Paste a copied activity after another one, or at the end of a group. */
+export function insertActivity(
+  outline: Outline,
+  copied: DiscoveryActivity,
+  group: string,
+  afterLocalId: string | null
+): { outline: Outline; activity: DiscoveryActivity } {
+  // Copied again on insert, so pasting twice yields two activities rather than
+  // the same one in two places.
+  const activity = copyActivity(copied);
+  return {
+    outline: withActivitiesIn(
+      outline,
+      group,
+      insertAfter(activitiesIn(outline, group), afterLocalId, activity)
+    ),
+    activity,
+  };
+}
+
+// --------------------------------------------------------- server results
+
+/**
+ * Record the ids the server assigned, leaving everything else alone.
+ *
+ * Adopting the server's whole answer would be simpler, but it would also undo
+ * any keystroke that arrived while the save was in flight. Matching on
+ * `local_id` touches only what actually changed.
+ */
+export function applyIds(
+  outline: Outline,
+  milestoneIds: Record<string, string>,
+  activityIds: Record<string, string>
+): Outline {
+  const stamp = (activity: DiscoveryActivity): DiscoveryActivity => ({
+    ...activity,
+    id: activityIds[activity.local_id] ?? activity.id ?? null,
+    children: activity.children.map(stamp),
+  });
+
+  return {
+    milestones: outline.milestones.map((milestone) => ({
+      ...milestone,
+      id: milestoneIds[milestone.local_id] ?? milestone.id ?? null,
+      activities: milestone.activities.map(stamp),
+    })),
+    unassigned: outline.unassigned.map(stamp),
+  };
+}
+
+/**
+ * Give server-loaded rows the local ids the editor addresses them by.
+ *
+ * The persisted id is reused as the handle: it is already unique and stable,
+ * and reusing it means a reload does not renumber everything on screen.
+ */
+export function withLocalIds(
+  milestones: DiscoveryMilestone[],
+  unassigned: DiscoveryActivity[]
+): Outline {
+  const adopt = (activity: DiscoveryActivity): DiscoveryActivity => ({
+    ...activity,
+    local_id: activity.local_id || activity.id || newLocalId('a'),
+    children: (activity.children ?? []).map(adopt),
+  });
+
+  return {
+    milestones: milestones.map((milestone) => ({
+      ...milestone,
+      local_id: milestone.local_id || milestone.id || newLocalId('m'),
+      activities: (milestone.activities ?? []).map(adopt),
+    })),
+    unassigned: (unassigned ?? []).map(adopt),
+  };
+}

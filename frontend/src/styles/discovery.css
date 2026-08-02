@@ -1,0 +1,229 @@
+/* The discovery map and its outline panel.
+ *
+ * Layout is Bootstrap's where Bootstrap has an answer; this file covers the
+ * board itself, which is a horizontally scrolling row of stage columns and has
+ * no Bootstrap equivalent.
+ */
+
+.discovery-layout {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.discovery-board {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  /* The board grows sideways with the process; the page must not. */
+  overflow-x: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+.discovery-column {
+  flex: 0 0 260px;
+  display: flex;
+  flex-direction: column;
+  background: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  max-height: 100%;
+}
+
+.discovery-column-new {
+  background: transparent;
+  border-style: dashed;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  flex: 0 0 160px;
+}
+
+.discovery-milestone-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  background: #212529;
+  color: #fff;
+  border-radius: 5px 5px 0 0;
+  cursor: grab;
+}
+
+.discovery-milestone-header.discovery-unassigned {
+  background: #6c757d;
+  cursor: default;
+}
+
+.discovery-milestone-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-weight: 600;
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+
+.discovery-milestone-input:focus {
+  outline: 2px solid #0d6efd;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.discovery-milestone-input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.discovery-remove-milestone {
+  color: rgba(255, 255, 255, 0.7);
+  padding: 0 4px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.discovery-remove-milestone:hover {
+  color: #fff;
+}
+
+.discovery-column-body {
+  padding: 8px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 60px;
+}
+
+.discovery-activity {
+  background: #fff;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  margin-bottom: 6px;
+  cursor: grab;
+}
+
+.discovery-activity-input {
+  width: 100%;
+  border: 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  background: transparent;
+}
+
+/* Editable on focus rather than on request: capture happens at interview
+   speed, so typing has to land somewhere immediately. */
+.discovery-activity-input:focus {
+  outline: 2px solid #0d6efd;
+  background: #fff;
+}
+
+.discovery-add-activity {
+  padding: 2px 6px;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.discovery-context-menu {
+  position: fixed;
+  z-index: 1080;
+  min-width: 200px;
+  background: #fff;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  padding: 4px 0;
+}
+
+.discovery-context-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.discovery-context-item:hover:not(:disabled) {
+  background: #f1f3f5;
+}
+
+.discovery-context-item:disabled {
+  color: #adb5bd;
+}
+
+/* ------------------------------------------------------------- outline */
+
+.process-outline {
+  flex: 0 0 260px;
+  border-right: 1px solid #dee2e6;
+  overflow-y: auto;
+  background: #fff;
+  padding-bottom: 16px;
+}
+
+.process-outline-title {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6c757d;
+  padding: 12px 12px 6px;
+  margin: 0;
+}
+
+.process-outline-list,
+.outline-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.outline-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.outline-row-milestone {
+  background: #f1f3f5;
+  padding-left: 12px;
+}
+
+.outline-row-current {
+  background: #e7f1ff;
+}
+
+.outline-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  padding: 5px 4px;
+}
+
+.outline-input:focus {
+  outline: 2px solid #0d6efd;
+  border-radius: 3px;
+}
+
+.outline-move {
+  display: flex;
+  opacity: 0;
+}
+
+.outline-row:hover .outline-move,
+.outline-row:focus-within .outline-move {
+  opacity: 1;
+}
+
+.outline-move .btn {
+  padding: 0 4px;
+  line-height: 1;
+  text-decoration: none;
+  font-size: 12px;
+}

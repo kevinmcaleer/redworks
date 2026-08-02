@@ -163,19 +163,48 @@ export interface ProcessMap {
   updated_at: string;
 }
 
+/**
+ * What a node is, in two parts.
+ *
+ * `kind` is the BPMN category — three of them, and there will not be more.
+ * `subtype` is the flavour within it and is the half that grows as the rest of
+ * the vocabulary arrives. Mirrors `backend/app/models/node_kinds.py`.
+ */
+export type NodeKind = 'activity' | 'gateway' | 'event';
+
+export const NODE_SUBTYPES: Record<NodeKind, readonly string[]> = {
+  activity: ['normal', 'service', 'subprocess'],
+  gateway: ['exclusive'],
+  event: ['start_normal', 'end_normal'],
+};
+
 export interface MapNode {
   id: string;
   map_id: string;
   swimlane_id: string | null;
+  milestone_id: string | null;
+  parent_node_id: string | null;
   linked_map_id: string | null;
-  type: string;
+  kind: NodeKind;
+  subtype: string;
   label: string | null;
   description: string | null;
   position_x: number;
   position_y: number;
   width: number | null;
   height: number | null;
+  order_index: number;
   data: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Milestone {
+  id: string;
+  map_id: string;
+  name: string;
+  color: string | null;
+  order_index: number;
   created_at: string;
   updated_at: string;
 }
@@ -207,6 +236,7 @@ export interface Canvas {
   map_id: string;
   version: number;
   swimlanes: Swimlane[];
+  milestones: Milestone[];
   nodes: MapNode[];
   edges: MapEdge[];
 }
@@ -224,20 +254,25 @@ export interface UpdateMapRequest {
   status?: MapStatus;
 }
 
-// The canvas save is a full replace. The client supplies its own local ids and
-// the server returns the mapping it assigned, so one round trip is enough to
-// reconcile. Edges and swimlane assignments reference those local ids.
+// A save says what the map *is*: anything left out is deleted. Elements carry
+// their current id as `local_id` — the persisted one for anything loaded, an
+// invented string for anything just created — and the server matches on that,
+// so ids survive a save. Edges and lane assignments reference the same ids.
 
 export interface CanvasSaveNode {
   local_id: string;
-  type: string;
+  kind: NodeKind;
+  subtype: string;
   label?: string | null;
   description?: string | null;
   position_x: number;
   position_y: number;
   width?: number | null;
   height?: number | null;
+  order_index?: number;
   swimlane_local_id?: string | null;
+  milestone_local_id?: string | null;
+  parent_local_id?: string | null;
   data?: Record<string, unknown>;
 }
 
@@ -258,9 +293,17 @@ export interface CanvasSaveSwimlane {
   order_index?: number;
 }
 
+export interface CanvasSaveMilestone {
+  local_id: string;
+  name: string;
+  color?: string | null;
+  order_index?: number;
+}
+
 export interface CanvasSaveRequest {
   version: number;
   swimlanes: CanvasSaveSwimlane[];
+  milestones?: CanvasSaveMilestone[];
   nodes: CanvasSaveNode[];
   edges: CanvasSaveEdge[];
 }
@@ -269,11 +312,65 @@ export interface CanvasSaveResult {
   map_id: string;
   version: number;
   swimlane_ids: Record<string, string>;
+  milestone_ids: Record<string, string>;
   node_ids: Record<string, string>;
   edge_ids: Record<string, string>;
 }
 
+// ----------------------------------------------------------- discovery map
+
+// The same activities the diagram holds, seen as an outline. `id` absent means
+// new; present means "this existing activity, moved and relabelled", which is
+// how a save keeps the diagram positions and edges the outline knows nothing
+// about. Order is positional — the server reads it from the array.
+
+export interface DiscoveryActivity {
+  id?: string | null;
+  /**
+   * The editor's own handle, kept for the activity's whole life and echoed
+   * back in the save result. It is what lets a client still being typed into
+   * learn the id of something it just captured without adopting the server's
+   * whole answer — which would undo the keystroke that landed mid-save.
+   */
+  local_id: string;
+  label: string;
+  description?: string | null;
+  subtype?: string;
+  linked_map_id?: string | null;
+  data?: Record<string, unknown>;
+  children: DiscoveryActivity[];
+}
+
+export interface DiscoveryMilestone {
+  id?: string | null;
+  local_id: string;
+  name: string;
+  color?: string | null;
+  activities: DiscoveryActivity[];
+}
+
+export interface Discovery {
+  map_id: string;
+  version: number;
+  milestones: DiscoveryMilestone[];
+  /** Activities in no milestone — usually ones added on the diagram. */
+  unassigned: DiscoveryActivity[];
+}
+
+export interface DiscoverySaveRequest {
+  version: number;
+  milestones: DiscoveryMilestone[];
+  unassigned: DiscoveryActivity[];
+}
+
+export interface DiscoverySaveResult extends Discovery {
+  milestone_ids: Record<string, string>;
+  activity_ids: Record<string, string>;
+}
+
 // --------------------------------------------------------------------- api
+
+export type MapView = 'discovery' | 'diagram' | 'documentation';
 
 export const mapsApi = {
   list: () => api.get<ProcessMap[]>('/maps'),
@@ -285,7 +382,13 @@ export const mapsApi = {
   getCanvas: (id: string) => api.get<Canvas>(`/maps/${id}/canvas`),
   saveCanvas: (id: string, data: CanvasSaveRequest) =>
     api.put<CanvasSaveResult>(`/maps/${id}/canvas`, data),
-  getMermaid: (id: string) => api.get<{ mermaid: string }>(`/maps/${id}/mermaid`),
+
+  getDiscovery: (id: string) => api.get<Discovery>(`/maps/${id}/discovery`),
+  saveDiscovery: (id: string, data: DiscoverySaveRequest) =>
+    api.put<DiscoverySaveResult>(`/maps/${id}/discovery`, data),
+
+  getMermaid: (id: string, view: 'diagram' | 'discovery' = 'diagram') =>
+    api.get<{ mermaid: string }>(`/maps/${id}/mermaid?view=${view}`),
 };
 
 // ---------------------------------------------------------------- auth

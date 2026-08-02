@@ -51,7 +51,7 @@ function Home() {
     try {
       setMaps(await mapsApi.list());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load process maps');
+      setError(err instanceof Error ? err.message : 'Could not load your processes');
     } finally {
       setLoading(false);
     }
@@ -71,7 +71,7 @@ function Home() {
       const created = await mapsApi.create({ name: newName.trim() });
       navigate(`/maps/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the map');
+      setError(err instanceof Error ? err.message : 'Could not create the blueprint');
       setCreating(false);
     }
   };
@@ -86,7 +86,7 @@ function Home() {
       const updated = await mapsApi.update(target.id, { name: renameValue.trim() });
       setMaps((current) => current.map((m) => (m.id === updated.id ? updated : m)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not rename the map');
+      setError(err instanceof Error ? err.message : 'Could not rename the blueprint');
     }
   };
 
@@ -99,7 +99,7 @@ function Home() {
       await mapsApi.delete(target.id);
       setMaps((current) => current.filter((m) => m.id !== target.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the map');
+      setError(err instanceof Error ? err.message : 'Could not delete the blueprint');
     }
   };
 
@@ -107,13 +107,15 @@ function Home() {
     <Container className="py-4">
       <Row className="mb-4">
         <Col>
-          <h1>Process Maps</h1>
-          <p className="text-muted">Create and manage your business process maps</p>
+          <h1>Processes</h1>
+          <p className="text-muted">
+            Every process blueprint in your organization
+          </p>
         </Col>
         {canEdit && (
           <Col xs="auto">
             <Button variant="primary" onClick={() => setShowCreate(true)}>
-              New Map
+              New blueprint
             </Button>
           </Col>
         )}
@@ -136,17 +138,17 @@ function Home() {
       {loading && (
         <div className="text-center py-5" role="status">
           <Spinner animation="border" />
-          <p className="text-muted mt-2 mb-0">Loading maps…</p>
+          <p className="text-muted mt-2 mb-0">Loading processes…</p>
         </div>
       )}
 
       {!loading && maps.length === 0 && !error && (
         <Card body className="text-center text-muted py-5">
-          <p className="mb-3">No process maps yet.</p>
+          <p className="mb-3">No process blueprints yet.</p>
           {canEdit && (
             <div>
               <Button variant="primary" onClick={() => setShowCreate(true)}>
-                Create your first map
+                Create your first blueprint
               </Button>
             </div>
           )}
@@ -207,7 +209,7 @@ function Home() {
       <Modal show={showCreate} onHide={() => setShowCreate(false)}>
         <Form onSubmit={handleCreate}>
           <Modal.Header closeButton>
-            <Modal.Title>New process map</Modal.Title>
+            <Modal.Title>New blueprint</Modal.Title>
           </Modal.Header>
           <Modal.Body>
             <Form.Group controlId="new-map-name">
@@ -235,7 +237,7 @@ function Home() {
       <Modal show={renaming !== null} onHide={() => setRenaming(null)}>
         <Form onSubmit={handleRename}>
           <Modal.Header closeButton>
-            <Modal.Title>Rename map</Modal.Title>
+            <Modal.Title>Rename blueprint</Modal.Title>
           </Modal.Header>
           <Modal.Body>
             <Form.Group controlId="rename-map-name">
@@ -261,11 +263,11 @@ function Home() {
 
       <Modal show={deleting !== null} onHide={() => setDeleting(null)}>
         <Modal.Header closeButton>
-          <Modal.Title>Delete map</Modal.Title>
+          <Modal.Title>Delete blueprint</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          Delete <strong>{deleting?.name}</strong>? This removes its whole canvas and cannot
-          be undone.
+          Delete <strong>{deleting?.name}</strong>? This removes its discovery map, its
+          diagram and everything on them, and cannot be undone.
         </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" onClick={() => setDeleting(null)}>

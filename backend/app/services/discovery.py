@@ -28,6 +28,7 @@ from app.schemas.discovery import (
     DiscoveryMilestone,
     DiscoveryRead,
     DiscoverySave,
+    DiscoverySaveResult,
 )
 
 # Where a newly captured activity lands on the diagram. The discovery map has
@@ -170,6 +171,22 @@ class _Writer:
         self.map_id = map_id
         self.outline = outline
         self.row = 0
+        self.activity_ids: dict[str, uuid.UUID] = {}
+        # Where activities already sit. A new one is placed by its position in
+        # the outline, but existing ones keep the coordinates they were given
+        # when *they* were new — so inserting in the middle shifts every row
+        # below it and would drop the new activity exactly on top of one that
+        # has not moved.
+        self.taken = {
+            (node.position_x, node.position_y) for node in outline.nodes.values()
+        }
+
+    def _free_spot(self, milestone_index: int, depth: int) -> tuple[float, float]:
+        x, y = _placement(milestone_index, self.row, depth)
+        while (x, y) in self.taken:
+            y += ROW_HEIGHT
+        self.taken.add((x, y))
+        return x, y
 
     def write_tree(
         self,
@@ -182,7 +199,7 @@ class _Writer:
         for order_index, activity in enumerate(activities):
             node = self.outline.claim_node(activity.id)
             if node is None:
-                x, y = _placement(milestone_index, self.row, depth)
+                x, y = self._free_spot(milestone_index, depth)
                 node = Node(
                     id=uuid.uuid4(),
                     map_id=self.map_id,
@@ -204,6 +221,9 @@ class _Writer:
             node.milestone_id = milestone_id
             node.parent_node_id = parent_id
             node.order_index = order_index
+
+            if activity.local_id is not None:
+                self.activity_ids[activity.local_id] = node.id
 
             self.row += 1
             self.write_tree(
@@ -262,12 +282,13 @@ async def _delete_dropped(db: AsyncSession, outline: _Outline) -> None:
 
 async def save_discovery(
     db: AsyncSession, map_id: uuid.UUID, payload: DiscoverySave
-) -> DiscoveryRead:
+) -> DiscoverySaveResult:
     """Make the outline match the payload, atomically, bumping the version.
 
-    Returns the stored result rather than an id mapping: the outline is small,
-    and handing back exactly what was saved leaves the client nothing to
-    reconstruct and nothing to get wrong.
+    Returns the stored outline in full — it is small, and a client that has
+    stopped typing can simply adopt it — together with the ids assigned to
+    whatever the payload had only a ``local_id`` for, which is what a client
+    that is still typing uses instead.
     """
     process_map = await _lock_and_check_version(db, map_id, payload.version)
 
@@ -275,6 +296,7 @@ async def save_discovery(
         await _activities(db, map_id), await _milestones(db, map_id)
     )
     writer = _Writer(db, map_id, outline)
+    milestone_ids: dict[str, uuid.UUID] = {}
 
     for index, milestone_payload in enumerate(payload.milestones):
         milestone = outline.claim_milestone(milestone_payload.id)
@@ -284,6 +306,8 @@ async def save_discovery(
         milestone.name = milestone_payload.name
         milestone.color = milestone_payload.color
         milestone.order_index = index
+        if milestone_payload.local_id is not None:
+            milestone_ids[milestone_payload.local_id] = milestone.id
 
         writer.write_tree(milestone_payload.activities, milestone.id, index)
 
@@ -296,4 +320,9 @@ async def save_discovery(
     await db.flush()
     await db.refresh(process_map)
 
-    return await load_discovery(db, process_map)
+    stored = await load_discovery(db, process_map)
+    return DiscoverySaveResult(
+        **stored.model_dump(),
+        milestone_ids=milestone_ids,
+        activity_ids=writer.activity_ids,
+    )

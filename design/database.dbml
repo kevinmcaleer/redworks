@@ -1,7 +1,7 @@
 // Redworks Database Schema
 // BPMN Process Mapping Tool
 //
-// Current as of migration 002 (server defaults, timestamptz, seeded identity).
+// Current as of migration 005 (node kinds, milestones, outline columns).
 // All timestamps are timestamptz; every column with a default has it enforced
 // at the database level rather than only in the ORM.
 //
@@ -13,6 +13,12 @@
 // tokens are stored only as SHA-256 hashes, so a database leak yields nothing
 // usable; sessions live here rather than in a stateless JWT so that signing
 // out actually revokes access.
+//
+// Migration 004 remaps organization roles to editor/contributor/viewer, adds
+// is_admin as a flag separate from role, and adds invitations.
+//
+// Migration 005 splits nodes.type into kind + subtype, adds milestones, and
+// gives nodes their place in the process outline.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -133,18 +139,52 @@ Table swimlanes {
 
   indexes {
     map_id
+    // Deferrable since 005: a drag-reorder rewrites a run of indices and
+    // passes through duplicates on the way. The invariant that matters is
+    // that none is left at commit.
     (map_id, order_index) [unique]
+  }
+}
+
+// Milestones are the columns of the discovery map: stages of a process, where
+// swimlanes are its participants. A process has both at once, so they are
+// separate tables rather than one grouping with an axis flag.
+Table milestones {
+  id uuid [pk, default: `gen_random_uuid()`]
+  map_id uuid [ref: > process_maps.id, not null, note: 'ON DELETE CASCADE']
+
+  name varchar(255) [not null]
+  color varchar(7) [note: 'hex color code']
+  order_index int [not null, default: 0]
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    map_id
+    (map_id, order_index) [unique, note: 'deferrable, initially deferred']
   }
 }
 
 Table nodes {
   id uuid [pk, default: `gen_random_uuid()`]
   map_id uuid [ref: > process_maps.id, not null]
-  swimlane_id uuid [ref: > swimlanes.id, note: 'optional - node can be outside swimlane']
+  swimlane_id uuid [ref: > swimlanes.id, note: 'optional - who does it']
 
-  type varchar(50) [not null, note: 'start, end, task, decision, system, subprocess, gateway']
+  // Migration 005 split the old single `type` column. `kind` is the BPMN
+  // category — three of them, and there will not be more. `subtype` is the
+  // flavour within it, and is the half that grows as Roadmap 07 adds the rest
+  // of the vocabulary. See app/models/node_kinds.py.
+  kind varchar(50) [not null, note: 'activity, gateway, event']
+  subtype varchar(50) [not null, note: 'normal/service/subprocess, exclusive, start_normal/end_normal']
   label varchar(500)
   description text
+
+  // Where in the outline. Not the same as position_x/y: an activity is third
+  // in its milestone *and* somewhere on a canvas.
+  milestone_id uuid [ref: > milestones.id, note: 'ON DELETE SET NULL - activities outlive their stage']
+  parent_node_id uuid [ref: > nodes.id, note: 'ON DELETE CASCADE - a child is a step *of* its parent']
+  order_index int [not null, default: 0, note: 'position within its milestone and parent']
 
   position_x float [not null]
   position_y float [not null]
@@ -163,7 +203,9 @@ Table nodes {
   indexes {
     map_id
     swimlane_id
-    type
+    milestone_id
+    parent_node_id
+    kind
   }
 }
 
