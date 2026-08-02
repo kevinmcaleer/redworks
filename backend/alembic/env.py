@@ -6,16 +6,7 @@ from alembic import context
 
 from app.config import get_settings
 from app.database import Base
-from app.models.user import User
-from app.models.organization import Organization
-from app.models.team import Team
-from app.models.oauth import OAuthAccount
-from app.models.membership import OrganizationMember, TeamMember
-from app.models.process_map import ProcessMap
-from app.models.swimlane import Swimlane
-from app.models.node import Node
-from app.models.edge import Edge
-from app.models.improvement import ImprovementArea
+import app.models  # noqa: F401 — registers every model on Base.metadata
 
 config = context.config
 

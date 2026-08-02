@@ -80,7 +80,7 @@ Redworks enables teams to visually create, manage, and collaborate on business p
 
 ## Database Schema
 
-See `Design/database.dbml` for full schema documentation.
+See `design/database.dbml` for full schema documentation.
 
 Key tables:
 - `organizations`, `teams`, `users` - Multi-tenancy
@@ -117,7 +117,7 @@ redworks/
 │   │   ├── css/           # Stylesheets
 │   │   └── js/            # External JS if needed
 │   └── index.html
-├── Design/
+├── design/
 │   ├── epic.md            # This file
 │   ├── todo.md            # Task tracking
 │   ├── database.dbml      # Schema documentation
@@ -132,6 +132,59 @@ Required configuration (see `.env.example`):
 - `SECRET_KEY` - JWT signing key
 - `OAUTH_GOOGLE_CLIENT_ID` / `OAUTH_GOOGLE_CLIENT_SECRET`
 - `OAUTH_MICROSOFT_CLIENT_ID` / `OAUTH_MICROSOFT_CLIENT_SECRET`
+
+## API
+
+FastAPI serves an OpenAPI-documented REST API at `/docs`. Routes are declared
+without trailing slashes and `redirect_slashes` is off, so every route has
+exactly one canonical URL and no request is ever answered with a 307.
+
+### Process maps and canvas
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` / `POST` | `/api/maps` | List and create maps (org-scoped) |
+| `GET` / `PUT` / `DELETE` | `/api/maps/{id}` | Read, update, delete a map |
+| `GET` | `/api/maps/{id}/canvas` | Whole canvas in one response |
+| `PUT` | `/api/maps/{id}/canvas` | Bulk save (see below) |
+| `GET` | `/api/maps/{id}/mermaid` | Server-rendered Mermaid source |
+| CRUD | `/api/maps/{id}/{nodes,edges,swimlanes}` | Per-element operations |
+| `GET` / `PUT` | `/api/users/me` | Current user |
+
+Auth, organization and team routes are declared but return **501** until
+Roadmap 03/04 — a stub that returns `null` with HTTP 200 would let the frontend
+be built against endpoints that only look like they work.
+
+### Canvas persistence contract
+
+The editor holds the whole graph in memory, so it saves the whole graph:
+`PUT /api/maps/{id}/canvas` is a **transactional full replace**, not a diff.
+
+- The payload carries client-side `local_id`s; edges and swimlane assignments
+  reference those. The response returns `local_id → persisted id` maps so the
+  client reconciles in one round trip.
+- `version` is an optimistic-concurrency token. The endpoint takes a row lock,
+  compares, and rejects a stale save with **409** having written nothing. A
+  successful save increments it.
+- Improvement areas are **detached, not deleted**, when a save replaces the
+  nodes they annotate — losing a user's flagged problem to a routine save would
+  be worse than losing its precise anchor.
+- Roadmap 16's real-time element-level operations build on this same `version`
+  column rather than replacing the save path.
+
+### Interim identity
+
+Until #23, `get_current_user` returns the system user seeded by migration 002
+(`…0002`) and all work is scoped to the seeded organization (`…0001`).
+Cross-organization reads return **404** rather than 403, so an id's existence is
+never confirmed to someone who cannot see it.
+
+### SQL convention
+
+Raw SQL lives in `backend/app/sql/*.sql` and is read through `app.sql.load_sql`,
+never inlined in Python. Everything the API needs today is expressible through
+the ORM; `map_element_counts.sql` is the worked example and is executed by a
+test so it cannot silently rot.
 
 ## North Star: IBM Blueworks Live Parity
 

@@ -8,17 +8,19 @@ import pytest
 from sqlalchemy import inspect
 from sqlalchemy.orm import configure_mappers
 
-# Imported per module because app/models/__init__.py is empty — see issue #13.
-from app.models.edge import Edge
-from app.models.improvement import ImprovementArea
-from app.models.membership import OrganizationMember, TeamMember
-from app.models.node import Node
-from app.models.oauth import OAuthAccount
-from app.models.organization import Organization
-from app.models.process_map import ProcessMap
-from app.models.swimlane import Swimlane
-from app.models.team import Team
-from app.models.user import User
+from app.models import (
+    Edge,
+    ImprovementArea,
+    Node,
+    OAuthAccount,
+    Organization,
+    OrganizationMember,
+    ProcessMap,
+    Swimlane,
+    Team,
+    TeamMember,
+    User,
+)
 
 ALL_MODELS = [
     Edge,

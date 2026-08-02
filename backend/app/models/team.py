@@ -1,3 +1,5 @@
+from typing import TYPE_CHECKING
+
 import uuid
 
 from sqlalchemy import String, Text, ForeignKey, UniqueConstraint
@@ -6,6 +8,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 from app.models.base import UUIDMixin, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.organization import Organization
+    from app.models.membership import TeamMember
+    from app.models.process_map import ProcessMap
 
 
 class Team(Base, UUIDMixin, TimestampMixin):
@@ -23,8 +30,3 @@ class Team(Base, UUIDMixin, TimestampMixin):
     organization: Mapped["Organization"] = relationship(back_populates="teams")
     members: Mapped[list["TeamMember"]] = relationship(back_populates="team")
     process_maps: Mapped[list["ProcessMap"]] = relationship(back_populates="team")
-
-
-from app.models.organization import Organization
-from app.models.membership import TeamMember
-from app.models.process_map import ProcessMap

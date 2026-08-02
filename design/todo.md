@@ -18,12 +18,14 @@
 - [ ] Write auth tests (80%+ coverage)
 
 ## Phase 3: Process Map Core
-- [ ] Create process_maps CRUD endpoints
-- [ ] Create nodes CRUD endpoints
-- [ ] Create edges CRUD endpoints
-- [ ] Create swimlanes CRUD endpoints
-- [ ] Implement map hierarchy (parent/child linking)
-- [ ] Write API tests (80%+ coverage)
+- [x] Create process_maps CRUD endpoints
+- [x] Create nodes CRUD endpoints
+- [x] Create edges CRUD endpoints
+- [x] Create swimlanes CRUD endpoints
+- [x] Bulk canvas save with optimistic concurrency (409 on stale version)
+- [x] Server-side Mermaid export endpoint
+- [ ] Implement map hierarchy (parent/child linking) — columns exist, UI in #29
+- [x] Write API tests (80%+ coverage) — 123 tests, 99% backend coverage
 
 ## Phase 4: Frontend - Canvas Editor
 - [x] Set up React Flow canvas component
@@ -64,13 +66,19 @@ Full findings tracked as GitHub issues #2-#20, indexed by epic #1.
 - [x] #6 Keep custom labels on start/end nodes in Mermaid export
 - [x] #7 Escape pipes, quotes and newlines in Mermaid labels
 - [x] #8 Use `screenToFlowPosition` for drag-drop placement
-- [ ] #3 Replace `pass` stubs with real endpoints
-- [ ] #5 Wire the frontend to the API
-- [ ] #9 Use `server_default` in migrations
-- [ ] #10 Move timestamps to `timestamptz`
-- [ ] #11-#15 Backend hygiene
+- [x] #3 Replace `pass` stubs with real endpoints
+- [x] #9 Use `server_default` in migrations (migration 002)
+- [x] #10 Move timestamps to `timestamptz` (migration 002)
+- [x] #11 `get_db` transaction management
+- [x] #12 Pydantic v2 `SettingsConfigDict`
+- [x] #13 Populate `models/__init__.py`
+- [x] #14 Model imports under `TYPE_CHECKING`
+- [x] #15 No trailing-slash 307s (`redirect_slashes=False`)
+- [x] #20 `.sql` file convention (`backend/app/sql/`)
+- [ ] #4 80% coverage — backend done (99%); frontend closes with #22
+- [ ] #5 Wire the frontend to the API — Roadmap 02 (#22)
 - [ ] #16-#18 Frontend and security
-- [ ] #19-#20 Documentation
+- [ ] #19 deployment_tasks documentation — Roadmap 04 (#24)
 
 ## Blueworks-parity roadmap (2026-08-02)
 

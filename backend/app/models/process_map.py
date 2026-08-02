@@ -1,12 +1,21 @@
 import uuid
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import String, Text, Integer, ForeignKey, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 from app.models.base import UUIDMixin, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.organization import Organization
+    from app.models.team import Team
+    from app.models.user import User
+    from app.models.swimlane import Swimlane
+    from app.models.node import Node
+    from app.models.edge import Edge
+    from app.models.improvement import ImprovementArea
 
 
 class ProcessMap(Base, UUIDMixin, TimestampMixin):
@@ -30,8 +39,12 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    version: Mapped[int] = mapped_column(Integer, default=1)
-    status: Mapped[str] = mapped_column(String(50), default="draft")
+    version: Mapped[int] = mapped_column(
+        Integer, default=1, server_default=text("1"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        String(50), default="draft", server_default=text("'draft'"), nullable=False
+    )
 
     organization: Mapped["Organization"] = relationship(back_populates="process_maps")
     team: Mapped[Optional["Team"]] = relationship(back_populates="process_maps")
@@ -45,12 +58,3 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     )
     edges: Mapped[list["Edge"]] = relationship(back_populates="process_map")
     improvement_areas: Mapped[list["ImprovementArea"]] = relationship(back_populates="process_map")
-
-
-from app.models.organization import Organization
-from app.models.team import Team
-from app.models.user import User
-from app.models.swimlane import Swimlane
-from app.models.node import Node
-from app.models.edge import Edge
-from app.models.improvement import ImprovementArea

@@ -1,0 +1,254 @@
+"""Bulk canvas save — the persistence contract Roadmap 02 and 16 build on."""
+import uuid
+
+from sqlalchemy import func, select
+
+from app.models import ImprovementArea, Node
+from tests.conftest import requires_db
+
+pytestmark = requires_db
+
+
+def canvas_payload(version: int = 1) -> dict:
+    """A two-node, one-edge, one-lane canvas using client-side local ids."""
+    return {
+        "version": version,
+        "swimlanes": [{"local_id": "lane-1", "name": "Finance", "order_index": 0}],
+        "nodes": [
+            {
+                "local_id": "n1",
+                "type": "start",
+                "label": "Begin",
+                "position_x": 0,
+                "position_y": 0,
+                "swimlane_local_id": "lane-1",
+            },
+            {
+                "local_id": "n2",
+                "type": "task",
+                "label": "Review",
+                "position_x": 200,
+                "position_y": 0,
+            },
+        ],
+        "edges": [
+            {
+                "local_id": "e1",
+                "source_local_id": "n1",
+                "target_local_id": "n2",
+                "label": "Yes",
+            }
+        ],
+    }
+
+
+async def test_save_canvas_persists_and_returns_id_mapping(client, process_map):
+    response = await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=canvas_payload()
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["version"] == 2, "version must increment"
+    assert set(body["node_ids"]) == {"n1", "n2"}
+    assert set(body["edge_ids"]) == {"e1"}
+    assert set(body["swimlane_ids"]) == {"lane-1"}
+
+
+async def test_saved_canvas_reloads_identically(client, process_map):
+    save = await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=canvas_payload()
+    )
+    node_ids = save.json()["node_ids"]
+
+    response = await client.get(f"/api/maps/{process_map.id}/canvas")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["version"] == 2
+    assert {n["label"] for n in body["nodes"]} == {"Begin", "Review"}
+    assert len(body["edges"]) == 1
+    assert body["edges"][0]["source_node_id"] == node_ids["n1"]
+    assert body["edges"][0]["target_node_id"] == node_ids["n2"]
+
+
+async def test_node_is_linked_to_swimlane_by_local_id(client, process_map):
+    save = await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=canvas_payload()
+    )
+    lane_id = save.json()["swimlane_ids"]["lane-1"]
+
+    canvas = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+
+    begin = next(n for n in canvas["nodes"] if n["label"] == "Begin")
+    review = next(n for n in canvas["nodes"] if n["label"] == "Review")
+    assert begin["swimlane_id"] == lane_id
+    assert review["swimlane_id"] is None
+
+
+async def test_second_save_replaces_rather_than_appends(client, process_map):
+    await client.put(f"/api/maps/{process_map.id}/canvas", json=canvas_payload())
+
+    replacement = canvas_payload(version=2)
+    replacement["nodes"] = [
+        {
+            "local_id": "only",
+            "type": "task",
+            "label": "Only One",
+            "position_x": 5,
+            "position_y": 5,
+        }
+    ]
+    replacement["edges"] = []
+    await client.put(f"/api/maps/{process_map.id}/canvas", json=replacement)
+
+    canvas = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    assert [n["label"] for n in canvas["nodes"]] == ["Only One"]
+    assert canvas["edges"] == []
+    assert canvas["version"] == 3
+
+
+async def test_stale_version_returns_409(client, process_map):
+    await client.put(f"/api/maps/{process_map.id}/canvas", json=canvas_payload())
+
+    stale = await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=canvas_payload(version=1)
+    )
+
+    assert stale.status_code == 409
+    assert "version" in stale.json()["detail"].lower()
+
+
+async def test_stale_save_changes_nothing(client, process_map, db_session):
+    """The 409 must be a no-op, not a partial wipe."""
+    await client.put(f"/api/maps/{process_map.id}/canvas", json=canvas_payload())
+    before = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+
+    stale = canvas_payload(version=1)
+    stale["nodes"] = []
+    stale["edges"] = []
+    stale["swimlanes"] = []
+    response = await client.put(f"/api/maps/{process_map.id}/canvas", json=stale)
+
+    assert response.status_code == 409
+    after = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    assert after["version"] == before["version"]
+    assert len(after["nodes"]) == 2
+    assert len(after["edges"]) == 1
+    assert len(after["swimlanes"]) == 1
+
+
+async def test_edge_referencing_unknown_node_is_rejected(client, process_map):
+    payload = canvas_payload()
+    payload["edges"][0]["target_local_id"] = "does-not-exist"
+
+    response = await client.put(f"/api/maps/{process_map.id}/canvas", json=payload)
+
+    assert response.status_code == 422
+    assert "does-not-exist" in response.json()["detail"]
+
+
+async def test_node_referencing_unknown_swimlane_is_rejected(client, process_map):
+    payload = canvas_payload()
+    payload["nodes"][0]["swimlane_local_id"] = "ghost-lane"
+
+    response = await client.put(f"/api/maps/{process_map.id}/canvas", json=payload)
+
+    assert response.status_code == 422
+
+
+async def test_empty_canvas_save_clears_everything(client, process_map):
+    await client.put(f"/api/maps/{process_map.id}/canvas", json=canvas_payload())
+
+    response = await client.put(
+        f"/api/maps/{process_map.id}/canvas",
+        json={"version": 2, "swimlanes": [], "nodes": [], "edges": []},
+    )
+
+    assert response.status_code == 200
+    canvas = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    assert canvas["nodes"] == []
+    assert canvas["edges"] == []
+    assert canvas["swimlanes"] == []
+
+
+async def test_save_preserves_improvement_areas_by_detaching_them(
+    client, process_map, db_session
+):
+    """A routine save must not destroy a user's flagged problem."""
+    save = await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=canvas_payload()
+    )
+    node_id = uuid.UUID(save.json()["node_ids"]["n1"])
+    db_session.add(
+        ImprovementArea(
+            id=uuid.uuid4(),
+            map_id=process_map.id,
+            node_id=node_id,
+            created_by=process_map.created_by,
+            title="Too slow",
+        )
+    )
+    await db_session.flush()
+
+    await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=canvas_payload(version=2)
+    )
+
+    area = await db_session.scalar(
+        select(ImprovementArea).where(ImprovementArea.map_id == process_map.id)
+    )
+    await db_session.refresh(area)
+    assert area is not None, "improvement area was deleted by a canvas save"
+    assert area.node_id is None, "stale node reference should be cleared"
+    assert area.title == "Too slow"
+
+
+async def test_canvas_of_unknown_map_404s(client):
+    response = await client.get(f"/api/maps/{uuid.uuid4()}/canvas")
+
+    assert response.status_code == 404
+
+
+async def test_save_to_unknown_map_404s(client):
+    response = await client.put(
+        f"/api/maps/{uuid.uuid4()}/canvas", json=canvas_payload()
+    )
+
+    assert response.status_code == 404
+
+
+async def test_version_below_one_is_rejected(client, process_map):
+    response = await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=canvas_payload(version=0)
+    )
+
+    assert response.status_code == 422
+
+
+async def test_save_does_not_leak_nodes_across_maps(client, db_session, process_map):
+    from app.api.deps import SYSTEM_ORG_ID, SYSTEM_USER_ID
+    from app.models import ProcessMap
+
+    other = ProcessMap(
+        id=uuid.uuid4(),
+        organization_id=SYSTEM_ORG_ID,
+        created_by=SYSTEM_USER_ID,
+        name="Other Map",
+    )
+    db_session.add(other)
+    await db_session.flush()
+
+    await client.put(f"/api/maps/{process_map.id}/canvas", json=canvas_payload())
+    await client.put(f"/api/maps/{other.id}/canvas", json=canvas_payload())
+
+    # Clearing one map must leave the other intact.
+    await client.put(
+        f"/api/maps/{process_map.id}/canvas",
+        json={"version": 2, "swimlanes": [], "nodes": [], "edges": []},
+    )
+
+    remaining = await db_session.scalar(
+        select(func.count()).select_from(Node).where(Node.map_id == other.id)
+    )
+    assert remaining == 2

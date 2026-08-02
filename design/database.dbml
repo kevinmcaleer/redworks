@@ -1,5 +1,13 @@
 // Redworks Database Schema
 // BPMN Process Mapping Tool
+//
+// Current as of migration 002 (server defaults, timestamptz, seeded identity).
+// All timestamps are timestamptz; every column with a default has it enforced
+// at the database level rather than only in the ORM.
+//
+// process_maps.version is the optimistic-concurrency token for the bulk canvas
+// save (PUT /api/maps/{id}/canvas): it increments on every successful save and
+// a stale value is rejected with HTTP 409.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -9,8 +17,8 @@ Table organizations {
   id uuid [pk, default: `gen_random_uuid()`]
   name varchar(255) [not null]
   slug varchar(100) [unique, not null]
-  created_at timestamp [default: `now()`]
-  updated_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 }
 
 Table teams {
@@ -18,8 +26,8 @@ Table teams {
   organization_id uuid [ref: > organizations.id, not null]
   name varchar(255) [not null]
   description text
-  created_at timestamp [default: `now()`]
-  updated_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     (organization_id, name) [unique]
@@ -32,9 +40,9 @@ Table users {
   password_hash varchar(255) [note: 'null if OAuth-only user']
   display_name varchar(255)
   avatar_url varchar(500)
-  is_active boolean [default: true]
-  created_at timestamp [default: `now()`]
-  updated_at timestamp [default: `now()`]
+  is_active boolean [not null, default: true]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 }
 
 Table oauth_accounts {
@@ -44,8 +52,8 @@ Table oauth_accounts {
   provider_user_id varchar(255) [not null]
   access_token text
   refresh_token text
-  token_expires_at timestamp
-  created_at timestamp [default: `now()`]
+  token_expires_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
 
   indexes {
     (provider, provider_user_id) [unique]
@@ -58,7 +66,7 @@ Table organization_members {
   organization_id uuid [ref: > organizations.id, not null]
   user_id uuid [ref: > users.id, not null]
   role varchar(50) [not null, note: 'owner, admin, member']
-  created_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
 
   indexes {
     (organization_id, user_id) [unique]
@@ -71,7 +79,7 @@ Table team_members {
   team_id uuid [ref: > teams.id, not null]
   user_id uuid [ref: > users.id, not null]
   role varchar(50) [not null, note: 'lead, member']
-  created_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
 
   indexes {
     (team_id, user_id) [unique]
@@ -91,11 +99,11 @@ Table process_maps {
 
   name varchar(255) [not null]
   description text
-  version int [default: 1]
-  status varchar(50) [default: 'draft', note: 'draft, published, archived']
+  version int [not null, default: 1, note: 'optimistic-concurrency token for the bulk canvas save']
+  status varchar(50) [not null, default: 'draft', note: 'draft, published, archived']
 
-  created_at timestamp [default: `now()`]
-  updated_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     organization_id
@@ -113,8 +121,8 @@ Table swimlanes {
   color varchar(7) [note: 'hex color code']
   order_index int [not null, default: 0]
 
-  created_at timestamp [default: `now()`]
-  updated_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     map_id
@@ -140,10 +148,10 @@ Table nodes {
   linked_map_id uuid [ref: > process_maps.id]
 
   // Flexible metadata storage
-  data jsonb [default: '{}', note: 'additional node-specific data']
+  data jsonb [not null, default: `'{}'::jsonb`, note: 'additional node-specific data']
 
-  created_at timestamp [default: `now()`]
-  updated_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     map_id
@@ -160,13 +168,13 @@ Table edges {
   target_node_id uuid [ref: > nodes.id, not null]
 
   label varchar(255) [note: 'e.g., Yes/No for decision branches']
-  edge_type varchar(50) [default: 'default', note: 'default, conditional, exception']
+  edge_type varchar(50) [not null, default: 'default', note: 'default, conditional, exception']
 
   // Optional waypoints for curved/routed edges
-  waypoints jsonb [default: '[]']
+  waypoints jsonb [not null, default: `'[]'::jsonb`]
 
-  created_at timestamp [default: `now()`]
-  updated_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     map_id
@@ -186,12 +194,12 @@ Table improvement_areas {
 
   title varchar(255) [not null]
   description text
-  priority varchar(50) [default: 'medium', note: 'low, medium, high, critical']
-  status varchar(50) [default: 'identified', note: 'identified, in_progress, resolved']
+  priority varchar(50) [not null, default: 'medium', note: 'low, medium, high, critical']
+  status varchar(50) [not null, default: 'identified', note: 'identified, in_progress, resolved']
 
   created_by uuid [ref: > users.id, not null]
-  created_at timestamp [default: `now()`]
-  updated_at timestamp [default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     map_id

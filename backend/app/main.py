@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.api import auth, organizations, teams, users, process_maps
+from app.api import auth, elements, organizations, process_maps, teams, users
 
 settings = get_settings()
 
@@ -18,6 +18,10 @@ app = FastAPI(
     title="Redworks API",
     description="BPMN Process Mapping Tool API",
     version="0.1.0",
+    # Issue #15: one canonical URL per route. Without this, `/api/maps/` 307s to
+    # `/api/maps`, and some clients drop auth headers or downgrade the method
+    # across a redirect.
+    redirect_slashes=False,
 )
 
 app.add_middleware(
@@ -33,6 +37,7 @@ app.include_router(users.router, prefix="/api/users", tags=["users"])
 app.include_router(organizations.router, prefix="/api/organizations", tags=["organizations"])
 app.include_router(teams.router, prefix="/api/teams", tags=["teams"])
 app.include_router(process_maps.router, prefix="/api/maps", tags=["process_maps"])
+app.include_router(elements.router, prefix="/api/maps", tags=["canvas_elements"])
 
 
 @app.get("/health")

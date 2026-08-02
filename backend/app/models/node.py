@@ -1,12 +1,17 @@
 import uuid
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import String, Text, Float, ForeignKey
+from sqlalchemy import Float, ForeignKey, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 from app.models.base import UUIDMixin, TimestampMixin
+
+if TYPE_CHECKING:
+    from app.models.process_map import ProcessMap
+    from app.models.swimlane import Swimlane
+    from app.models.improvement import ImprovementArea
 
 
 class Node(Base, UUIDMixin, TimestampMixin):
@@ -31,7 +36,9 @@ class Node(Base, UUIDMixin, TimestampMixin):
     width: Mapped[float | None] = mapped_column(Float, nullable=True)
     height: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    data: Mapped[dict] = mapped_column(JSONB, default=dict)
+    data: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
 
     process_map: Mapped["ProcessMap"] = relationship(
         back_populates="nodes", foreign_keys=[map_id]
@@ -39,8 +46,3 @@ class Node(Base, UUIDMixin, TimestampMixin):
     swimlane: Mapped[Optional["Swimlane"]] = relationship(back_populates="nodes")
     linked_map: Mapped[Optional["ProcessMap"]] = relationship(foreign_keys=[linked_map_id])
     improvement_areas: Mapped[list["ImprovementArea"]] = relationship(back_populates="node")
-
-
-from app.models.process_map import ProcessMap
-from app.models.swimlane import Swimlane
-from app.models.improvement import ImprovementArea
