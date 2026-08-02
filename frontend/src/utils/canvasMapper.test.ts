@@ -9,9 +9,12 @@ import {
   LANE_HEIGHT,
   laneIndexForY,
   laneNodeId,
+  LANE_WIDTH,
+  laneWidth,
   toFlow,
   toSavePayload,
 } from './canvasMapper';
+import { DEFAULT_GRID } from './diagramGrid';
 
 const stamps = { created_at: '2026-08-02T00:00:00Z', updated_at: '2026-08-02T00:00:00Z' };
 
@@ -19,6 +22,7 @@ function canvas(overrides: Partial<Canvas> = {}): Canvas {
   return {
     map_id: 'map-1',
     version: 3,
+    grid: DEFAULT_GRID,
     swimlanes: [],
     milestones: [],
     nodes: [],
@@ -39,11 +43,13 @@ function apiNode(id: string, over: Partial<Canvas['nodes'][0]> = {}): Canvas['no
     subtype: 'normal',
     label: `Node ${id}`,
     description: null,
+    participant: null,
     position_x: 10,
     position_y: 20,
     width: null,
     height: null,
     order_index: 0,
+    pinned: false,
     data: {},
     ...stamps,
     ...over,
@@ -391,5 +397,74 @@ describe('applySaveResult', () => {
       position: { x: 9, y: 8 },
       data: { label: 'Ok?' },
     });
+  });
+});
+
+describe('lane band width', () => {
+  it('is as wide as the grid, not an arbitrary constant', () => {
+    /**
+     * Fit-to-view frames the widest thing on the canvas. A band wider than the
+     * diagram pushed the diagram itself off the left edge.
+     */
+    expect(laneWidth(DEFAULT_GRID, 3)).toBe(5 * DEFAULT_GRID.column_width);
+  });
+
+  it('leaves room for the event columns at either end', () => {
+    expect(laneWidth(DEFAULT_GRID, 0)).toBe(2 * DEFAULT_GRID.column_width);
+  });
+
+  it('falls back when there is no grid to measure against', () => {
+    expect(laneWidth(undefined, 3)).toBe(LANE_WIDTH);
+  });
+
+  it('sizes the bands it builds from the canvas it was given', () => {
+    const flow = toFlow(
+      canvas({
+        swimlanes: [
+          { id: 'a', map_id: 'map-1', name: 'Ops', role: null, color: null, order_index: 0, ...stamps },
+        ],
+        milestones: [
+          { id: 'm1', map_id: 'map-1', name: 'Capture', color: null, order_index: 0, ...stamps },
+        ],
+      })
+    );
+
+    expect(flow.nodes[0].style?.width).toBe(3 * DEFAULT_GRID.column_width);
+  });
+});
+
+describe('reading a node’s lane on save', () => {
+  it('uses the grid’s lane height, not the default', () => {
+    /**
+     * Bands grow to hold their fullest cell. Assuming 180 put every node below
+     * the first over-height band into the wrong participant's lane — silently,
+     * on every save.
+     */
+    const tall = { ...DEFAULT_GRID, lane_height: 340 };
+
+    // y = 400 is inside the second band when bands are 340 tall, and inside
+    // the third when they are 180.
+    expect(laneIndexForY(400, 3, tall.lane_height)).toBe(1);
+    expect(laneIndexForY(400, 3)).toBe(2);
+  });
+
+  it('assigns the lane the node is actually sitting in', () => {
+    const tall = { ...DEFAULT_GRID, lane_height: 340 };
+    const lanes: Node[] = [0, 1, 2].map((index) => ({
+      id: laneNodeId(`l${index}`),
+      type: 'swimlane',
+      position: { x: 0, y: index * tall.lane_height },
+      data: { label: `Lane ${index}`, color: null, role: null, orderIndex: index },
+    }));
+    const activity: Node = {
+      id: 'a',
+      type: 'activity/normal',
+      position: { x: 310, y: 400 },
+      data: { label: 'Ask the warehouse' },
+    };
+
+    const payload = toSavePayload([...lanes, activity], [], 1, [], tall);
+
+    expect(payload.nodes[0].swimlane_local_id).toBe(laneNodeId('l1'));
   });
 });

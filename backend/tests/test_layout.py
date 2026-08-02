@@ -219,3 +219,45 @@ def test_apply_layout_reports_nothing_moved_when_nothing_moves():
 )
 def test_the_grid_reports_its_own_size(lanes, milestones, expected):
     assert layout.lane_span(lanes, milestones) == expected
+
+
+def test_a_lane_grows_to_hold_its_fullest_cell():
+    """A third stacked activity spilling into the next band reads as somebody
+    else's work, which is the one thing lanes exist to say."""
+    stage, ops = milestone("Capture"), lane("Ops")
+    three = [
+        node(f"A{i}", order_index=i, seq=i, milestone_id=stage.id, swimlane_id=ops.id)
+        for i in range(3)
+    ]
+
+    height = layout.lane_height_for(three, [stage], [ops])
+
+    result = layout.compute_layout(three, [stage], [ops])
+    lowest = max(placed(result, n).y + layout.NODE_HEIGHT for n in three)
+    assert lowest <= height, f"the stack reaches {lowest} in a band {height} tall"
+
+
+def test_lanes_stay_the_standard_height_when_nothing_is_crowded():
+    stage, ops = milestone("Capture"), lane("Ops")
+    one = node("A", milestone_id=stage.id, swimlane_id=ops.id)
+
+    assert layout.lane_height_for([one], [stage], [ops]) == layout.LANE_HEIGHT
+
+
+def test_a_taller_band_pushes_the_next_lane_down():
+    stage = milestone("Capture")
+    ops, finance = lane("Ops", 0), lane("Finance", 1)
+    crowded = [
+        node(f"A{i}", order_index=i, seq=i, milestone_id=stage.id, swimlane_id=ops.id)
+        for i in range(3)
+    ]
+    below = node("B", order_index=9, seq=9, milestone_id=stage.id, swimlane_id=finance.id)
+
+    result = layout.compute_layout([*crowded, below], [stage], [ops, finance])
+
+    lowest_in_ops = max(placed(result, n).y + layout.NODE_HEIGHT for n in crowded)
+    assert placed(result, below).y >= lowest_in_ops
+
+
+def test_an_empty_map_still_reports_a_lane_height():
+    assert layout.lane_height_for([], [], []) == layout.LANE_HEIGHT

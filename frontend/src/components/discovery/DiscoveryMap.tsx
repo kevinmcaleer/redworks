@@ -18,9 +18,11 @@ import {
   moveMilestone,
   outdentActivity,
   removeActivity,
+  participantsInUse as allParticipants,
   removeMilestone,
   renameActivity,
   renameMilestone,
+  setParticipant,
   UNASSIGNED,
   type Outline,
 } from '../../utils/outline';
@@ -72,6 +74,7 @@ function DiscoveryMap({
   const [menu, setMenu] = useState<{ localId: string; at: MenuPosition } | null>(null);
   const [copied, setCopied] = useState<DiscoveryActivity | null>(null);
   const draggingRef = useRef<Dragging | null>(null);
+  const participants = allParticipants(outline);
 
   const apply = useCallback(
     (next: Outline, focus?: string) => {
@@ -233,6 +236,9 @@ function DiscoveryMap({
         focused={focusId === activity.local_id}
         readOnly={readOnly}
         onRename={(label) => onChange(renameActivity(outline, activity.local_id, label))}
+        onParticipantChange={(participant) =>
+          onChange(setParticipant(outline, activity.local_id, participant))
+        }
         onFocus={() => setFocusId(activity.local_id)}
         onAddSibling={() => handleAddSibling(activity.local_id)}
         onIndent={() => apply(indentActivity(outline, activity.local_id))}
@@ -293,6 +299,12 @@ function DiscoveryMap({
 
   return (
     <div className="discovery-board" data-testid="discovery-board">
+      {/* One shared suggestion list, so every card offers the same names. */}
+      <datalist id="outline-participants">
+        {participants.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
       {outline.milestones.map((milestone, index) =>
         column(
           milestone.local_id,

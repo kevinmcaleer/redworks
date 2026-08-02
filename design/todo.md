@@ -100,8 +100,9 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #23 Auth: accounts, sessions, OAuth & recovery
 - [x] #24 Organizations, roles, admin & deployment
 - [x] #25 Discovery Map & the three-view blueprint shell
-- [ ] #26-#29 Modeling core: Create Diagram + auto-layout, full BPMN
-      vocabulary, power editing, process hierarchy
+- [x] #26 Create Diagram: generation, constrained auto-layout & undo
+- [ ] #27-#29 Modeling core: full BPMN vocabulary, power editing,
+      process hierarchy
 - [ ] #30-#33 Documentation & lifecycle: properties, glossary,
       versioning/publishing, analysis & playbacks
 - [ ] #34-#36 Scale & multiplayer: spaces/Library, collaboration, real-time

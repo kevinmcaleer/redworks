@@ -24,29 +24,71 @@ const screenToFlowPosition = vi.fn(({ x, y }: { x: number; y: number }) => ({
 
 // React Flow renders a real canvas with viewport measurement, which jsdom
 // cannot provide. Only the drop plumbing and node list matter here.
+type FlowNode = {
+  id: string;
+  type?: string;
+  position?: { x: number; y: number };
+  data?: { label?: string };
+};
+
+/**
+ * Handed to the tests so a drag can be simulated. React Flow calls these with
+ * the node at its dropped position; jsdom has no pointer physics, so the tests
+ * supply that position directly.
+ */
+const flowHandlers: {
+  onNodeDragStart?: (e: unknown, node: FlowNode) => void;
+  onNodeDrag?: (e: unknown, node: FlowNode) => void;
+  onNodeDragStop?: (e: unknown, node: FlowNode) => void;
+  onNodeClick?: (e: unknown, node: FlowNode) => void;
+  onPaneContextMenu?: (e: unknown) => void;
+} = {};
+
 vi.mock('@xyflow/react', () => ({
   ReactFlow: ({
     children,
     nodes,
     onDrop,
     onDragOver,
+    onNodeDragStart,
+    onNodeDrag,
+    onNodeDragStop,
+    onNodeClick,
+    onPaneContextMenu,
   }: {
     children?: ReactNode;
-    nodes?: Array<{ id: string; type?: string; data?: { label?: string } }>;
+    nodes?: FlowNode[];
     onDrop?: (e: React.DragEvent) => void;
     onDragOver?: (e: React.DragEvent) => void;
-  }) => (
-    <div data-testid="canvas" onDrop={onDrop} onDragOver={onDragOver}>
-      <ul data-testid="node-list">
-        {(nodes ?? []).map((n) => (
-          <li key={n.id} data-type={n.type}>
-            {n.data?.label ?? n.id}
-          </li>
-        ))}
-      </ul>
-      {children}
-    </div>
-  ),
+    onNodeDragStart?: (e: unknown, node: FlowNode) => void;
+    onNodeDrag?: (e: unknown, node: FlowNode) => void;
+    onNodeDragStop?: (e: unknown, node: FlowNode) => void;
+    onNodeClick?: (e: unknown, node: FlowNode) => void;
+    onPaneContextMenu?: (e: unknown) => void;
+  }) => {
+    flowHandlers.onNodeDragStart = onNodeDragStart;
+    flowHandlers.onNodeDrag = onNodeDrag;
+    flowHandlers.onNodeDragStop = onNodeDragStop;
+    flowHandlers.onNodeClick = onNodeClick;
+    flowHandlers.onPaneContextMenu = onPaneContextMenu;
+    return (
+      <div data-testid="canvas" onDrop={onDrop} onDragOver={onDragOver}>
+        <ul data-testid="node-list">
+          {(nodes ?? []).map((n) => (
+            <li
+              key={n.id}
+              data-type={n.type}
+              data-x={n.position?.x}
+              data-y={n.position?.y}
+            >
+              {n.data?.label ?? n.id}
+            </li>
+          ))}
+        </ul>
+        {children}
+      </div>
+    );
+  },
   ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   useReactFlow: () => ({ screenToFlowPosition }),
   Controls: () => null,
@@ -81,12 +123,15 @@ class FakeApiError extends Error {
   }
 }
 
+const resetLayout = vi.fn();
+
 vi.mock('../services/api', () => ({
   ApiError: FakeApiError,
   mapsApi: {
     get: (...a: unknown[]) => get(...a),
     getCanvas: (...a: unknown[]) => getCanvas(...a),
     saveCanvas: (...a: unknown[]) => saveCanvas(...a),
+    resetLayout: (...a: unknown[]) => resetLayout(...a),
   },
 }));
 
@@ -106,8 +151,65 @@ const theMap = {
   updated_at: '2026-08-02T00:00:00Z',
 };
 
+const GRID = {
+  column_width: 260,
+  lane_height: 180,
+  node_width: 160,
+  node_height: 60,
+  stack_spacing: 80,
+  event_size: 40,
+};
+
 function canvas(over: Record<string, unknown> = {}) {
-  return { map_id: 'm1', version: 1, swimlanes: [], nodes: [], edges: [], ...over };
+  return {
+    map_id: 'm1',
+    version: 1,
+    grid: GRID,
+    swimlanes: [],
+    milestones: [],
+    nodes: [],
+    edges: [],
+    ...over,
+  };
+}
+
+function apiNode(id: string, over: Record<string, unknown> = {}) {
+  return {
+    id,
+    map_id: 'm1',
+    swimlane_id: null,
+    milestone_id: null,
+    parent_node_id: null,
+    linked_map_id: null,
+    kind: 'activity',
+    subtype: 'normal',
+    label: id,
+    description: null,
+    participant: null,
+    position_x: 0,
+    position_y: 0,
+    width: null,
+    height: null,
+    order_index: 0,
+    pinned: false,
+    data: {},
+    created_at: '',
+    updated_at: '',
+    ...over,
+  };
+}
+
+function apiLane(id: string, name: string, order_index: number) {
+  return {
+    id,
+    map_id: 'm1',
+    name,
+    role: null,
+    color: null,
+    order_index,
+    created_at: '',
+    updated_at: '',
+  };
 }
 
 function renderEditor() {
@@ -137,9 +239,15 @@ beforeEach(() => {
   screenToFlowPosition.mockClear();
   get.mockReset().mockResolvedValue(theMap);
   getCanvas.mockReset().mockResolvedValue(canvas());
-  saveCanvas
-    .mockReset()
-    .mockResolvedValue({ map_id: 'm1', version: 2, swimlane_ids: {}, node_ids: {}, edge_ids: {} });
+  saveCanvas.mockReset().mockResolvedValue({
+    map_id: 'm1',
+    version: 2,
+    swimlane_ids: {},
+    milestone_ids: {},
+    node_ids: {},
+    edge_ids: {},
+  });
+  resetLayout.mockReset().mockResolvedValue(theMap);
 });
 
 afterEach(cleanup);
@@ -239,7 +347,7 @@ describe('MapEditor drag and drop', () => {
   it('adds the dropped node to the canvas', async () => {
     await renderLoaded();
 
-    dropNode('decision', 500, 300);
+    dropNode('gateway/exclusive', 500, 300);
 
     // Scoped to the canvas: the palette carries the same labels.
     const list = within(screen.getByTestId('node-list'));
@@ -335,6 +443,256 @@ describe('MapEditor conflict recovery', () => {
 
     await waitFor(() =>
       expect(screen.queryByText(/someone else saved this map first/i)).toBeNull()
+    );
+  });
+});
+
+describe('the diagram grid', () => {
+  const withLanes = () =>
+    canvas({
+      swimlanes: [apiLane('l1', 'Ops', 0), apiLane('l2', 'Finance', 1)],
+      milestones: [
+        { id: 'm-1', map_id: 'm1', name: 'Capture', color: null, order_index: 0, created_at: '', updated_at: '' },
+      ],
+      nodes: [
+        apiNode('a', { label: 'Take the order', participant: 'Ops', swimlane_id: 'l1', position_x: 310, position_y: 60 }),
+        apiNode('b', { label: 'Check it', participant: 'Ops', swimlane_id: 'l1', position_x: 570, position_y: 60 }),
+      ],
+      edges: [
+        { id: 'e1', map_id: 'm1', source_node_id: 'a', target_node_id: 'b', label: null, edge_type: 'flow', waypoints: [], created_at: '', updated_at: '' },
+      ],
+    });
+
+  it('draws a column band per milestone', async () => {
+    getCanvas.mockResolvedValue(withLanes());
+
+    await renderLoaded();
+
+    const columns = screen
+      .getByTestId('node-list')
+      .querySelectorAll('[data-type="milestone-column"]');
+    expect(columns).toHaveLength(1);
+    expect(columns[0].textContent).toBe('Capture');
+  });
+
+  it('keeps the grid decoration out of the save payload', async () => {
+    /** A column sent as a node would come back as an activity. */
+    getCanvas.mockResolvedValue(withLanes());
+    await renderLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const payload = saveCanvas.mock.calls[0][1];
+    expect(payload.nodes.map((n: { local_id: string }) => n.local_id).sort()).toEqual([
+      'a',
+      'b',
+    ]);
+  });
+});
+
+describe('constrained moves', () => {
+  const twoLanes = () =>
+    canvas({
+      swimlanes: [apiLane('l1', 'Ops', 0), apiLane('l2', 'Finance', 1)],
+      nodes: [
+        apiNode('a', { label: 'A', participant: 'Ops', swimlane_id: 'l1', position_x: 310, position_y: 60 }),
+        apiNode('b', { label: 'B', participant: 'Ops', swimlane_id: 'l1', position_x: 570, position_y: 60 }),
+        apiNode('c', { label: 'C', participant: 'Ops', swimlane_id: 'l1', position_x: 830, position_y: 60 }),
+      ],
+      edges: [
+        { id: 'e1', map_id: 'm1', source_node_id: 'a', target_node_id: 'b', label: null, edge_type: 'flow', waypoints: [], created_at: '', updated_at: '' },
+      ],
+    });
+
+  function nodeRow(label: string): HTMLElement {
+    return within(screen.getByTestId('node-list')).getByText(label).closest('li')!;
+  }
+
+  it('accepts a move into another lane and rewrites the participant', async () => {
+    getCanvas.mockResolvedValue(twoLanes());
+    await renderLoaded();
+
+    flowHandlers.onNodeDragStop!({}, { id: 'a', position: { x: 310, y: 240 } });
+
+    await waitFor(() => expect(nodeRow('A').getAttribute('data-y')).toBe('240'));
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const moved = saveCanvas.mock.calls[0][1].nodes.find(
+      (n: { local_id: string }) => n.local_id === 'a'
+    );
+    expect(moved.participant).toBe('Finance');
+  });
+
+  it('refuses a drop onto something it is not connected to, and says why', async () => {
+    getCanvas.mockResolvedValue(twoLanes());
+    await renderLoaded();
+
+    // C sits where A would land, and A connects only to B.
+    flowHandlers.onNodeDragStart!({}, { id: 'a', position: { x: 310, y: 60 } });
+    flowHandlers.onNodeDragStop!({}, { id: 'a', position: { x: 830, y: 60 } });
+
+    expect(await screen.findByText(/directly connected/i)).toBeTruthy();
+  });
+
+  it('puts a refused node back where the drag started', async () => {
+    /**
+     * React Flow moves a node as you drag it, so refusing a drop means
+     * actively restoring it — there is nothing to simply "not apply".
+     */
+    getCanvas.mockResolvedValue(twoLanes());
+    await renderLoaded();
+
+    flowHandlers.onNodeDragStart!({}, { id: 'a', position: { x: 310, y: 60 } });
+    flowHandlers.onNodeDragStop!({}, { id: 'a', position: { x: 830, y: 60 } });
+
+    await waitFor(() => expect(nodeRow('A').getAttribute('data-x')).toBe('310'));
+    expect(nodeRow('A').getAttribute('data-y')).toBe('60');
+  });
+
+  it('shows the positioning bar while a legal stack is being considered', async () => {
+    getCanvas.mockResolvedValue(twoLanes());
+    await renderLoaded();
+
+    flowHandlers.onNodeDrag!({}, { id: 'a', position: { x: 570, y: 60 } });
+
+    expect(await screen.findByTestId('positioning-bar')).toBeTruthy();
+  });
+
+  it('shows no bar for a move that is not stacking', async () => {
+    getCanvas.mockResolvedValue(twoLanes());
+    await renderLoaded();
+
+    flowHandlers.onNodeDrag!({}, { id: 'a', position: { x: 1400, y: 60 } });
+
+    expect(screen.queryByTestId('positioning-bar')).toBeNull();
+  });
+});
+
+describe('activity properties', () => {
+  const oneActivity = () =>
+    canvas({
+      swimlanes: [apiLane('l1', 'Ops', 0)],
+      nodes: [apiNode('a', { label: 'Take the order', participant: 'Ops', swimlane_id: 'l1' })],
+    });
+
+  it('opens on click and shows the participant', async () => {
+    getCanvas.mockResolvedValue(oneActivity());
+    await renderLoaded();
+
+    flowHandlers.onNodeClick!({}, { id: 'a' });
+
+    expect(await screen.findByDisplayValue('Ops')).toBeTruthy();
+  });
+
+  it('typing a new participant creates a lane and moves the activity', async () => {
+    getCanvas.mockResolvedValue(oneActivity());
+    await renderLoaded();
+    flowHandlers.onNodeClick!({}, { id: 'a' });
+
+    const field = await screen.findByDisplayValue('Ops');
+    fireEvent.change(field, { target: { value: 'Legal' } });
+    fireEvent.blur(field);
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const payload = saveCanvas.mock.calls[0][1];
+    expect(payload.swimlanes.map((l: { name: string }) => l.name)).toEqual(['Ops', 'Legal']);
+    expect(
+      payload.nodes.find((n: { local_id: string }) => n.local_id === 'a').participant
+    ).toBe('Legal');
+  });
+
+  it('pins an activity so Reset Layout will leave it alone', async () => {
+    getCanvas.mockResolvedValue(oneActivity());
+    await renderLoaded();
+    flowHandlers.onNodeClick!({}, { id: 'a' });
+
+    fireEvent.click(await screen.findByRole('button', { name: /pin activity/i }));
+
+    expect(await screen.findByRole('button', { name: /unpin/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    expect(
+      saveCanvas.mock.calls[0][1].nodes.find((n: { local_id: string }) => n.local_id === 'a')
+        .pinned
+    ).toBe(true);
+  });
+});
+
+describe('undo and redo', () => {
+  it('reverts the last edit and reapplies it', async () => {
+    await renderLoaded();
+    const list = within(screen.getByTestId('node-list'));
+
+    dropNode('activity/normal', 500, 300);
+    expect(await list.findByText('Task')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^undo$/i }));
+    await waitFor(() => expect(list.queryByText('Task')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: /^redo$/i }));
+    expect(await list.findByText('Task')).toBeTruthy();
+  });
+
+  it('responds to Ctrl+Z and Ctrl+Shift+Z', async () => {
+    await renderLoaded();
+    const list = within(screen.getByTestId('node-list'));
+    dropNode('activity/normal', 500, 300);
+    await list.findByText('Task');
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(list.queryByText('Task')).toBeNull());
+
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(await list.findByText('Task')).toBeTruthy();
+  });
+
+  it('walks back across ten edits', async () => {
+    await renderLoaded();
+    const list = within(screen.getByTestId('node-list'));
+
+    for (let i = 0; i < 10; i += 1) dropNode('activity/normal', 100 + i, 100);
+    await waitFor(() => expect(list.getAllByText('Task')).toHaveLength(10));
+
+    for (let i = 0; i < 10; i += 1) {
+      fireEvent.click(screen.getByRole('button', { name: /^undo$/i }));
+    }
+
+    await waitFor(() => expect(list.queryAllByText('Task')).toHaveLength(0));
+  });
+
+  it('offers nothing to undo on a freshly loaded map', async () => {
+    await renderLoaded();
+
+    expect(screen.getByRole('button', { name: /^undo$/i })).toHaveProperty(
+      'disabled',
+      true
+    );
+  });
+});
+
+describe('reset layout', () => {
+  it('is offered on the canvas right-click menu and asks the server', async () => {
+    await renderLoaded();
+
+    flowHandlers.onPaneContextMenu!({ preventDefault: () => {}, clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /reset layout/i }));
+
+    await waitFor(() => expect(resetLayout).toHaveBeenCalledWith('m1'));
+  });
+
+  it('saves before resetting, so the server lays out what is on screen', async () => {
+    await renderLoaded();
+    dropNode('activity/normal', 500, 300);
+
+    flowHandlers.onPaneContextMenu!({ preventDefault: () => {}, clientX: 10, clientY: 10 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /reset layout/i }));
+
+    await waitFor(() => expect(resetLayout).toHaveBeenCalled());
+    expect(saveCanvas).toHaveBeenCalled();
+    expect(saveCanvas.mock.invocationCallOrder[0]).toBeLessThan(
+      resetLayout.mock.invocationCallOrder[0]
     );
   });
 });

@@ -1,8 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
-import { ApiError, mapsApi, type Milestone, type ProcessMap } from '../services/api';
+import {
+  ApiError,
+  mapsApi,
+  type GridGeometry,
+  type Milestone,
+  type ProcessMap,
+  type Swimlane,
+} from '../services/api';
 import { applySaveResult, toFlow, toSavePayload } from '../utils/canvasMapper';
+import { DEFAULT_GRID } from '../utils/diagramGrid';
+import { useHistory } from './useHistory';
 import type { SaveState } from '../components/Toolbar';
+
+/** One undoable state of the diagram. */
+export interface CanvasSnapshot {
+  nodes: Node[];
+  edges: Edge[];
+}
 
 export const SAVE_DEBOUNCE_MS = 800;
 
@@ -10,6 +25,11 @@ interface UseCanvasResult {
   map: ProcessMap | null;
   nodes: Node[];
   edges: Edge[];
+  /** Lane bands and stage columns the diagram is drawn on. */
+  lanes: Swimlane[];
+  milestones: Milestone[];
+  /** The dimensions auto-layout works in, as the server reports them. */
+  grid: GridGeometry;
   setNodes: React.Dispatch<React.SetStateAction<Node[]>>;
   setEdges: React.Dispatch<React.SetStateAction<Edge[]>>;
   loading: boolean;
@@ -21,6 +41,10 @@ interface UseCanvasResult {
   saveNow: () => Promise<void>;
   /** Discard local edits and re-read the server's copy (409 recovery). */
   reload: () => Promise<void>;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 /**
@@ -36,6 +60,9 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
   const [map, setMap] = useState<ProcessMap | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
+  const [lanes, setLanes] = useState<Swimlane[]>([]);
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
+  const [grid, setGrid] = useState<GridGeometry>(DEFAULT_GRID);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -47,6 +74,9 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
   // Not state: the diagram never renders milestones, it only has to hand
   // them back so that saving the diagram does not delete the outline.
   const milestonesRef = useRef<Milestone[]>([]);
+  // Bands grow to hold their fullest cell, so the save has to read lanes off
+  // the same geometry the server laid them out on.
+  const gridRef = useRef<GridGeometry>(DEFAULT_GRID);
   const nodesRef = useRef<Node[]>([]);
   const edgesRef = useRef<Edge[]>([]);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -56,8 +86,28 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
   // current value rather than the one captured when it was scheduled.
   const conflictRef = useRef(false);
 
+  // Destructured to the individual callbacks, which are stable. Depending on
+  // the returned object instead would re-create `load` every time the undo
+  // depth changed — and `load` clears the history, so that is a loop.
+  const {
+    record,
+    undo: undoStep,
+    redo: redoStep,
+    clear: clearHistory,
+    canUndo,
+    canRedo,
+  } = useHistory<CanvasSnapshot>();
+  // What the last committed state was, so an edit can record the value it is
+  // replacing. Updated after render, and read in the event handler *before*
+  // the next render, which is what makes it the previous state.
+  const committedRef = useRef<CanvasSnapshot>({ nodes: [], edges: [] });
+
   nodesRef.current = nodes;
   edgesRef.current = edges;
+
+  useEffect(() => {
+    committedRef.current = { nodes, edges };
+  }, [nodes, edges]);
 
   const load = useCallback(async () => {
     if (!mapId) return;
@@ -73,9 +123,15 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
       setMap(mapData);
       setNodes(flow.nodes);
       setEdges(flow.edges);
+      setLanes(canvas.swimlanes);
+      setMilestones(canvas.milestones ?? []);
+      setGrid(canvas.grid ?? DEFAULT_GRID);
+      gridRef.current = canvas.grid ?? DEFAULT_GRID;
       versionRef.current = flow.version;
       milestonesRef.current = flow.milestones;
       conflictRef.current = false;
+      // Reloading is a fresh start, not a step you can undo back across.
+      clearHistory();
       setSaveState('idle');
       setSaveError(null);
     } catch (err) {
@@ -83,7 +139,7 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     } finally {
       setLoading(false);
     }
-  }, [mapId]);
+  }, [mapId, clearHistory]);
 
   useEffect(() => {
     void load();
@@ -104,7 +160,8 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
         nodesRef.current,
         edgesRef.current,
         versionRef.current,
-        milestonesRef.current
+        milestonesRef.current,
+        gridRef.current
       );
       const result = await mapsApi.saveCanvas(mapId, payload);
 
@@ -134,6 +191,10 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
   }, [mapId]);
 
   const markDirty = useCallback(() => {
+    // Remember what is being replaced. The ref still holds the previous state
+    // because React has not re-rendered since the handler called setNodes.
+    record(committedRef.current);
+
     // A conflict must be resolved deliberately — retrying would either fail
     // again or, once the version moved on, overwrite the other editor's work.
     if (conflictRef.current) return;
@@ -143,7 +204,7 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     timerRef.current = setTimeout(() => {
       void save();
     }, SAVE_DEBOUNCE_MS);
-  }, [save]);
+  }, [save, record]);
 
   const saveNow = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -171,10 +232,36 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     return () => flushRef.current();
   }, []);
 
+  const step = useCallback(
+    (take: (current: CanvasSnapshot) => CanvasSnapshot | null) => {
+      const restored = take({ nodes: nodesRef.current, edges: edgesRef.current });
+      if (!restored) return;
+
+      setNodes(restored.nodes);
+      setEdges(restored.edges);
+      committedRef.current = restored;
+
+      // An undo is an edit like any other as far as the server is concerned.
+      if (conflictRef.current) return;
+      setSaveState('dirty');
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        void save();
+      }, SAVE_DEBOUNCE_MS);
+    },
+    [save]
+  );
+
+  const undo = useCallback(() => step(undoStep), [step, undoStep]);
+  const redo = useCallback(() => step(redoStep), [step, redoStep]);
+
   return {
     map,
     nodes,
     edges,
+    lanes,
+    milestones,
+    grid,
     setNodes,
     setEdges,
     loading,
@@ -184,5 +271,9 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     markDirty,
     saveNow,
     reload,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
   };
 }

@@ -271,6 +271,41 @@ export function addSibling(
   };
 }
 
+/**
+ * Say who does an activity.
+ *
+ * Captured here rather than only on the diagram: it is known during the
+ * interview, and Create Diagram reads it to derive the lanes. Setting it
+ * afterwards would mean every first generation produced one Unassigned lane.
+ */
+export function setParticipant(
+  outline: Outline,
+  localId: string,
+  participant: string
+): Outline {
+  const group = groupOf(outline, localId);
+  if (!group) return outline;
+
+  return withActivitiesIn(
+    outline,
+    group,
+    mapTree(activitiesIn(outline, group), localId, (activity) => ({
+      ...activity,
+      participant,
+    }))
+  );
+}
+
+/** Every participant named anywhere in the outline, for the type-ahead. */
+export function participantsInUse(outline: Outline): string[] {
+  const names = new Set<string>();
+  for (const activity of allActivities(outline)) {
+    const name = (activity.participant ?? '').trim();
+    if (name) names.add(name);
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
 export function renameActivity(
   outline: Outline,
   localId: string,

@@ -10,6 +10,7 @@ import {
   TaskNode,
 } from './BpmnNodes';
 import { SwimlaneNode } from './SwimlaneNode';
+import { MilestoneColumnNode } from './MilestoneColumnNode';
 import type { NodeKind } from '../../services/api';
 
 /**
@@ -46,6 +47,7 @@ export const nodeTypes = {
   'activity/service': SystemNode,
   'activity/subprocess': SubprocessNode,
   swimlane: SwimlaneNode,
+  'milestone-column': MilestoneColumnNode,
 };
 
 /** Node types offered in the palette, in the order they appear. */

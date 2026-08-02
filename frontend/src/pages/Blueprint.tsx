@@ -116,7 +116,13 @@ function Blueprint() {
       </div>
 
       <div className="blueprint-body">
-        {active === 'discovery' && <DiscoveryView mapId={mapId} />}
+        {active === 'discovery' && (
+          <DiscoveryView
+            mapId={mapId}
+            diagramGeneratedAt={map?.diagram_generated_at ?? null}
+            onDiagramCreated={() => navigate(`/maps/${mapId}/diagram`)}
+          />
+        )}
         {active === 'diagram' && <MapEditor />}
         {active === 'documentation' && <DocumentationView />}
       </div>

@@ -159,6 +159,8 @@ export interface ProcessMap {
   description: string | null;
   version: number;
   status: MapStatus;
+  /** Null until Create Diagram has run. */
+  diagram_generated_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -189,11 +191,15 @@ export interface MapNode {
   subtype: string;
   label: string | null;
   description: string | null;
+  /** Who does the work. Drives which lane the node belongs in. */
+  participant: string | null;
   position_x: number;
   position_y: number;
   width: number | null;
   height: number | null;
   order_index: number;
+  /** Held where the user put it; Reset Layout leaves it alone. */
+  pinned: boolean;
   data: Record<string, unknown>;
   created_at: string;
   updated_at: string;
@@ -232,9 +238,25 @@ export interface Swimlane {
   updated_at: string;
 }
 
+/**
+ * The dimensions auto-layout works in, sent by the server rather than
+ * duplicated here. The editor snaps to the same grid the server lays out on,
+ * and two copies of these numbers would eventually disagree by a few pixels in
+ * a way nobody would think to test.
+ */
+export interface GridGeometry {
+  column_width: number;
+  lane_height: number;
+  node_width: number;
+  node_height: number;
+  stack_spacing: number;
+  event_size: number;
+}
+
 export interface Canvas {
   map_id: string;
   version: number;
+  grid: GridGeometry;
   swimlanes: Swimlane[];
   milestones: Milestone[];
   nodes: MapNode[];
@@ -265,11 +287,13 @@ export interface CanvasSaveNode {
   subtype: string;
   label?: string | null;
   description?: string | null;
+  participant?: string | null;
   position_x: number;
   position_y: number;
   width?: number | null;
   height?: number | null;
   order_index?: number;
+  pinned?: boolean;
   swimlane_local_id?: string | null;
   milestone_local_id?: string | null;
   parent_local_id?: string | null;
@@ -326,6 +350,8 @@ export interface CanvasSaveResult {
 
 export interface DiscoveryActivity {
   id?: string | null;
+  /** Who does the work. Captured here, read by Create Diagram. */
+  participant?: string | null;
   /**
    * The editor's own handle, kept for the activity's whole life and echoed
    * back in the save result. It is what lets a client still being typed into
@@ -382,6 +408,11 @@ export const mapsApi = {
   getCanvas: (id: string) => api.get<Canvas>(`/maps/${id}/canvas`),
   saveCanvas: (id: string, data: CanvasSaveRequest) =>
     api.put<CanvasSaveResult>(`/maps/${id}/canvas`, data),
+
+  /** Build the diagram from the outline. Deliberate: it rewrites layout. */
+  createDiagram: (id: string) => api.post<ProcessMap>(`/maps/${id}/diagram`, {}),
+  /** Put everything back where auto-layout says, except what is pinned. */
+  resetLayout: (id: string) => api.post<ProcessMap>(`/maps/${id}/layout`, {}),
 
   getDiscovery: (id: string) => api.get<Discovery>(`/maps/${id}/discovery`),
   saveDiscovery: (id: string, data: DiscoverySaveRequest) =>

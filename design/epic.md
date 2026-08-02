@@ -149,6 +149,8 @@ exactly one canonical URL and no request is ever answered with a 307.
 | `PUT` | `/api/maps/{id}/canvas` | Bulk save (see below) |
 | `GET` | `/api/maps/{id}/discovery` | The outline: milestones and their activities |
 | `PUT` | `/api/maps/{id}/discovery` | Save the outline (see below) |
+| `POST` | `/api/maps/{id}/diagram` | Create Diagram — build the diagram from the outline |
+| `POST` | `/api/maps/{id}/layout` | Reset Layout — algorithmic positions, except what is pinned |
 | `GET` | `/api/maps/{id}/mermaid?view=` | Server-rendered Mermaid, `diagram` or `discovery` |
 | CRUD | `/api/maps/{id}/{nodes,edges,swimlanes,milestones}` | Per-element operations |
 | `GET` / `PUT` | `/api/users/me` | Current user |
@@ -260,6 +262,100 @@ mapping, so a keystroke that arrives mid-save is not undone by its response.
 An activity captured as text still needs somewhere to be on the canvas, so new
 ones are placed by their position in the outline, skipping any spot already
 taken. Roadmap 06 (#26) replaces that with real auto-layout.
+
+## Create Diagram
+
+One click turns the outline into a swimlane diagram. Everything the diagram
+needs is already implied by what the interview captured, so generation is a
+*reading* of the outline rather than a second authoring step:
+
+| Diagram element | Comes from |
+|---|---|
+| Swimlanes | The distinct participants, in first-appearance order |
+| Columns | The milestones, unchanged |
+| Flow | The order the outline reads in — stage by stage, a parent immediately before its children |
+| Start and end | Exactly one of each, bracketing the flow |
+
+An activity with no participant lands in an **Unassigned** lane. Leaving it off
+would hide work, which is worse than an untidy lane.
+
+Regeneration reuses activities, lanes and events rather than rebuilding them.
+Activities carry descriptions, participants and everything else the outline
+captured; recreating them would throw that away to save a join. Lanes are
+matched by name, so one the user reordered by hand is not renumbered, and one
+they made and filled is not generation's to delete.
+
+### Sync is one-directional
+
+**Editing the discovery map after generating does not change the diagram.**
+Running Create Diagram again is how you pull changes through, and it is a
+deliberate act because it discards manual layout. This matches Blueworks Live's
+verified behaviour, and it is the only stance that lets the diagram be a thing
+you own: a process you have arranged, pinned and annotated is not something an
+edit three screens away should quietly rewrite.
+
+`process_maps.diagram_generated_at` records when it last happened. The Discovery
+Map view reads it to decide whether its button says *Create diagram* or
+*Regenerate diagram*, and to explain the stance in place rather than leaving it
+to be discovered.
+
+### Auto-layout
+
+Positions are computed, not remembered. That is the whole reason a generated
+diagram stays readable — the same structure gives the same coordinates, every
+time, so nothing can drift into spaghetti.
+
+The grid is milestone columns across and lane rows down, which makes a diagram's
+shape a direct reading of the two questions the discovery map already asked:
+when does this happen, and who does it. Activities sharing a cell stack
+downwards in outline order, and **a lane band grows to hold its fullest cell** —
+a third activity spilling into the band below would read as somebody else's
+work.
+
+Two deliberate exceptions: pinned nodes keep the coordinates they were pinned
+at, and gateways are left where they are until Roadmap 07 makes them real rather
+than having a grid rule invented for them now.
+
+One implementation, on the server. Unlike Mermaid — which the editor renders
+live as you type — nothing needs a layout before a save. The geometry it works
+in travels to the client with the canvas rather than being restated there, so
+the editor snaps to exactly the grid the server laid out on.
+
+### What a manual move is allowed to mean
+
+A generated diagram is worth having because it never turns into spaghetti, and
+that only holds if the editor refuses arbitrary placement. Two moves are
+allowed, and they mean different things:
+
+- **Into another lane** — "someone else does this". It rewrites the activity's
+  Participant, which is the property the lane was derived from.
+- **Stacked onto a directly-connected neighbour** — "these two happen at the
+  same point in the flow". Only directly connected: stacking things with
+  nothing between them would claim an ordering that does not exist.
+
+Anything else snaps back, with a line saying why. React Flow moves a node as
+you drag it, so refusing means actively restoring it to where the drag started.
+A legal stack shows a positioning bar while you hold it there — seeing the bar
+*is* the confirmation that the drop will be accepted.
+
+The coupling runs both ways and cannot be separately true: dragging into a lane
+rewrites the Participant, and typing a Participant moves the activity into that
+lane, creating it if nobody has used the name yet.
+
+**Pin** holds an element against Reset Layout, which otherwise puts everything
+back where the algorithm says. A pinned node is out of the flow entirely — it
+does not even take a slot in its cell's stack.
+
+### Undo
+
+Session-scoped undo and redo over whole snapshots of the canvas, at least fifty
+deep. Snapshots rather than reversible commands: a canvas is plain data, so
+remembering what it looked like is both simpler and impossible to get subtly
+wrong, where a command that failed to invert itself exactly would corrupt the
+document in a way nobody would notice until much later.
+
+Not deferred to a later chunk, because a constrained-layout editor without undo
+destroys work: the one thing you cannot do is put an element back by hand.
 
 ### The node vocabulary
 

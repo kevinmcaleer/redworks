@@ -18,10 +18,12 @@ import {
   newActivity,
   newMilestone,
   outdentActivity,
+  participantsInUse,
   removeActivity,
   removeMilestone,
   renameActivity,
   renameMilestone,
+  setParticipant,
   UNASSIGNED,
   withLocalIds,
   type Outline,
@@ -387,5 +389,40 @@ describe('locating activities', () => {
     const outline = outlineOf([stage('M', 'A>Child', 'B')]);
 
     expect(allActivities(outline).map((a) => a.label)).toEqual(['A', 'Child', 'B']);
+  });
+});
+
+describe('who does the work', () => {
+  it('records a participant on an activity', () => {
+    const outline = setParticipant(outlineOf([stage('M', 'A')]), 'A', 'Sales');
+
+    expect(outline.milestones[0].activities[0].participant).toBe('Sales');
+  });
+
+  it('records one on a nested step too', () => {
+    const outline = setParticipant(outlineOf([stage('M', 'A>Child')]), 'Child', 'Ops');
+
+    expect(outline.milestones[0].activities[0].children[0].participant).toBe('Ops');
+  });
+
+  it('lists the participants in use for the type-ahead', () => {
+    let outline = outlineOf([stage('M', 'A', 'B')], tree('Loose'));
+    outline = setParticipant(outline, 'A', 'Sales');
+    outline = setParticipant(outline, 'B', 'Ops');
+    outline = setParticipant(outline, 'Loose', 'Sales');
+
+    expect(participantsInUse(outline)).toEqual(['Ops', 'Sales']);
+  });
+
+  it('ignores blanks and whitespace in that list', () => {
+    const outline = setParticipant(outlineOf([stage('M', 'A')]), 'A', '   ');
+
+    expect(participantsInUse(outline)).toEqual([]);
+  });
+
+  it('leaves an outline alone when the activity is not in it', () => {
+    const outline = outlineOf([stage('M', 'A')]);
+
+    expect(setParticipant(outline, 'nope', 'Sales')).toBe(outline);
   });
 });

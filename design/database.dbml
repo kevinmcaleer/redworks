@@ -1,7 +1,7 @@
 // Redworks Database Schema
 // BPMN Process Mapping Tool
 //
-// Current as of migration 005 (node kinds, milestones, outline columns).
+// Current as of migration 006 (participant, pinned, diagram_generated_at).
 // All timestamps are timestamptz; every column with a default has it enforced
 // at the database level rather than only in the ORM.
 //
@@ -19,6 +19,10 @@
 //
 // Migration 005 splits nodes.type into kind + subtype, adds milestones, and
 // gives nodes their place in the process outline.
+//
+// Migration 006 adds what Create Diagram needs: nodes.participant (which lane
+// an activity belongs in), nodes.pinned (held against Reset Layout), and
+// process_maps.diagram_generated_at.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -115,6 +119,11 @@ Table process_maps {
   version int [not null, default: 1, note: 'optimistic-concurrency token for the bulk canvas save']
   status varchar(50) [not null, default: 'draft', note: 'draft, published, archived']
 
+  // Null until Create Diagram has run. The Discovery Map view reads it to
+  // decide whether its button says Create or Regenerate, and it marks the
+  // point after which outline edits stop propagating on their own.
+  diagram_generated_at timestamptz
+
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
@@ -180,6 +189,11 @@ Table nodes {
   label varchar(500)
   description text
 
+  // Who does the work. A column rather than a data key because the lane
+  // coupling pivots on it: generation groups by it, dragging into a lane
+  // rewrites it, and typing a new one creates a lane.
+  participant varchar(255)
+
   // Where in the outline. Not the same as position_x/y: an activity is third
   // in its milestone *and* somewhere on a canvas.
   milestone_id uuid [ref: > milestones.id, note: 'ON DELETE SET NULL - activities outlive their stage']
@@ -190,6 +204,10 @@ Table nodes {
   position_y float [not null]
   width float
   height float
+
+  // Held where the user put it. Reset Layout leaves it alone, and auto-layout
+  // treats it as fixed rather than as something to place.
+  pinned boolean [not null, default: false]
 
   // For subprocess nodes - link to another map
   linked_map_id uuid [ref: > process_maps.id]

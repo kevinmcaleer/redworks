@@ -9,6 +9,10 @@ interface ToolbarProps {
   errorMessage?: string | null;
   onAddSwimlane: () => void;
   onSaveNow: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
 function SaveIndicator({ state, errorMessage }: { state: SaveState; errorMessage?: string | null }) {
@@ -33,7 +37,17 @@ function SaveIndicator({ state, errorMessage }: { state: SaveState; errorMessage
   }
 }
 
-function Toolbar({ mapName, saveState, errorMessage, onAddSwimlane, onSaveNow }: ToolbarProps) {
+function Toolbar({
+  mapName,
+  saveState,
+  errorMessage,
+  onAddSwimlane,
+  onSaveNow,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+}: ToolbarProps) {
   const onDragStart = (event: React.DragEvent, nodeType: string) => {
     event.dataTransfer.setData('application/reactflow', nodeType);
     event.dataTransfer.effectAllowed = 'move';
@@ -62,6 +76,30 @@ function Toolbar({ mapName, saveState, errorMessage, onAddSwimlane, onSaveNow }:
       </Button>
 
       <div className="ms-auto d-flex align-items-center gap-2">
+        {onUndo && (
+          <Button
+            variant="outline-secondary"
+            size="sm"
+            aria-label="Undo"
+            title="Undo (Ctrl/Cmd+Z)"
+            disabled={!canUndo}
+            onClick={onUndo}
+          >
+            ↶
+          </Button>
+        )}
+        {onRedo && (
+          <Button
+            variant="outline-secondary"
+            size="sm"
+            aria-label="Redo"
+            title="Redo (Ctrl/Cmd+Shift+Z)"
+            disabled={!canRedo}
+            onClick={onRedo}
+          >
+            ↷
+          </Button>
+        )}
         <SaveIndicator state={saveState} errorMessage={errorMessage} />
         <Button
           variant="primary"

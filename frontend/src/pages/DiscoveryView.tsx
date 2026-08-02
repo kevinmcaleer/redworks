@@ -4,6 +4,7 @@ import DiscoveryMap from '../components/discovery/DiscoveryMap';
 import ProcessOutline from '../components/discovery/ProcessOutline';
 import MermaidPane from '../components/MermaidPane';
 import { useDiscovery } from '../hooks/useDiscovery';
+import { mapsApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { generateDiscoveryMermaid } from '../utils/mermaidGenerator';
 import type { SaveState } from '../components/Toolbar';
@@ -39,11 +40,24 @@ function SaveIndicator({ state, message }: { state: SaveState; message?: string 
  * step — which is what "bidirectionally synced" has to mean if it is to be
  * true rather than merely mostly true.
  */
-function DiscoveryView({ mapId }: { mapId: string | undefined }) {
+interface DiscoveryViewProps {
+  mapId: string | undefined;
+  /** Null until Create Diagram has run — the button says so either way. */
+  diagramGeneratedAt?: string | null;
+  onDiagramCreated?: () => void;
+}
+
+function DiscoveryView({
+  mapId,
+  diagramGeneratedAt = null,
+  onDiagramCreated,
+}: DiscoveryViewProps) {
   const { can } = useAuth();
   const readOnly = !can('editor');
   const [focusId, setFocusId] = useState<string | null>(null);
   const [mermaidCollapsed, setMermaidCollapsed] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   const {
     outline,
@@ -55,6 +69,25 @@ function DiscoveryView({ mapId }: { mapId: string | undefined }) {
     saveNow,
     reload,
   } = useDiscovery(mapId);
+
+  const createDiagram = async () => {
+    if (!mapId) return;
+    setGenerating(true);
+    setGenerateError(null);
+    try {
+      // Saved first: generation reads the outline from the database, so
+      // anything still sitting in the debounce would not be in the diagram.
+      await saveNow();
+      await mapsApi.createDiagram(mapId);
+      onDiagramCreated?.();
+    } catch (err) {
+      setGenerateError(
+        err instanceof Error ? err.message : 'Could not create the diagram'
+      );
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -90,17 +123,55 @@ function DiscoveryView({ mapId }: { mapId: string | undefined }) {
         <div className="ms-auto d-flex align-items-center gap-2">
           <SaveIndicator state={saveState} message={saveError} />
           {!readOnly && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => void saveNow()}
-              disabled={saveState === 'saving'}
-            >
-              Save
-            </Button>
+            <>
+              <Button
+                variant={diagramGeneratedAt ? 'outline-primary' : 'success'}
+                size="sm"
+                onClick={() => void createDiagram()}
+                disabled={generating}
+                title={
+                  diagramGeneratedAt
+                    ? 'Rebuild the diagram from this outline, discarding manual layout'
+                    : 'Turn this outline into a process diagram'
+                }
+              >
+                {generating
+                  ? 'Creating…'
+                  : diagramGeneratedAt
+                    ? 'Regenerate diagram'
+                    : 'Create diagram'}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void saveNow()}
+                disabled={saveState === 'saving'}
+              >
+                Save
+              </Button>
+            </>
           )}
         </div>
       </div>
+
+      {generateError && (
+        <Alert
+          variant="danger"
+          className="m-0 rounded-0 py-2"
+          dismissible
+          onClose={() => setGenerateError(null)}
+        >
+          {generateError}
+        </Alert>
+      )}
+
+      {diagramGeneratedAt && (
+        <Alert variant="light" className="m-0 rounded-0 py-2 small border-bottom mb-0">
+          A diagram was generated from this outline. Later edits here do not change
+          it — use <strong>Regenerate diagram</strong> to pull them through, which
+          discards any manual layout.
+        </Alert>
+      )}
 
       {saveState === 'conflict' && (
         <Alert variant="warning" className="m-0 rounded-0 d-flex align-items-center gap-3">

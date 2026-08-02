@@ -255,11 +255,29 @@ class CanvasSaveResult(BaseModel):
     edge_ids: dict[str, uuid.UUID] = Field(description="local_id -> persisted id")
 
 
+class GridGeometry(BaseModel):
+    """The dimensions auto-layout works in.
+
+    Sent with the canvas rather than duplicated as constants in the editor.
+    The client has to snap to the same grid the server lays out on, and two
+    copies of these numbers would eventually disagree by a few pixels in a way
+    nobody would think to test.
+    """
+
+    column_width: float
+    lane_height: float
+    node_width: float
+    node_height: float
+    stack_spacing: float
+    event_size: float
+
+
 class CanvasRead(BaseModel):
     """The whole canvas in one response, for loading a map into the editor."""
 
     map_id: uuid.UUID
     version: int
+    grid: GridGeometry
     swimlanes: list[SwimlaneRead]
     milestones: list[MilestoneRead]
     nodes: list[NodeRead]

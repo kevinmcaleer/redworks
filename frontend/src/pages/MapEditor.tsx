@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   ReactFlow,
@@ -16,20 +16,51 @@ import '@xyflow/react/dist/style.css';
 import { Alert, Button, Spinner } from 'react-bootstrap';
 import Toolbar from '../components/Toolbar';
 import MermaidPane from '../components/MermaidPane';
-import { nodeTypes } from '../components/nodes';
+import ContextMenu, { type MenuPosition } from '../components/discovery/ContextMenu';
+import ParticipantPanel from '../components/diagram/ParticipantPanel';
+import { NODE_PALETTE, nodeTypes } from '../components/nodes';
 import { generateMermaid } from '../utils/mermaidGenerator';
-import { isLaneNode, isUserEdit, LANE_HEIGHT, laneNodeId } from '../utils/canvasMapper';
+import {
+  isGridNode,
+  isLaneNode,
+  isUserEdit,
+  laneNodeId,
+  laneWidth,
+} from '../utils/canvasMapper';
+import {
+  gridBands,
+  positioningBar,
+  resolveDrop,
+  type DropTarget,
+} from '../utils/diagramGrid';
+import {
+  assignLaneByDrop,
+  assignParticipant,
+  knownParticipants,
+  togglePin,
+} from '../utils/diagramEdits';
 import { useCanvas } from '../hooks/useCanvas';
+import { mapsApi } from '../services/api';
 
 function MapEditorCanvas() {
   const { mapId } = useParams();
   const { screenToFlowPosition } = useReactFlow();
   const [mermaidCollapsed, setMermaidCollapsed] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [canvasMenu, setCanvasMenu] = useState<MenuPosition | null>(null);
+  const [resetting, setResetting] = useState(false);
+  // Where the dragged node started. React Flow moves a node as you drag it, so
+  // refusing a drop means putting it back — there is nothing to "not apply".
+  const dragOrigin = useRef<{ id: string; x: number; y: number } | null>(null);
 
   const {
     map,
     nodes,
     edges,
+    milestones,
+    grid,
     setNodes,
     setEdges,
     loading,
@@ -39,12 +70,70 @@ function MapEditorCanvas() {
     markDirty,
     saveNow,
     reload,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
   } = useCanvas(mapId);
+
+  const laneCount = useMemo(() => nodes.filter(isLaneNode).length, [nodes]);
+  const elements = useMemo(() => nodes.filter((n) => !isGridNode(n)), [nodes]);
+
+  /**
+   * The milestone columns, derived rather than stored.
+   *
+   * They are React Flow nodes because that is how you get something behind the
+   * canvas that pans and zooms with it, but they are decoration: `isGridNode`
+   * keeps them out of the save payload.
+   */
+  const columnNodes = useMemo<Node[]>(() => {
+    const { columns } = gridBands([], milestones);
+    const height = Math.max(laneCount, 1) * grid.lane_height;
+    return columns.map((column) => ({
+      id: `column:${column.id}`,
+      type: 'milestone-column',
+      position: { x: column.index * grid.column_width, y: 0 },
+      draggable: false,
+      selectable: false,
+      deletable: false,
+      zIndex: -2,
+      style: { width: grid.column_width, height },
+      data: { label: column.label, alternate: column.index % 2 === 0 },
+    }));
+  }, [milestones, laneCount, grid]);
+
+  const selected = elements.find((node) => node.id === selectedId) ?? null;
+
+  // ------------------------------------------------------------ undo/redo
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+      // Let a text field have its own undo; only the canvas is ours to manage.
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
+
+      event.preventDefault();
+      if (event.shiftKey) redo();
+      else undo();
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo]);
+
+  // -------------------------------------------------------- canvas edits
 
   const onNodesChange: OnNodesChange = useCallback(
     (changes) => {
-      setNodes((nds) => applyNodeChanges(changes, nds));
-      if (changes.some(isUserEdit)) markDirty();
+      // Position changes are settled by the drag handlers below, which decide
+      // whether the move was legal at all. Letting them through here as well
+      // would apply the illegal ones for a frame before snapping back.
+      const allowed = changes.filter(
+        (change) => !(change.type === 'position' && change.dragging === false)
+      );
+      setNodes((nds) => applyNodeChanges(allowed, nds));
+      if (allowed.some(isUserEdit)) markDirty();
     },
     [setNodes, markDirty]
   );
@@ -59,11 +148,68 @@ function MapEditorCanvas() {
 
   const onConnect: OnConnect = useCallback(
     (connection) => {
-      setEdges((eds) => addEdge(connection, eds));
+      // Matches the generated ones, so a hand-drawn connection does not
+      // suddenly curve across the grid.
+      setEdges((eds) => addEdge({ ...connection, type: 'smoothstep' }, eds));
       markDirty();
     },
     [setEdges, markDirty]
   );
+
+  // --------------------------------------------------- constrained moves
+
+  const onNodeDragStart = useCallback((_: React.MouseEvent, node: Node) => {
+    dragOrigin.current = { id: node.id, x: node.position.x, y: node.position.y };
+  }, []);
+
+  const onNodeDrag = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      if (isGridNode(node)) return;
+      setDropTarget(
+        resolveDrop(node, node.position, elements, edges, laneCount, grid)
+      );
+    },
+    [elements, edges, laneCount, grid]
+  );
+
+  const onNodeDragStop = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      setDropTarget(null);
+      if (isGridNode(node)) return;
+
+      const origin = dragOrigin.current;
+      dragOrigin.current = null;
+
+      const target = resolveDrop(node, node.position, elements, edges, laneCount, grid);
+      if (target.rejected) {
+        // Snapping back is the point: a generated diagram stays readable
+        // because the editor refuses arbitrary placement. React Flow has
+        // already moved the node, so this puts it back where it started.
+        setRefusal(target.rejected);
+        if (origin && origin.id === node.id) {
+          setNodes((nds) =>
+            nds.map((n) =>
+              n.id === node.id ? { ...n, position: { x: origin.x, y: origin.y } } : n
+            )
+          );
+        }
+        return;
+      }
+
+      setRefusal(null);
+      setNodes((nds) => {
+        const moved = nds.map((n) =>
+          n.id === node.id ? { ...n, position: target.position } : n
+        );
+        // A lane is a participant, so landing in one says who does the work.
+        return assignLaneByDrop(moved, node.id, target.laneIndex);
+      });
+      markDirty();
+    },
+    [elements, edges, laneCount, grid, setNodes, markDirty]
+  );
+
+  // ------------------------------------------------------------ palette
 
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -77,18 +223,15 @@ function MapEditorCanvas() {
       const type = event.dataTransfer.getData('application/reactflow');
       if (!type) return;
 
-      // Converts viewport coordinates to canvas coordinates, so the node lands
-      // under the cursor at any pan offset or zoom level.
-      const position = screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
-
+      const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+      // The palette's own wording, so dropping "Decision" makes a node that
+      // says Decision rather than one that says "exclusive".
+      const paletteLabel = NODE_PALETTE.find((entry) => entry.type === type)?.label;
       const newNode: Node = {
         id: `new-${crypto.randomUUID()}`,
         type,
         position,
-        data: { label: type.charAt(0).toUpperCase() + type.slice(1) },
+        data: { label: paletteLabel ?? type },
       };
 
       setNodes((nds) => nds.concat(newNode));
@@ -99,27 +242,43 @@ function MapEditorCanvas() {
 
   const onAddSwimlane = useCallback(() => {
     setNodes((nds) => {
-      const laneCount = nds.filter(isLaneNode).length;
+      const laneNodes = nds.filter(isLaneNode).length;
       const lane: Node = {
         id: laneNodeId(`new-${crypto.randomUUID()}`),
         type: 'swimlane',
-        position: { x: 0, y: laneCount * LANE_HEIGHT },
+        position: { x: 0, y: laneNodes * grid.lane_height },
         draggable: false,
         selectable: true,
         deletable: true,
         zIndex: -1,
-        style: { width: 2400, height: LANE_HEIGHT },
+        style: { width: laneWidth(grid, milestones.length), height: grid.lane_height },
         data: {
-          label: `Lane ${laneCount + 1}`,
+          label: `Lane ${laneNodes + 1}`,
           color: null,
           role: null,
-          orderIndex: laneCount,
+          orderIndex: laneNodes,
         },
       };
       return [lane, ...nds];
     });
     markDirty();
-  }, [setNodes, markDirty]);
+  }, [setNodes, markDirty, grid, milestones.length]);
+
+  // ---------------------------------------------------- reset and pinning
+
+  const onResetLayout = useCallback(async () => {
+    if (!mapId) return;
+    setResetting(true);
+    try {
+      // Saved first, so the server lays out the diagram as it is on screen
+      // rather than as it was when the page loaded.
+      await saveNow();
+      await mapsApi.resetLayout(mapId);
+      await reload();
+    } finally {
+      setResetting(false);
+    }
+  }, [mapId, saveNow, reload]);
 
   if (loading) {
     return (
@@ -141,8 +300,8 @@ function MapEditorCanvas() {
     );
   }
 
-  const flowNodes = nodes.filter((n) => !isLaneNode(n));
-  const mermaidCode = generateMermaid(flowNodes, edges);
+  const mermaidCode = generateMermaid(elements, edges);
+  const bar = dropTarget ? positioningBar(dropTarget, grid) : null;
 
   return (
     <div className="main-content">
@@ -153,6 +312,10 @@ function MapEditorCanvas() {
           errorMessage={saveError}
           onAddSwimlane={onAddSwimlane}
           onSaveNow={() => void saveNow()}
+          onUndo={undo}
+          onRedo={redo}
+          canUndo={canUndo}
+          canRedo={canRedo}
         />
 
         {saveState === 'conflict' && (
@@ -168,13 +331,37 @@ function MapEditorCanvas() {
           </Alert>
         )}
 
-        <div className="flex-grow-1">
+        {refusal && (
+          <Alert
+            variant="secondary"
+            className="m-0 rounded-0 py-2 small"
+            dismissible
+            onClose={() => setRefusal(null)}
+          >
+            {refusal}
+          </Alert>
+        )}
+
+        <div className="flex-grow-1 position-relative">
           <ReactFlow
-            nodes={nodes}
+            nodes={[...columnNodes, ...nodes]}
             edges={edges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
+            onNodeDragStart={onNodeDragStart}
+            onNodeDrag={onNodeDrag}
+            onNodeDragStop={onNodeDragStop}
+            onNodeClick={(_, node) => setSelectedId(node.id)}
+            onPaneClick={() => {
+              setSelectedId(null);
+              setCanvasMenu(null);
+            }}
+            onPaneContextMenu={(event) => {
+              event.preventDefault();
+              const mouse = event as unknown as MouseEvent;
+              setCanvasMenu({ x: mouse.clientX, y: mouse.clientY });
+            }}
             onDragOver={onDragOver}
             onDrop={onDrop}
             nodeTypes={nodeTypes}
@@ -183,13 +370,55 @@ function MapEditorCanvas() {
             <Controls />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
           </ReactFlow>
+
+          {bar && (
+            <div
+              className="positioning-bar"
+              data-testid="positioning-bar"
+              style={{ left: bar.x, top: bar.y, width: bar.width }}
+            />
+          )}
         </div>
       </div>
+
+      {selected && (
+        <ParticipantPanel
+          label={String((selected.data as { label?: unknown }).label ?? '')}
+          participant={String((selected.data as { participant?: unknown }).participant ?? '')}
+          known={knownParticipants(nodes)}
+          pinned={(selected.data as { pinned?: boolean }).pinned === true}
+          readOnly={false}
+          onParticipantChange={(participant) => {
+            setNodes((nds) => assignParticipant(nds, selected.id, participant, grid).nodes);
+            markDirty();
+          }}
+          onTogglePin={() => {
+            setNodes((nds) => togglePin(nds, selected.id));
+            markDirty();
+          }}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
+
       <MermaidPane
         code={mermaidCode}
         collapsed={mermaidCollapsed}
         onToggle={() => setMermaidCollapsed(!mermaidCollapsed)}
       />
+
+      {canvasMenu && (
+        <ContextMenu
+          at={canvasMenu}
+          actions={[
+            {
+              label: resetting ? 'Resetting…' : 'Reset layout',
+              disabled: resetting,
+              onSelect: () => void onResetLayout(),
+            },
+          ]}
+          onClose={() => setCanvasMenu(null)}
+        />
+      )}
     </div>
   );
 }

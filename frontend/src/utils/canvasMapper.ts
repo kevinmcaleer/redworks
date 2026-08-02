@@ -19,7 +19,24 @@ import { flowType, splitFlowType } from '../components/nodes';
  * participant coupling; until then, bands are the honest minimum.
  */
 export const LANE_HEIGHT = 180;
+
+/**
+ * How wide a lane band is when there is no grid to measure against.
+ *
+ * A band should be as wide as the diagram: the milestone columns plus the two
+ * event columns bracketing them. It used to be a flat 2400, which made every
+ * band far wider than its contents — and since fit-to-view frames the widest
+ * thing on the canvas, that pushed the actual diagram off the left edge.
+ */
 export const LANE_WIDTH = 2400;
+
+export function laneWidth(
+  grid: { column_width: number } | undefined,
+  milestoneCount: number
+): number {
+  if (!grid) return LANE_WIDTH;
+  return (milestoneCount + 2) * grid.column_width;
+}
 
 export type SwimlaneNodeData = {
   label: string;
@@ -34,6 +51,18 @@ export function laneNodeId(swimlaneId: string): string {
 
 export function isLaneNode(node: Node): boolean {
   return node.type === 'swimlane';
+}
+
+/**
+ * Whether a node is part of the grid the diagram is drawn on rather than part
+ * of the process.
+ *
+ * Milestone columns are painted as React Flow nodes because that is how you get
+ * something behind the canvas that pans and zooms with it. They are decoration
+ * derived from the milestones, so a save must not send them back as elements.
+ */
+export function isGridNode(node: Node): boolean {
+  return node.type === 'swimlane' || node.type === 'milestone-column';
 }
 
 /**
@@ -57,23 +86,39 @@ export function isUserEdit(change: NodeChange | EdgeChange): boolean {
   }
 }
 
-/** Which lane a y coordinate falls into, clamped to the available bands. */
-export function laneIndexForY(y: number, laneCount: number): number {
+/**
+ * Which lane a y coordinate falls into, clamped to the available bands.
+ *
+ * `laneHeight` is not optional in spirit: bands grow to hold their fullest
+ * cell, so assuming the default silently reassigns every node below the first
+ * over-height band to the wrong participant. The default exists only for the
+ * pre-diagram canvas, which has no grid.
+ */
+export function laneIndexForY(
+  y: number,
+  laneCount: number,
+  laneHeight = LANE_HEIGHT
+): number {
   if (laneCount === 0) return -1;
-  const index = Math.floor(y / LANE_HEIGHT);
+  const index = Math.floor(y / laneHeight);
   return Math.min(Math.max(index, 0), laneCount - 1);
 }
 
-function laneToNode(lane: Swimlane, index: number): Node {
+function laneToNode(
+  lane: Swimlane,
+  index: number,
+  laneHeight = LANE_HEIGHT,
+  width = LANE_WIDTH
+): Node {
   return {
     id: laneNodeId(lane.id),
     type: 'swimlane',
-    position: { x: 0, y: index * LANE_HEIGHT },
+    position: { x: 0, y: index * laneHeight },
     draggable: false,
     selectable: true,
     deletable: true,
     zIndex: -1,
-    style: { width: LANE_WIDTH, height: LANE_HEIGHT },
+    style: { width, height: laneHeight },
     data: {
       label: lane.name,
       color: lane.color,
@@ -98,6 +143,11 @@ function apiNodeToFlow(node: MapNode): Node {
       milestoneId: node.milestone_id,
       parentNodeId: node.parent_node_id,
       orderIndex: node.order_index,
+      // Read and written by the diagram: the lane an activity belongs to is
+      // derived from its participant, and a pin survives Reset Layout.
+      participant: node.participant ?? '',
+      swimlaneId: node.swimlane_id,
+      pinned: node.pinned,
     },
     ...(node.width != null && node.height != null
       ? { width: node.width, height: node.height }
@@ -110,6 +160,10 @@ function apiEdgeToFlow(edge: MapEdge): Edge {
     id: edge.id,
     source: edge.source_node_id,
     target: edge.target_node_id,
+    // Orthogonal rather than the default curve. On a lane-and-column grid a
+    // bezier cuts diagonally across bands it has nothing to do with, which
+    // reads as a connection to whatever it passes over.
+    type: 'smoothstep',
     ...(edge.label ? { label: edge.label } : {}),
     data: { edgeType: edge.edge_type },
   };
@@ -130,10 +184,17 @@ export interface FlowCanvas {
 /** Server canvas -> React Flow. Lanes come first so they paint behind. */
 export function toFlow(canvas: Canvas): FlowCanvas {
   const lanes = [...canvas.swimlanes].sort((a, b) => a.order_index - b.order_index);
+  // The server reports the geometry it lays out on, so the bands land exactly
+  // where the nodes were placed rather than a few pixels off.
+  const laneHeight = canvas.grid?.lane_height ?? LANE_HEIGHT;
+  const width = laneWidth(canvas.grid, (canvas.milestones ?? []).length);
   return {
     version: canvas.version,
     milestones: canvas.milestones ?? [],
-    nodes: [...lanes.map(laneToNode), ...canvas.nodes.map(apiNodeToFlow)],
+    nodes: [
+      ...lanes.map((lane, index) => laneToNode(lane, index, laneHeight, width)),
+      ...canvas.nodes.map(apiNodeToFlow),
+    ],
     edges: canvas.edges.map(apiEdgeToFlow),
   };
 }
@@ -149,12 +210,15 @@ export function toSavePayload(
   nodes: Node[],
   edges: Edge[],
   version: number,
-  milestones: Milestone[] = []
+  milestones: Milestone[] = [],
+  grid?: { lane_height: number }
 ): CanvasSaveRequest {
   const laneNodes = nodes
     .filter(isLaneNode)
     .sort((a, b) => a.position.y - b.position.y);
-  const elementNodes = nodes.filter((n) => !isLaneNode(n));
+  // Grid decoration is not part of the process and must not be saved as if it
+  // were: a milestone column sent as a node would come back as an activity.
+  const elementNodes = nodes.filter((n) => !isGridNode(n));
 
   const laneLocalIds = laneNodes.map((lane) => lane.id);
   // References are by local id within this payload, so anything the payload
@@ -182,14 +246,32 @@ export function toSavePayload(
       order_index: milestone.order_index ?? index,
     })),
     nodes: elementNodes.map((node) => {
-      const { label, milestoneId, parentNodeId, orderIndex, ...rest } =
-        node.data as {
-          label?: unknown;
-          milestoneId?: unknown;
-          parentNodeId?: unknown;
-          orderIndex?: unknown;
-        };
-      const laneIndex = laneIndexForY(node.position.y, laneLocalIds.length);
+      const {
+        label,
+        milestoneId,
+        parentNodeId,
+        orderIndex,
+        participant,
+        // Pulled out but not sent: the lane is derived from the node's
+        // position, so writing the remembered id into `data` as well would
+        // leave two answers to one question.
+        swimlaneId: _swimlaneId,
+        pinned,
+        ...rest
+      } = node.data as {
+        label?: unknown;
+        milestoneId?: unknown;
+        parentNodeId?: unknown;
+        orderIndex?: unknown;
+        participant?: unknown;
+        swimlaneId?: unknown;
+        pinned?: unknown;
+      };
+      const laneIndex = laneIndexForY(
+        node.position.y,
+        laneLocalIds.length,
+        grid?.lane_height ?? LANE_HEIGHT
+      );
       const milestoneRef =
         typeof milestoneId === 'string' && knownMilestones.has(milestoneId)
           ? milestoneId
@@ -207,6 +289,11 @@ export function toSavePayload(
         width: node.width ?? null,
         height: node.height ?? null,
         order_index: typeof orderIndex === 'number' ? orderIndex : 0,
+        participant:
+          typeof participant === 'string' && participant.trim() ? participant.trim() : null,
+        pinned: pinned === true,
+        // The lane a node sits in still wins over the one it remembers: a
+        // dragged node has physically moved, and the two must not disagree.
         swimlane_local_id: laneIndex >= 0 ? laneLocalIds[laneIndex] : null,
         milestone_local_id: milestoneRef,
         parent_local_id: parentRef,

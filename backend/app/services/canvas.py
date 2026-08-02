@@ -21,7 +21,8 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Edge, ImprovementArea, Milestone, Node, ProcessMap, Swimlane
-from app.schemas.canvas import CanvasRead, CanvasSave, CanvasSaveResult
+from app.schemas.canvas import CanvasRead, CanvasSave, CanvasSaveResult, GridGeometry
+from app.services import layout as layout_service
 
 
 async def load_canvas(db: AsyncSession, process_map: ProcessMap) -> CanvasRead:
@@ -42,13 +43,30 @@ async def load_canvas(db: AsyncSession, process_map: ProcessMap) -> CanvasRead:
     edges = await db.scalars(
         select(Edge).where(Edge.map_id == process_map.id).order_by(Edge.created_at, Edge.id)
     )
+    swimlanes_list = list(swimlanes)
+    milestones_list = list(milestones)
+    nodes_list = list(nodes)
+    edges_list = list(edges)
+
     return CanvasRead(
         map_id=process_map.id,
         version=process_map.version,
-        swimlanes=list(swimlanes),
-        milestones=list(milestones),
-        nodes=list(nodes),
-        edges=list(edges),
+        grid=GridGeometry(
+            column_width=layout_service.COLUMN_WIDTH,
+            # Computed from content, not constant: bands grow to hold their
+            # fullest cell, and the editor snaps to whatever they are.
+            lane_height=layout_service.lane_height_for(
+                list(nodes_list), list(milestones_list), list(swimlanes_list)
+            ),
+            node_width=layout_service.NODE_WIDTH,
+            node_height=layout_service.NODE_HEIGHT,
+            stack_spacing=layout_service.STACK_SPACING,
+            event_size=layout_service.EVENT_SIZE,
+        ),
+        swimlanes=swimlanes_list,
+        milestones=milestones_list,
+        nodes=nodes_list,
+        edges=edges_list,
     )
 
 

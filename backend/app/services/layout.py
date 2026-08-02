@@ -55,13 +55,45 @@ def _column_x(index: int) -> float:
     return index * COLUMN_WIDTH + (COLUMN_WIDTH - NODE_WIDTH) / 2
 
 
-def _lane_y(index: int) -> float:
-    """Top of a node centred in a lane band."""
-    return index * LANE_HEIGHT + (LANE_HEIGHT - NODE_HEIGHT) / 2
+def _lane_y(index: int, lane_height: float = LANE_HEIGHT) -> float:
+    """Top of the first node in a lane band."""
+    return index * lane_height + (LANE_HEIGHT - NODE_HEIGHT) / 2
 
 
 def _order_of(items: list, key=lambda item: item.id) -> dict:
     return {key(item): index for index, item in enumerate(items)}
+
+
+def _cell_counts(nodes: list[Node], milestone_order: dict, lane_order: dict) -> dict:
+    counts: dict[tuple, int] = {}
+    for node in nodes:
+        if node.kind != node_kinds.ACTIVITY or node.pinned:
+            continue
+        cell = (
+            milestone_order.get(node.milestone_id, len(milestone_order)),
+            lane_order.get(node.swimlane_id, 0),
+        )
+        counts[cell] = counts.get(cell, 0) + 1
+    return counts
+
+
+def lane_height_for(
+    nodes: list[Node], milestones: list[Milestone], lanes: list[Swimlane]
+) -> float:
+    """How tall a lane band has to be to hold its fullest cell.
+
+    Uniform across all lanes rather than per-lane. Variable heights would read
+    slightly better, but they turn "which lane is this y in" from arithmetic
+    into a lookup that the editor would have to be handed separately — and the
+    editor has to answer that question on every frame of a drag.
+    """
+    counts = _cell_counts(
+        nodes, _order_of(_sorted_milestones(milestones)), _order_of(_sorted_lanes(lanes))
+    )
+    deepest = max(counts.values(), default=1)
+    margin = (LANE_HEIGHT - NODE_HEIGHT) / 2
+    needed = 2 * margin + NODE_HEIGHT + (deepest - 1) * STACK_SPACING
+    return max(LANE_HEIGHT, needed)
 
 
 def _sorted_milestones(milestones: list[Milestone]) -> list[Milestone]:
@@ -76,6 +108,7 @@ def compute_layout(
     nodes: list[Node],
     milestones: list[Milestone],
     lanes: list[Swimlane],
+    lane_height: float | None = None,
 ) -> list[Placement]:
     """Place every node on the grid, leaving pinned ones where they are.
 
@@ -90,6 +123,10 @@ def compute_layout(
     milestone_order = _order_of(_sorted_milestones(milestones))
     lane_order = _order_of(_sorted_lanes(lanes))
     lane_count = max(len(lanes), 1)
+    # Bands grow to fit their fullest cell. Without this a third activity in
+    # one stage-and-participant cell spills into the lane below, which reads
+    # as somebody else's work.
+    height = lane_height if lane_height is not None else lane_height_for(nodes, milestones, lanes)
 
     placements: list[Placement] = []
     # How many nodes are already in each (column, lane) cell.
@@ -117,13 +154,13 @@ def compute_layout(
             Placement(
                 node_id=node.id,
                 x=_column_x(column),
-                y=_lane_y(lane) + depth * STACK_SPACING,
+                y=_lane_y(lane, height) + depth * STACK_SPACING,
                 width=NODE_WIDTH,
                 height=NODE_HEIGHT,
             )
         )
 
-    middle = (lane_count * LANE_HEIGHT - EVENT_SIZE) / 2
+    middle = (lane_count * height - EVENT_SIZE) / 2
     for node in events:
         if node.pinned:
             placements.append(_keep(node))
@@ -179,7 +216,9 @@ def apply_layout(
     return moved
 
 
-def lane_span(lane_count: int, milestone_count: int) -> tuple[float, float]:
+def lane_span(
+    lane_count: int, milestone_count: int, lane_height: float = LANE_HEIGHT
+) -> tuple[float, float]:
     """How wide and tall the grid is, for the containers that draw it."""
     columns = milestone_count + 2  # a leading and a trailing event column
-    return columns * COLUMN_WIDTH, max(lane_count, 1) * LANE_HEIGHT
+    return columns * COLUMN_WIDTH, max(lane_count, 1) * lane_height

@@ -21,6 +21,7 @@ interface ActivityCardProps extends ActivityKeys {
   focused: boolean;
   readOnly: boolean;
   onRename: (label: string) => void;
+  onParticipantChange: (participant: string) => void;
   onFocus: () => void;
   onContextMenu: (event: React.MouseEvent) => void;
   onDragStart: (event: React.DragEvent) => void;
@@ -42,6 +43,7 @@ function ActivityCard({
   focused,
   readOnly,
   onRename,
+  onParticipantChange,
   onFocus,
   onAddSibling,
   onIndent,
@@ -124,6 +126,18 @@ function ActivityCard({
         onFocus={onFocus}
         onKeyDown={handleKeyDown}
         onDoubleClick={(event) => event.currentTarget.select()}
+      />
+      {/* Who does it. Captured during the interview, because that is when it
+          is known, and read by Create Diagram to derive the swimlanes. */}
+      <input
+        className="discovery-activity-participant"
+        value={activity.participant ?? ''}
+        readOnly={readOnly}
+        list="outline-participants"
+        aria-label={`Participant for ${activity.label || 'untitled'}`}
+        placeholder="Who does it?"
+        onChange={(event) => onParticipantChange(event.target.value)}
+        onFocus={onFocus}
       />
     </div>
   );
