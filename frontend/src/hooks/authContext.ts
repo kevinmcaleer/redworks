@@ -6,6 +6,9 @@ export interface AuthState {
   /** True until the first session check finishes, so guards do not flash. */
   loading: boolean;
   isVerified: boolean;
+  /** Whether the caller is at least as capable as the given role. */
+  can: (required: 'editor' | 'contributor' | 'viewer') => boolean;
+  isAdmin: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, displayName?: string) => Promise<void>;
   signOut: () => Promise<void>;

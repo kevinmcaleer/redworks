@@ -20,9 +20,15 @@ vi.mock('../services/api', () => ({
     update: (...a: unknown[]) => update(...a),
     delete: (...a: unknown[]) => remove(...a),
   },
+  // The auth harness imports this from the same module.
+  roleAllows: (role: string | undefined, required: string) => {
+    const rank: Record<string, number> = { viewer: 0, contributor: 1, editor: 2 };
+    return role !== undefined && rank[role] >= rank[required];
+  },
 }));
 
 const { default: Home } = await import('./Home');
+const { WithAuth, makeUser } = await import('../test/authHarness');
 
 function map(over: Record<string, unknown> = {}) {
   return {
@@ -41,10 +47,12 @@ function map(over: Record<string, unknown> = {}) {
   };
 }
 
-function renderHome() {
+function renderHome(state: Partial<import('../hooks/authContext').AuthState> = {}) {
   return render(
     <MemoryRouter>
-      <Home />
+      <WithAuth state={state}>
+        <Home />
+      </WithAuth>
     </MemoryRouter>
   );
 }
@@ -202,5 +210,36 @@ describe('Home', () => {
     renderHome();
 
     expect(await screen.findByText('published')).toBeTruthy();
+  });
+});
+
+describe('what a viewer is offered', () => {
+  it('hides actions a viewer cannot take', async () => {
+    // Offering Rename or Delete to someone who would only get a 403 is worse
+    // than not offering them.
+    list.mockResolvedValue([map()]);
+
+    renderHome({ user: { ...makeUser(), role: 'viewer', is_admin: false } });
+
+    expect(await screen.findByRole('button', { name: /open/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /rename/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /new map/i })).toBeNull();
+  });
+
+  it('offers no create prompt in the empty state', async () => {
+    renderHome({ user: { ...makeUser(), role: 'viewer', is_admin: false } });
+
+    await screen.findByText(/no process maps yet/i);
+    expect(screen.queryByRole('button', { name: /create your first map/i })).toBeNull();
+  });
+
+  it('still offers everything to an editor', async () => {
+    list.mockResolvedValue([map()]);
+
+    renderHome();
+
+    expect(await screen.findByRole('button', { name: /rename/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /new map/i })).toBeTruthy();
   });
 });

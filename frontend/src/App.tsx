@@ -4,6 +4,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './hooks/AuthProvider';
 import Layout from './components/Layout';
 import RequireAuth from './components/RequireAuth';
+import RequireAdmin from './components/RequireAdmin';
 import Home from './pages/Home';
 import MapEditor from './pages/MapEditor';
 import Login from './pages/Login';
@@ -11,6 +12,8 @@ import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
+import Admin from './pages/Admin';
+import AcceptInvite from './pages/AcceptInvite';
 
 function App() {
   return (
@@ -24,11 +27,16 @@ function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           {/* Verification is opened from an email, possibly while signed out. */}
           <Route path="/verify-email" element={<VerifyEmail />} />
+          {/* Opened from an invitation email, possibly before signing up. */}
+          <Route path="/accept-invite" element={<AcceptInvite />} />
 
           <Route element={<RequireAuth />}>
             <Route path="/" element={<Layout />}>
               <Route index element={<Home />} />
               <Route path="maps/:mapId" element={<MapEditor />} />
+              <Route element={<RequireAdmin />}>
+                <Route path="admin" element={<Admin />} />
+              </Route>
             </Route>
           </Route>
         </Routes>

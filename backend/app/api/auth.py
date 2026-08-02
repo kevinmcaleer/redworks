@@ -15,12 +15,15 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user
 from app.config import get_settings
 from app.database import get_db
 from app.models import User
+from app.models.membership import OrganizationMember
 from app.models.auth_attempt import PASSWORD_RESET, REGISTER
 from app.models.email_token import RESET_PASSWORD, VERIFY_EMAIL
 from app.schemas.auth import (
@@ -51,6 +54,30 @@ INVALID_CREDENTIALS = "Incorrect email or password"
 RESET_SENT = "If that address has an account, a password reset link is on its way."
 
 
+async def current_user_payload(db: AsyncSession, user: User) -> CurrentUser:
+    """The user plus their standing in their organization.
+
+    Built here rather than by `model_validate` alone because role and admin
+    status live on the membership, and the UI needs them to decide what to
+    offer.
+    """
+    payload = CurrentUser.model_validate(user)
+
+    membership = await db.scalar(
+        select(OrganizationMember)
+        .where(OrganizationMember.user_id == user.id)
+        .options(selectinload(OrganizationMember.organization))
+        .order_by(OrganizationMember.created_at)
+        .limit(1)
+    )
+    if membership is not None:
+        payload.organization_id = membership.organization_id
+        payload.organization_name = membership.organization.name
+        payload.role = membership.role
+        payload.is_admin = membership.is_admin
+    return payload
+
+
 async def _start_session(
     request: Request, response: Response, db: AsyncSession, user: User
 ) -> AuthResponse:
@@ -63,7 +90,7 @@ async def _start_session(
     access_token = create_access_token(user.id, session.id)
     csrf_token = set_session_cookies(response, access_token, refresh_token)
     return AuthResponse(
-        user=CurrentUser.model_validate(user),
+        user=await current_user_payload(db, user),
         csrf_token=csrf_token,
         email_verified=user.is_verified,
     )
@@ -171,7 +198,7 @@ async def refresh_token(
     access_token = create_access_token(user.id, session.id)
     csrf_token = set_session_cookies(response, access_token, refresh_token_value)
     return AuthResponse(
-        user=CurrentUser.model_validate(user),
+        user=await current_user_payload(db, user),
         csrf_token=csrf_token,
         email_verified=user.is_verified,
     )
@@ -197,8 +224,10 @@ async def logout(
 
 
 @router.get("/me", response_model=CurrentUser)
-async def read_me(user: User = Depends(get_current_user)) -> User:
-    return user
+async def read_me(
+    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+) -> CurrentUser:
+    return await current_user_payload(db, user)
 
 
 @router.post("/verify-email", response_model=MessageResponse)

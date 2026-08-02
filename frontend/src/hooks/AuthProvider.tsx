@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import {
   ApiError,
   authApi,
+  roleAllows,
   setUnauthenticatedHandler,
   type CurrentUser,
 } from '../services/api';
@@ -71,6 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       isVerified: user?.email_verified_at != null,
+      isAdmin: user?.is_admin === true,
+      can: (required) => roleAllows(user?.role ?? undefined, required),
       signIn,
       signUp,
       signOut,

@@ -298,6 +298,12 @@ export interface CurrentUser {
   is_active: boolean;
   email_verified_at: string | null;
   created_at: string;
+  // The caller's standing in their organization, so the UI can decide what to
+  // offer rather than letting someone click into a 403.
+  organization_id: string | null;
+  organization_name: string | null;
+  role: string | null;
+  is_admin: boolean;
 }
 
 export interface AuthResponse {
@@ -348,4 +354,94 @@ export const usersApi = {
   me: () => api.get<CurrentUser>('/users/me'),
   update: (data: { display_name?: string | null; avatar_url?: string | null }) =>
     api.put<CurrentUser>('/users/me', data),
+};
+
+// -------------------------------------------------------- organizations
+
+export type Role = 'editor' | 'contributor' | 'viewer';
+
+/** Mirrors app/models/roles.py — least to most capable. */
+export const ROLE_RANK: Record<Role, number> = {
+  viewer: 0,
+  contributor: 1,
+  editor: 2,
+};
+
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  editor: 'Can create and change process maps',
+  contributor: 'Can comment and edit element details, but not the diagram',
+  viewer: 'Can read, but not change anything',
+};
+
+/** Whether `role` is at least as capable as `required`. Unknown roles rank lowest. */
+export function roleAllows(role: string | undefined, required: Role): boolean {
+  const rank = ROLE_RANK[role as Role];
+  return rank !== undefined && rank >= ROLE_RANK[required];
+}
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+}
+
+export interface Member {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: Role;
+  is_admin: boolean;
+  is_active: boolean;
+  email_verified: boolean;
+  joined_at: string;
+}
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  is_admin: boolean;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  invited_by: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface InvitationPreview {
+  organization_name: string;
+  email: string;
+  role: string;
+  valid: boolean;
+}
+
+export const organizationsApi = {
+  current: () => api.get<OrganizationSummary>('/organizations/current'),
+  rename: (name: string) =>
+    api.put<OrganizationSummary>('/organizations/current', { name }),
+
+  members: () => api.get<Member[]>('/organizations/current/members'),
+  updateMember: (
+    userId: string,
+    data: { role?: Role; is_admin?: boolean; is_active?: boolean }
+  ) => api.put<Member>(`/organizations/current/members/${userId}`, data),
+  removeMember: (userId: string) =>
+    api.delete<void>(`/organizations/current/members/${userId}`),
+
+  invitations: () => api.get<Invitation[]>('/organizations/current/invitations'),
+  invite: (email: string, role: Role, isAdmin = false) =>
+    api.post<Invitation>('/organizations/current/invitations', {
+      email,
+      role,
+      is_admin: isAdmin,
+    }),
+  revokeInvitation: (id: string) =>
+    api.delete<void>(`/organizations/current/invitations/${id}`),
+
+  previewInvitation: (token: string) =>
+    api.get<InvitationPreview>(
+      `/organizations/invitations/preview?token=${encodeURIComponent(token)}`
+    ),
+  acceptInvitation: (token: string) =>
+    api.post<MessageResponse>('/organizations/invitations/accept', { token }),
 };

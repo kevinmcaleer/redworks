@@ -45,7 +45,7 @@ function VerificationBanner() {
 
 function Layout() {
   const navigate = useNavigate();
-  const { user, signOut } = useAuth();
+  const { user, isAdmin, signOut } = useAuth();
 
   const handleSignOut = async () => {
     await signOut();
@@ -65,6 +65,11 @@ function Layout() {
               <Nav.Link as={Link} to="/">
                 Home
               </Nav.Link>
+              {isAdmin && (
+                <Nav.Link as={Link} to="/admin">
+                  Organization
+                </Nav.Link>
+              )}
             </Nav>
             <Nav>
               <NavDropdown
@@ -74,6 +79,11 @@ function Layout() {
               >
                 <NavDropdown.ItemText className="text-muted small">
                   {user?.email}
+                  {user?.organization_name && (
+                    <div>
+                      {user.organization_name} · {user.role}
+                    </div>
+                  )}
                 </NavDropdown.ItemText>
                 <NavDropdown.Divider />
                 <NavDropdown.Item onClick={() => void handleSignOut()}>

@@ -51,6 +51,15 @@ class CurrentUser(ORMModel):
     email_verified_at: datetime | None
     created_at: datetime
 
+    # The caller's standing in their organization. The UI needs both to decide
+    # what to offer — hiding an action a viewer cannot take is kinder than
+    # letting them click it and read a 403. None when the account has no
+    # membership, which only happens to data made out of band.
+    organization_id: uuid.UUID | None = None
+    organization_name: str | None = None
+    role: str | None = None
+    is_admin: bool = False
+
     @property
     def is_verified(self) -> bool:
         return self.email_verified_at is not None

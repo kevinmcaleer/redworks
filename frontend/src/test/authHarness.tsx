@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { AuthContext, type AuthState } from '../hooks/authContext';
-import type { CurrentUser } from '../services/api';
+import { roleAllows, type CurrentUser } from '../services/api';
 
 export function makeUser(over: Partial<CurrentUser> = {}): CurrentUser {
   return {
@@ -12,6 +12,10 @@ export function makeUser(over: Partial<CurrentUser> = {}): CurrentUser {
     is_active: true,
     email_verified_at: '2026-08-02T00:00:00Z',
     created_at: '2026-08-01T00:00:00Z',
+    organization_id: 'org-1',
+    organization_name: 'Test Organization',
+    role: 'editor',
+    is_admin: true,
     ...over,
   };
 }
@@ -22,6 +26,8 @@ export function makeAuthState(over: Partial<AuthState> = {}): AuthState {
     user,
     loading: false,
     isVerified: user?.email_verified_at != null,
+    isAdmin: user?.is_admin === true,
+    can: (required) => roleAllows(user?.role ?? undefined, required),
     signIn: vi.fn(),
     signUp: vi.fn(),
     signOut: vi.fn(),

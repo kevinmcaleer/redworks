@@ -13,6 +13,7 @@ import {
 } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import { mapsApi, type ProcessMap } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
 
 function statusVariant(status: string): string {
   if (status === 'published') return 'success';
@@ -27,6 +28,10 @@ function formatUpdated(iso: string): string {
 
 function Home() {
   const navigate = useNavigate();
+  // A viewer can read every map but change none, so offering Rename or Delete
+  // would only lead to a 403.
+  const { can } = useAuth();
+  const canEdit = can('editor');
   const [maps, setMaps] = useState<ProcessMap[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -105,11 +110,13 @@ function Home() {
           <h1>Process Maps</h1>
           <p className="text-muted">Create and manage your business process maps</p>
         </Col>
-        <Col xs="auto">
-          <Button variant="primary" onClick={() => setShowCreate(true)}>
-            New Map
-          </Button>
-        </Col>
+        {canEdit && (
+          <Col xs="auto">
+            <Button variant="primary" onClick={() => setShowCreate(true)}>
+              New Map
+            </Button>
+          </Col>
+        )}
       </Row>
 
       {error && (
@@ -136,11 +143,13 @@ function Home() {
       {!loading && maps.length === 0 && !error && (
         <Card body className="text-center text-muted py-5">
           <p className="mb-3">No process maps yet.</p>
-          <div>
-            <Button variant="primary" onClick={() => setShowCreate(true)}>
-              Create your first map
-            </Button>
-          </div>
+          {canEdit && (
+            <div>
+              <Button variant="primary" onClick={() => setShowCreate(true)}>
+                Create your first map
+              </Button>
+            </div>
+          )}
         </Card>
       )}
 
@@ -167,19 +176,27 @@ function Home() {
                   >
                     Open
                   </Button>
-                  <Button
-                    variant="outline-secondary"
-                    size="sm"
-                    onClick={() => {
-                      setRenaming(map);
-                      setRenameValue(map.name);
-                    }}
-                  >
-                    Rename
-                  </Button>
-                  <Button variant="outline-danger" size="sm" onClick={() => setDeleting(map)}>
-                    Delete
-                  </Button>
+                  {canEdit && (
+                    <>
+                      <Button
+                        variant="outline-secondary"
+                        size="sm"
+                        onClick={() => {
+                          setRenaming(map);
+                          setRenameValue(map.name);
+                        }}
+                      >
+                        Rename
+                      </Button>
+                      <Button
+                        variant="outline-danger"
+                        size="sm"
+                        onClick={() => setDeleting(map)}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  )}
                 </div>
               </Card.Body>
             </Card>
