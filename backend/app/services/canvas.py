@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Edge, ImprovementArea, Milestone, Node, ProcessMap, Swimlane
 from app.schemas.canvas import CanvasRead, CanvasSave, CanvasSaveResult, GridGeometry
 from app.services import layout as layout_service
+from app.services import vocabulary
 
 
 async def load_canvas(db: AsyncSession, process_map: ProcessMap) -> CanvasRead:
@@ -271,7 +272,9 @@ async def _reconcile_nodes(
             row.height = node.height
             row.order_index = node.order_index
             row.pinned = node.pinned
-            row.data = node.data
+            # Keys that mean nothing for this element type are dropped rather
+            # than carried: a value nobody reads is one that gets believed.
+            row.data = vocabulary.normalise(node.kind, node.subtype, node.data)
 
         state.resolve(node.local_id, make_new, apply)
 
@@ -281,7 +284,41 @@ async def _reconcile_nodes(
             parent_id = _require_local_id(state.ids, node.parent_local_id, "node")
         state.rows[node.local_id].parent_node_id = parent_id
 
+        attached_id = node.attached_to_node_id
+        if node.attached_to_local_id is not None:
+            attached_id = _require_local_id(state.ids, node.attached_to_local_id, "node")
+        state.rows[node.local_id].attached_to_node_id = attached_id
+
+    _check_vocabulary(payload, state)
+
     return state
+
+
+def _check_vocabulary(payload: CanvasSave, state: _Reconciler) -> None:
+    """Refuse a payload the element vocabulary does not allow.
+
+    Checked over the payload rather than the stored rows, so a save that would
+    produce a second normal start is rejected before anything is written.
+    """
+    elements = []
+    for node in payload.nodes:
+        attached = node.attached_to_local_id
+        if attached is None and node.attached_to_node_id is not None:
+            attached = str(node.attached_to_node_id)
+        elements.append(
+            vocabulary.Element(
+                key=node.local_id,
+                kind=node.kind,
+                subtype=node.subtype,
+                attached_to=attached,
+                interrupting=(node.data or {}).get("interrupting", True) is not False,
+            )
+        )
+
+    try:
+        vocabulary.check(elements)
+    except vocabulary.VocabularyError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
 
 
 async def _reconcile_edges(

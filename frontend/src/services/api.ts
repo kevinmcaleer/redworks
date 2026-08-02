@@ -186,6 +186,8 @@ export interface MapNode {
   swimlane_id: string | null;
   milestone_id: string | null;
   parent_node_id: string | null;
+  /** The activity a boundary event sits on. */
+  attached_to_node_id: string | null;
   linked_map_id: string | null;
   kind: NodeKind;
   subtype: string;
@@ -297,6 +299,7 @@ export interface CanvasSaveNode {
   swimlane_local_id?: string | null;
   milestone_local_id?: string | null;
   parent_local_id?: string | null;
+  attached_to_local_id?: string | null;
   data?: Record<string, unknown>;
 }
 

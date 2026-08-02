@@ -44,6 +44,15 @@ class Node(Base, UUIDMixin, TimestampMixin):
     linked_map_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("process_maps.id"), nullable=True
     )
+    attached_to_node_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        # A boundary event is something that can happen *while that work is
+        # going on*, so it has no meaning without the work. Deleting the
+        # activity takes its boundary events with it.
+        ForeignKey("nodes.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
 
     kind: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     subtype: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -84,9 +93,16 @@ class Node(Base, UUIDMixin, TimestampMixin):
     swimlane: Mapped[Optional["Swimlane"]] = relationship(back_populates="nodes")
     milestone: Mapped[Optional["Milestone"]] = relationship(back_populates="nodes")
     parent: Mapped[Optional["Node"]] = relationship(
-        back_populates="children", remote_side="Node.id"
+        back_populates="children",
+        remote_side="Node.id",
+        foreign_keys=[parent_node_id],
     )
-    children: Mapped[list["Node"]] = relationship(back_populates="parent")
+    children: Mapped[list["Node"]] = relationship(
+        back_populates="parent", foreign_keys=[parent_node_id]
+    )
+    attached_to: Mapped[Optional["Node"]] = relationship(
+        remote_side="Node.id", foreign_keys=[attached_to_node_id]
+    )
     linked_map: Mapped[Optional["ProcessMap"]] = relationship(foreign_keys=[linked_map_id])
     improvement_areas: Mapped[list["ImprovementArea"]] = relationship(back_populates="node")
 
@@ -94,3 +110,7 @@ class Node(Base, UUIDMixin, TimestampMixin):
     def is_activity(self) -> bool:
         """Whether the discovery map shows this node. See ``node_kinds``."""
         return node_kinds.is_activity(self.kind)
+
+    @property
+    def is_boundary_event(self) -> bool:
+        return node_kinds.is_boundary(self.kind, self.subtype)

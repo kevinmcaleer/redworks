@@ -38,6 +38,7 @@ function apiNode(id: string, over: Partial<Canvas['nodes'][0]> = {}): Canvas['no
     swimlane_id: null,
     milestone_id: null,
     parent_node_id: null,
+    attached_to_node_id: null,
     linked_map_id: null,
     kind: 'activity' as const,
     subtype: 'normal',

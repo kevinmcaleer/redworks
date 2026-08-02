@@ -1,21 +1,22 @@
 """The node vocabulary: what a node *is*, split into kind and subtype.
 
-Roadmap 05 (#25) replaces the single ``nodes.type`` string that Roadmap 01
+Roadmap 05 (#25) replaced the single ``nodes.type`` string that Roadmap 01
 invented. The split exists because the two halves answer different questions
 and change at different rates:
 
 * ``kind`` — the BPMN category. There are three and there will not be more:
   something either does work, routes flow, or records that something happened.
   Layout, validation and the discovery map all branch on this.
-* ``subtype`` — which flavour within the kind. This is the half that grows:
-  Roadmap 07 adds the rest of the BPMN vocabulary (message and timer events,
-  parallel and inclusive gateways, user and manual tasks) as *subtypes only*,
-  touching no columns.
+* ``subtype`` — which flavour within the kind. This is the half that grows.
 
-Keeping them in one string meant every new BPMN element widened a list that
-layout code also switched on. Splitting them means Roadmaps 06-09 extend data
-rather than restructure it — which is the whole reason this refactor lands
-once, here, rather than four times over the following chunks.
+Roadmap 07 (#27) is that growth, and it is data only: three task types, two
+gateways, six event types and boundary events arrive without a single column
+changing. That was the point of splitting them.
+
+**The set is deliberately curated, not all of BPMN.** Blueworks omits most of
+the specification on the grounds that a process map read by the people who do
+the work is worth more than one that is technically complete, and this follows
+it. Nothing here is a placeholder for "the rest of BPMN later".
 
 Unknown values are tolerated on read and rendered as a plain activity. A map
 authored by a future version should open in an older one looking wrong, not
@@ -33,22 +34,48 @@ KINDS: Final = (ACTIVITY, GATEWAY, EVENT)
 
 # ---------------------------------------------------------------- subtypes
 
-# Activities
+# Activities — what kind of work, and who or what does it. Blueworks' five.
 NORMAL: Final = "normal"
+DECISION: Final = "decision"
+USER: Final = "user"
 SERVICE: Final = "service"
+ROBOT: Final = "robot"
 SUBPROCESS: Final = "subprocess"
 
-# Gateways
+# Gateways — how flow branches.
 EXCLUSIVE: Final = "exclusive"
+PARALLEL: Final = "parallel"
+INCLUSIVE: Final = "inclusive"
 
-# Events
+# Events — that something happened, and what kind of something.
 START_NORMAL: Final = "start_normal"
+START_MESSAGE: Final = "start_message"
+START_TIMER: Final = "start_timer"
 END_NORMAL: Final = "end_normal"
+END_MESSAGE: Final = "end_message"
+END_ERROR: Final = "end_error"
+INTERMEDIATE_MESSAGE: Final = "intermediate_message"
+INTERMEDIATE_TIMER: Final = "intermediate_timer"
+BOUNDARY_MESSAGE: Final = "boundary_message"
+BOUNDARY_TIMER: Final = "boundary_timer"
+BOUNDARY_ERROR: Final = "boundary_error"
 
 SUBTYPES: Final = {
-    ACTIVITY: (NORMAL, SERVICE, SUBPROCESS),
-    GATEWAY: (EXCLUSIVE,),
-    EVENT: (START_NORMAL, END_NORMAL),
+    ACTIVITY: (NORMAL, DECISION, USER, SERVICE, ROBOT, SUBPROCESS),
+    GATEWAY: (EXCLUSIVE, PARALLEL, INCLUSIVE),
+    EVENT: (
+        START_NORMAL,
+        START_MESSAGE,
+        START_TIMER,
+        END_NORMAL,
+        END_MESSAGE,
+        END_ERROR,
+        INTERMEDIATE_MESSAGE,
+        INTERMEDIATE_TIMER,
+        BOUNDARY_MESSAGE,
+        BOUNDARY_TIMER,
+        BOUNDARY_ERROR,
+    ),
 }
 
 DEFAULT_SUBTYPE: Final = {
@@ -57,9 +84,45 @@ DEFAULT_SUBTYPE: Final = {
     EVENT: START_NORMAL,
 }
 
+# Events grouped by where they can appear, because the rules differ by group.
+START_EVENTS: Final = (START_NORMAL, START_MESSAGE, START_TIMER)
+END_EVENTS: Final = (END_NORMAL, END_MESSAGE, END_ERROR)
+INTERMEDIATE_EVENTS: Final = (INTERMEDIATE_MESSAGE, INTERMEDIATE_TIMER)
+BOUNDARY_EVENTS: Final = (BOUNDARY_MESSAGE, BOUNDARY_TIMER, BOUNDARY_ERROR)
+
+#: A boundary event may be attached to an activity, and to nothing else. It
+#: represents something that can happen *while that work is going on*, which
+#: only means anything for work.
+MAX_BOUNDARY_EVENTS: Final = 3
+
+#: Message events can exchange with a party outside the process. Blueworks does
+#: not do multiple pools, so the counterparty is a named placeholder on the
+#: event rather than a second swimlane diagram nobody asked for.
+MESSAGE_EVENTS: Final = (
+    START_MESSAGE,
+    END_MESSAGE,
+    INTERMEDIATE_MESSAGE,
+    BOUNDARY_MESSAGE,
+)
+
+# --------------------------------------------------------------- data keys
+
+# Kept in ``nodes.data`` rather than columns: each applies to a minority of
+# elements, and a column that is null for nine rows in ten is a worse record of
+# the fact than a key that is simply absent.
+LOOP_MARKER: Final = "loop"
+LOOP_SIMPLE: Final = "simple"
+LOOP_MULTI_INSTANCE: Final = "multi_instance"
+LOOP_MARKERS: Final = (LOOP_SIMPLE, LOOP_MULTI_INSTANCE)
+
+INTERRUPTING: Final = "interrupting"
+EXTERNAL_PARTICIPANT: Final = "external_participant"
+
+
 # The vocabulary Roadmap 01 shipped, and what each value means in the new one.
 # Migration 005 applies exactly this mapping; it lives here so the migration,
 # the API and the tests cannot disagree about it.
+#
 # ``gateway`` is an alias for ``decision``: the schema note listed it as a legal
 # value but nothing ever wrote one — there is no palette entry and no renderer
 # for it. It is mapped anyway, because translating a row that might exist costs
@@ -105,3 +168,30 @@ def is_activity(kind: str) -> bool:
     outline may not delete them.
     """
     return kind == ACTIVITY
+
+
+def is_boundary(kind: str, subtype: str) -> bool:
+    return kind == EVENT and subtype in BOUNDARY_EVENTS
+
+
+def is_start(kind: str, subtype: str) -> bool:
+    return kind == EVENT and subtype in START_EVENTS
+
+
+def is_end(kind: str, subtype: str) -> bool:
+    return kind == EVENT and subtype in END_EVENTS
+
+
+def carries_message(kind: str, subtype: str) -> bool:
+    """Whether an External Participant means anything on this element."""
+    return kind == EVENT and subtype in MESSAGE_EVENTS
+
+
+def always_interrupting(subtype: str) -> bool:
+    """An error boundary event cannot be non-interrupting.
+
+    An error is the work having failed, so there is no version of it where the
+    activity carries on regardless — the toggle is not a preference, it is a
+    contradiction.
+    """
+    return subtype == BOUNDARY_ERROR

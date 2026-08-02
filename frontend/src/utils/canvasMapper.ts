@@ -148,6 +148,9 @@ function apiNodeToFlow(node: MapNode): Node {
       participant: node.participant ?? '',
       swimlaneId: node.swimlane_id,
       pinned: node.pinned,
+      // The activity a boundary event sits on. Carried in data because React
+      // Flow has no notion of one node belonging to another.
+      attachedToNodeId: node.attached_to_node_id,
     },
     ...(node.width != null && node.height != null
       ? { width: node.width, height: node.height }
@@ -257,6 +260,7 @@ export function toSavePayload(
         // leave two answers to one question.
         swimlaneId: _swimlaneId,
         pinned,
+        attachedToNodeId,
         ...rest
       } = node.data as {
         label?: unknown;
@@ -266,6 +270,7 @@ export function toSavePayload(
         participant?: unknown;
         swimlaneId?: unknown;
         pinned?: unknown;
+        attachedToNodeId?: unknown;
       };
       const laneIndex = laneIndexForY(
         node.position.y,
@@ -279,6 +284,12 @@ export function toSavePayload(
       const parentRef =
         typeof parentNodeId === 'string' && presentNodes.has(parentNodeId)
           ? parentNodeId
+          : null;
+      // A boundary event whose activity has been deleted is no longer a
+      // boundary event; sending the dangling reference would 422 the save.
+      const attachedRef =
+        typeof attachedToNodeId === 'string' && presentNodes.has(attachedToNodeId)
+          ? attachedToNodeId
           : null;
       return {
         local_id: node.id,
@@ -297,6 +308,7 @@ export function toSavePayload(
         swimlane_local_id: laneIndex >= 0 ? laneLocalIds[laneIndex] : null,
         milestone_local_id: milestoneRef,
         parent_local_id: parentRef,
+        attached_to_local_id: attachedRef,
         data: rest as Record<string, unknown>,
       };
     }),

@@ -84,17 +84,18 @@ html, body, #root {
 
 .node-palette {
   display: flex;
-  gap: 0.5rem;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .node-palette-item {
-  padding: 0.5rem 1rem;
+  padding: 0.3rem 0.6rem;
   border: 1px solid #dee2e6;
   border-radius: 4px;
   cursor: grab;
   background: #fff;
-  font-size: 0.875rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .node-palette-item:hover {
@@ -272,4 +273,127 @@ html, body, #root {
   display: flex;
   align-items: center;
   margin-bottom: 12px;
+}
+
+/* ---------------------------------------------- the curated element set */
+
+/* Every activity type is the same box with a different icon: they are all
+ * "work that gets done" and differ only in who or what does it. Different
+ * shapes would suggest a difference in kind that is not there. */
+.node-body {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  width: 100%;
+}
+
+.node-icon {
+  font-size: 13px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.node-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Loop markers, in BPMN's own corner of the shape. */
+.node-marker {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: #6c757d;
+  line-height: 1;
+}
+
+.gateway-symbol {
+  position: absolute;
+  font-size: 15px;
+  font-weight: 700;
+  color: #856404;
+  line-height: 1;
+}
+
+/* Events: the ring says when in the process, the symbol says what happened.
+ * Thin for a start, thick for an end, doubled for something in between —
+ * BPMN's own convention, and the part people recognise. */
+.react-flow__node-event {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: #fff;
+}
+
+.event-start {
+  border: 2px solid #1e7e34;
+  background: #d4edda;
+}
+
+.event-end {
+  border: 4px solid #bd2130;
+  background: #f8d7da;
+}
+
+.event-intermediate {
+  border: 2px double #6c757d;
+  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #6c757d;
+  background: #fff;
+}
+
+/* A dashed ring is BPMN's way of saying "this does not stop the work", so the
+ * interrupting flag is visible rather than buried in a properties panel. */
+.event-boundary {
+  width: 30px;
+  height: 30px;
+  border: 2px solid #856404;
+  background: #fff3cd;
+}
+
+.event-non-interrupting {
+  border-style: dashed;
+}
+
+.event-symbol {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* Who a message event exchanges with, outside the process. Blueworks has no
+ * multiple pools, so the counterparty is named on the event itself. */
+.event-party {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 2px;
+  font-size: 9px;
+  white-space: nowrap;
+  color: #0d6efd;
+  background: #fff;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+/* Twenty flat entries is a wall rather than a palette, so it is grouped. */
+.node-palette-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.node-palette-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #adb5bd;
+  margin-right: 2px;
 }

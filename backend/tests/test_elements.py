@@ -421,3 +421,24 @@ async def test_collections_on_unknown_map_404(client, collection):
     response = await client.get(f"/api/maps/{uuid.uuid4()}/{collection}")
 
     assert response.status_code == 404
+
+
+async def test_an_unnamed_milestone_can_be_saved(client, process_map):
+    """The discovery map lets you make a stage and name it later.
+
+    The diagram carries milestones through on every save, so requiring a name
+    here made an unnamed stage break saving from a view that does not even show
+    milestones.
+    """
+    response = await client.put(
+        f"/api/maps/{process_map.id}/canvas",
+        json={
+            "version": 1,
+            "milestones": [{"local_id": "m1", "name": ""}],
+            "nodes": [],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    canvas = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    assert canvas["milestones"][0]["name"] == ""

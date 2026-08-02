@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_owned_map, get_writable_map
 from app.database import get_db
 from app.models import Edge, ImprovementArea, Milestone, Node, ProcessMap, Swimlane
+from app.services import vocabulary
 from app.schemas import (
     EdgeCreate,
     EdgeRead,
@@ -76,6 +77,30 @@ async def _validate_placement(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "A node cannot be its own parent"
             )
         await _get_child(db, Node, payload.parent_node_id, map_id)
+    if payload.attached_to_node_id is not None:
+        if payload.attached_to_node_id == node_id:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "A boundary event cannot be attached to itself",
+            )
+        await _get_child(db, Node, payload.attached_to_node_id, map_id)
+
+
+async def _check_vocabulary(db: AsyncSession, map_id: uuid.UUID) -> None:
+    """Refuse a map the element vocabulary does not allow.
+
+    Run after the change is in the session but before it is committed, so the
+    rules see what the map would actually become. The session rolls back on the
+    exception, so a refused change leaves nothing behind.
+    """
+    await db.flush()
+    nodes = await db.scalars(select(Node).where(Node.map_id == map_id))
+    try:
+        vocabulary.check([vocabulary.element_of(node) for node in nodes])
+    except vocabulary.VocabularyError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)
+        ) from error
 
 
 # --------------------------------------------------------------- swimlanes
@@ -229,9 +254,11 @@ async def create_node(
     db: AsyncSession = Depends(get_db),
 ) -> Node:
     await _validate_placement(db, process_map.id, payload)
-    node = Node(map_id=process_map.id, **payload.model_dump())
+    fields = payload.model_dump()
+    fields["data"] = vocabulary.normalise(payload.kind, payload.subtype, fields["data"])
+    node = Node(map_id=process_map.id, **fields)
     db.add(node)
-    await db.flush()
+    await _check_vocabulary(db, process_map.id)
     return node
 
 
@@ -245,7 +272,8 @@ async def update_node(
     node = await _get_child(db, Node, node_id, process_map.id)
     await _validate_placement(db, process_map.id, payload, node_id=node_id)
     _apply(node, payload)
-    await db.flush()
+    node.data = vocabulary.normalise(node.kind, node.subtype, node.data)
+    await _check_vocabulary(db, process_map.id)
     await db.refresh(node)
     return node
 

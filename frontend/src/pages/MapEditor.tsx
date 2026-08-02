@@ -18,7 +18,27 @@ import Toolbar from '../components/Toolbar';
 import MermaidPane from '../components/MermaidPane';
 import ContextMenu, { type MenuPosition } from '../components/discovery/ContextMenu';
 import ParticipantPanel from '../components/diagram/ParticipantPanel';
-import { NODE_PALETTE, nodeTypes } from '../components/nodes';
+import {
+  alternativesFor,
+  carriesMessage,
+  isActivityType,
+  isBoundaryType,
+  isGatewayType,
+  NODE_PALETTE,
+  nodeTypes,
+} from '../components/nodes';
+import {
+  addBoundaryEvent,
+  changeType,
+  insertOnEdge,
+  relabelEdge,
+  setExternalParticipant,
+  setLoopMarker,
+  toggleInterrupting,
+  withGatewayBranches,
+  wouldBreakStartRule,
+  type EditResult,
+} from '../utils/elementEdits';
 import { generateMermaid } from '../utils/mermaidGenerator';
 import {
   isGridNode,
@@ -50,6 +70,12 @@ function MapEditorCanvas() {
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [canvasMenu, setCanvasMenu] = useState<MenuPosition | null>(null);
+  const [elementMenu, setElementMenu] = useState<
+    { nodeId: string; at: MenuPosition } | null
+  >(null);
+  const [edgeMenu, setEdgeMenu] = useState<{ edgeId: string; at: MenuPosition } | null>(
+    null
+  );
   const [resetting, setResetting] = useState(false);
   // Where the dragged node started. React Flow moves a node as you drag it, so
   // refusing a drop means putting it back — there is nothing to "not apply".
@@ -122,6 +148,28 @@ function MapEditorCanvas() {
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo]);
 
+  /**
+   * Apply an edit from `utils/elementEdits`, or say why it was refused.
+   *
+   * The rules are checked here as well as on the server so a refusal is
+   * immediate and explained rather than arriving as a 422 after a save.
+   */
+  const applyEdit = useCallback(
+    (edit: EditResult) => {
+      if (edit.rejected) {
+        setRefusal(edit.rejected);
+        return;
+      }
+      setRefusal(null);
+      setNodes(edit.nodes);
+      // Undefined means the edit did not touch the flow lines, which is not
+      // the same as it having emptied them.
+      if (edit.edges !== undefined) setEdges(edit.edges);
+      markDirty();
+    },
+    [setNodes, setEdges, markDirty]
+  );
+
   // -------------------------------------------------------- canvas edits
 
   const onNodesChange: OnNodesChange = useCallback(
@@ -155,6 +203,86 @@ function MapEditorCanvas() {
     },
     [setEdges, markDirty]
   );
+
+  // -------------------------------------------------- element vocabulary
+
+  const selectedForMenu = elementMenu
+    ? (elements.find((n) => n.id === elementMenu.nodeId) ?? null)
+    : null;
+
+  /**
+   * What can be done to this element.
+   *
+   * Built from the element's own type, so a gateway is never offered a loop
+   * marker and a timer is never offered an External Participant — an action
+   * that would be refused is worse than one that is absent.
+   */
+  const elementActions = () => {
+    if (!selectedForMenu) return [];
+    const node = selectedForMenu;
+    const actions = alternativesFor(node.type).map((entry) => ({
+      label: `Change to ${entry.label}`,
+      onSelect: () => applyEdit(changeType(nodes, node.id, entry.type)),
+    }));
+
+    if (isActivityType(node.type)) {
+      const loop = (node.data as { loop?: unknown }).loop;
+      actions.push(
+        {
+          label: loop === 'simple' ? 'Remove loop marker' : 'Marker: Simple loop',
+          onSelect: () =>
+            applyEdit(setLoopMarker(nodes, node.id, loop === 'simple' ? null : 'simple')),
+        },
+        {
+          label:
+            loop === 'multi_instance'
+              ? 'Remove multi-instance marker'
+              : 'Marker: Multi-instance',
+          onSelect: () =>
+            applyEdit(
+              setLoopMarker(
+                nodes,
+                node.id,
+                loop === 'multi_instance' ? null : 'multi_instance'
+              )
+            ),
+        }
+      );
+
+      for (const entry of NODE_PALETTE.filter((e) => e.attachesToActivity)) {
+        actions.push({
+          label: `Attach ${entry.label.replace('Boundary ', '')} event`,
+          onSelect: () =>
+            applyEdit(
+              addBoundaryEvent(nodes, node.id, entry.type, `new-${crypto.randomUUID()}`)
+            ),
+        });
+      }
+    }
+
+    if (isBoundaryType(node.type)) {
+      const interrupting = (node.data as { interrupting?: unknown }).interrupting !== false;
+      actions.push({
+        label: interrupting ? 'Make non-interrupting' : 'Make interrupting',
+        onSelect: () => applyEdit(toggleInterrupting(nodes, node.id)),
+      });
+    }
+
+    if (carriesMessage(node.type)) {
+      const current = String(
+        (node.data as { external_participant?: unknown }).external_participant ?? ''
+      );
+      actions.push({
+        label: current ? `External participant: ${current}` : 'Set external participant…',
+        onSelect: () => {
+          const name = window.prompt('Who is this exchanged with?', current);
+          if (name !== null) applyEdit(setExternalParticipant(nodes, node.id, name));
+        },
+      });
+    }
+
+    return actions;
+  };
 
   // --------------------------------------------------- constrained moves
 
@@ -234,10 +362,31 @@ function MapEditorCanvas() {
         data: { label: paletteLabel ?? type },
       };
 
+      if (wouldBreakStartRule(elements, type)) {
+        setRefusal(
+          'A process has one normal start event. Use a message or timer start ' +
+            'if it can begin more than one way.'
+        );
+        return;
+      }
+
+      setRefusal(null);
+      if (isGatewayType(type)) {
+        // A gateway with no outgoing paths is a question nobody answers.
+        const branched = withGatewayBranches(
+          [...nodes, newNode],
+          edges,
+          newNode.id,
+          (index) => `new-${crypto.randomUUID()}-${index}`
+        );
+        applyEdit(branched);
+        return;
+      }
+
       setNodes((nds) => nds.concat(newNode));
       markDirty();
     },
-    [screenToFlowPosition, setNodes, markDirty]
+    [screenToFlowPosition, setNodes, markDirty, elements, nodes, edges, applyEdit]
   );
 
   const onAddSwimlane = useCallback(() => {
@@ -353,9 +502,34 @@ function MapEditorCanvas() {
             onNodeDrag={onNodeDrag}
             onNodeDragStop={onNodeDragStop}
             onNodeClick={(_, node) => setSelectedId(node.id)}
+            onNodeContextMenu={(event, node) => {
+              event.preventDefault();
+              if (isGridNode(node)) return;
+              const mouse = event as unknown as MouseEvent;
+              setElementMenu({ nodeId: node.id, at: { x: mouse.clientX, y: mouse.clientY } });
+            }}
+            onEdgeDoubleClick={(_, edge) => {
+              // A branch condition is edited by naming it. Double-click is
+              // where people reach for that, and it is the same action the
+              // right-click menu offers.
+              const next = window.prompt(
+                'Label this path',
+                typeof edge.label === 'string' ? edge.label : ''
+              );
+              if (next === null) return;
+              setEdges(relabelEdge(edges, edge.id, next));
+              markDirty();
+            }}
+            onEdgeContextMenu={(event, edge) => {
+              event.preventDefault();
+              const mouse = event as unknown as MouseEvent;
+              setEdgeMenu({ edgeId: edge.id, at: { x: mouse.clientX, y: mouse.clientY } });
+            }}
             onPaneClick={() => {
               setSelectedId(null);
               setCanvasMenu(null);
+              setElementMenu(null);
+              setEdgeMenu(null);
             }}
             onPaneContextMenu={(event) => {
               event.preventDefault();
@@ -417,6 +591,66 @@ function MapEditorCanvas() {
             },
           ]}
           onClose={() => setCanvasMenu(null)}
+        />
+      )}
+
+      {elementMenu && selectedForMenu && (
+        <ContextMenu
+          at={elementMenu.at}
+          actions={elementActions()}
+          onClose={() => setElementMenu(null)}
+        />
+      )}
+
+      {/* Insert on a flow line: the line becomes two, with the new element
+          between them. Offered per type rather than as one "insert" that then
+          asks what, because the answer is the whole decision. */}
+      {edgeMenu && (
+        <ContextMenu
+          at={edgeMenu.at}
+          actions={[
+            {
+              label: 'Label this path…',
+              onSelect: () => {
+                const edge = edges.find((e) => e.id === edgeMenu.edgeId);
+                const next = window.prompt(
+                  'Label this path',
+                  typeof edge?.label === 'string' ? edge.label : ''
+                );
+                if (next === null) return;
+                setEdges(relabelEdge(edges, edgeMenu.edgeId, next));
+                markDirty();
+              },
+            },
+            ...NODE_PALETTE.filter((entry) => !entry.attachesToActivity).map(
+            (entry) => ({
+              label: `Insert ${entry.label}`,
+              disabled: wouldBreakStartRule(elements, entry.type),
+              onSelect: () => {
+                const id = `new-${crypto.randomUUID()}`;
+                const inserted = insertOnEdge(
+                  nodes,
+                  edges,
+                  edgeMenu.edgeId,
+                  entry.type,
+                  id,
+                  entry.label
+                );
+                applyEdit(
+                  isGatewayType(entry.type) && !inserted.rejected
+                    ? withGatewayBranches(
+                        inserted.nodes,
+                        inserted.edges ?? edges,
+                        id,
+                        (index) => `new-${crypto.randomUUID()}-${index}`
+                      )
+                    : inserted
+                );
+              },
+            })
+          ),
+          ]}
+          onClose={() => setEdgeMenu(null)}
         />
       )}
     </div>

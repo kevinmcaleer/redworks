@@ -31,7 +31,8 @@
 
 ## Phase 4: Frontend - Canvas Editor
 - [x] Set up React Flow canvas component
-- [x] Create BPMN node types (start, end, task, decision, system, subprocess)
+- [x] Create BPMN node types (the full curated set — five tasks, three
+      gateways, the limited event subset with boundary events)
 - [x] Implement swimlane rendering (bands; full grid in #26)
 - [x] Implement drag-drop node creation
 - [x] Implement edge connections
@@ -101,8 +102,8 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #24 Organizations, roles, admin & deployment
 - [x] #25 Discovery Map & the three-view blueprint shell
 - [x] #26 Create Diagram: generation, constrained auto-layout & undo
-- [ ] #27-#29 Modeling core: full BPMN vocabulary, power editing,
-      process hierarchy
+- [x] #27 Full BPMN vocabulary: task types, gateways, events, loop markers
+- [ ] #28-#29 Modeling core: power editing, process hierarchy
 - [ ] #30-#33 Documentation & lifecycle: properties, glossary,
       versioning/publishing, analysis & playbacks
 - [ ] #34-#36 Scale & multiplayer: spaces/Library, collaboration, real-time

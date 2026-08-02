@@ -357,6 +357,89 @@ document in a way nobody would notice until much later.
 Not deferred to a later chunk, because a constrained-layout editor without undo
 destroys work: the one thing you cannot do is put an element back by hand.
 
+## The element set
+
+Deliberately curated, not all of BPMN. Blueworks omits most of the
+specification on the grounds that a process map read by the people who do the
+work is worth more than one that is technically complete, and this follows it.
+Nothing here is a placeholder for "the rest of BPMN later".
+
+| Kind | Subtypes |
+|---|---|
+| Activity | normal, decision, user, service, robot, subprocess |
+| Gateway | exclusive, parallel, inclusive |
+| Event | start (normal/message/timer), end (normal/message/error), intermediate (message/timer), boundary (message/timer/error) |
+
+Every activity type is the same box with a different icon, because they are all
+"work that gets done" and differ only in who or what does it — different shapes
+would suggest a difference in kind that is not there. Gateways are one diamond
+with ×, + or ○, which is what BPMN uses. Events are circles whose ring says
+*when* (thin start, thick end, doubled intermediate) and whose symbol says
+*what*; that is the part of BPMN people actually recognise.
+
+### Rules worth enforcing
+
+Three, each describing a diagram that would be **wrong** rather than merely
+untidy:
+
+- **One normal start per process.** Two unconditional starts means nobody can
+  say where the process begins. Message and timer starts may repeat — a process
+  genuinely can begin because a message arrived *or* a date passed.
+- **At most three boundary events per activity.** A limit rather than a truth,
+  but an activity ringed with exceptions has stopped communicating.
+- **Error boundary events always interrupt.** An error is the work having
+  failed; there is no version of it where the activity carries on regardless.
+  The toggle is a contradiction, not a preference.
+
+Plus one structural: a boundary event attaches only to an activity, because
+"while this is happening" only means something for work.
+
+They live in `app/services/vocabulary.py` and run on the bulk canvas save and
+the per-element endpoints alike, so they hold whichever way an element arrives.
+The editor applies the same rules first, so a refusal is immediate and explained
+rather than arriving as a 422 after a save — but the server is the authority.
+
+### Where the detail lives
+
+Migration 007 adds exactly one column, `nodes.attached_to_node_id`. Everything
+else is `subtype` values, which is what the Roadmap 05 split was for.
+
+Loop markers, the interrupting flag and the External Participant live in
+`nodes.data`: each applies to a minority of elements, and a column null for
+nine rows in ten is a worse record than an absent key. Every write normalises
+the blob, dropping keys that mean nothing for the element they are on — a loop
+marker on a gateway, an External Participant on a timer — because a value
+nobody will ever read is one that gets believed eventually.
+
+**External Participant** is how a message event names the party outside the
+process it exchanges with. Blueworks does not do multiple pools, so the
+counterparty is a name on the event rather than a second swimlane diagram
+nobody asked for.
+
+### Editing
+
+- **The palette** carries every type, grouped by kind. Boundary events are not
+  in it: they attach to an activity, and one dropped on empty canvas is not a
+  thing.
+- **Right-click an element** to change its type in place — within its own kind
+  only, because converting across kinds changes what the element *is* while
+  keeping its connections, and a gateway with one outgoing path is not a
+  gateway. The same menu sets loop markers and attaches boundary events.
+- **Right-click a flow line** to insert any element into it. The line becomes
+  two, and the label stays on the first half: a flow-line label describes the
+  condition that led out of the source, and inserting something after it has
+  not changed the condition.
+- **A new gateway arrives with Yes and No paths**, because a gateway with no
+  outgoing paths is a question nobody answers. Both are renamed by
+  double-clicking the line or from its menu — plenty of decisions are not
+  yes/no.
+
+Mermaid renders the whole set. It has fewer shapes than BPMN, so several types
+share one and are told apart by a prefix on the label; boundary events are drawn
+as a dotted line back to their activity. That is honest about what Mermaid can
+express — the canvas is the source of truth and this has been a best-effort
+export since Roadmap 01.
+
 ### The node vocabulary
 
 `nodes.kind` is the BPMN category — `activity`, `gateway`, `event`, three of

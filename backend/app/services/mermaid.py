@@ -26,20 +26,68 @@ def _node_label(node: Node) -> str:
     return escape_label(node.label or str(node.id))
 
 
+#: Mermaid's shape vocabulary is smaller than BPMN's, so several element types
+#: share a shape and are told apart by a prefix on the label instead. That is
+#: honest about what Mermaid can express — the canvas is the source of truth and
+#: this is a best-effort export, as it has been since Roadmap 01.
+_PREFIXES = {
+    (node_kinds.ACTIVITY, node_kinds.DECISION): "Decision: ",
+    (node_kinds.ACTIVITY, node_kinds.USER): "User: ",
+    (node_kinds.ACTIVITY, node_kinds.ROBOT): "Robot: ",
+    (node_kinds.EVENT, node_kinds.START_MESSAGE): "Message: ",
+    (node_kinds.EVENT, node_kinds.START_TIMER): "Timer: ",
+    (node_kinds.EVENT, node_kinds.END_MESSAGE): "Message: ",
+    (node_kinds.EVENT, node_kinds.END_ERROR): "Error: ",
+    (node_kinds.EVENT, node_kinds.INTERMEDIATE_MESSAGE): "Message: ",
+    (node_kinds.EVENT, node_kinds.INTERMEDIATE_TIMER): "Timer: ",
+    (node_kinds.EVENT, node_kinds.BOUNDARY_MESSAGE): "Message: ",
+    (node_kinds.EVENT, node_kinds.BOUNDARY_TIMER): "Timer: ",
+    (node_kinds.EVENT, node_kinds.BOUNDARY_ERROR): "Error: ",
+}
+
+#: Suffixes for what is written on the element rather than what it is.
+_LOOP_SUFFIX = {
+    node_kinds.LOOP_SIMPLE: " ↻",
+    node_kinds.LOOP_MULTI_INSTANCE: " ⫴",
+}
+
+
+def _decorated_label(node: Node) -> str:
+    """The label as Mermaid should show it, with what the shape cannot say."""
+    label = _node_label(node)
+    prefix = _PREFIXES.get((node.kind, node.subtype), "")
+
+    data = node.data or {}
+    marker = data.get(node_kinds.LOOP_MARKER)
+    suffix = _LOOP_SUFFIX.get(marker, "") if node.kind == node_kinds.ACTIVITY else ""
+
+    party = data.get(node_kinds.EXTERNAL_PARTICIPANT)
+    if node_kinds.carries_message(node.kind, node.subtype) and isinstance(party, str):
+        cleaned = escape_label(party)
+        if cleaned:
+            suffix += f" ({cleaned})"
+
+    return f"{prefix}{label}{suffix}"
+
+
 def _node_definition(node: Node, alias: str, indent: str = "  ") -> str:
     """One node's Mermaid shape.
 
     Keyed on (kind, subtype). An unrecognised pair falls through to the plain
     activity box, so a map authored by a newer version still renders.
     """
-    label = _node_label(node)
+    label = _decorated_label(node)
     shapes = {
-        (node_kinds.EVENT, node_kinds.START_NORMAL): f'{alias}(("{label}"))',
-        (node_kinds.EVENT, node_kinds.END_NORMAL): f'{alias}(("{label}"))',
         (node_kinds.GATEWAY, node_kinds.EXCLUSIVE): f'{alias}{{"{label}"}}',
+        (node_kinds.GATEWAY, node_kinds.PARALLEL): f'{alias}{{"{label}"}}',
+        (node_kinds.GATEWAY, node_kinds.INCLUSIVE): f'{alias}{{"{label}"}}',
         (node_kinds.ACTIVITY, node_kinds.SERVICE): f'{alias}[/"{label}"/]',
         (node_kinds.ACTIVITY, node_kinds.SUBPROCESS): f'{alias}[["{label}"]]',
     }
+    if node.kind == node_kinds.EVENT:
+        # Circles, as BPMN draws every event. Which kind of event it is rides
+        # on the prefix, because Mermaid has one circle.
+        return indent + f'{alias}(("{label}"))'
     return indent + shapes.get((node.kind, node.subtype), f'{alias}["{label}"]')
 
 
@@ -49,6 +97,16 @@ def _edge_definition(edge: Edge, aliases: dict) -> str:
     if not edge.label:
         return f"  {source} --> {target}"
     return f'  {source} -->|"{escape_label(edge.label)}"| {target}'
+
+
+def _attachment_definition(node: Node, aliases: dict) -> str:
+    """A boundary event drawn as a dotted line back to its activity.
+
+    Mermaid cannot draw an event sitting on an activity's edge, so the
+    attachment is shown as the relationship it is rather than being dropped —
+    an unattached exception event would read as part of the main flow.
+    """
+    return f"  {aliases[node.attached_to_node_id]} -.- {aliases[node.id]}"
 
 
 def generate_mermaid(nodes: list[Node], edges: list[Edge]) -> str:
@@ -63,6 +121,11 @@ def generate_mermaid(nodes: list[Node], edges: list[Edge]) -> str:
         _edge_definition(edge, aliases)
         for edge in edges
         if edge.source_node_id in aliases and edge.target_node_id in aliases
+    ]
+    lines += [
+        _attachment_definition(node, aliases)
+        for node in nodes
+        if node.attached_to_node_id in aliases
     ]
     return "\n".join(lines)
 

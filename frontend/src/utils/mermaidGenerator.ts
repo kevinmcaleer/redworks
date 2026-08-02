@@ -22,21 +22,80 @@ function nodeLabel(node: Node): string {
 }
 
 /**
+ * Mermaid has fewer shapes than BPMN, so several element types share one and
+ * are told apart by a prefix on the label. That is honest about what Mermaid
+ * can express — the canvas is the source of truth and this is a best-effort
+ * export, as it has been since Roadmap 01.
+ *
+ * Mirrors `_PREFIXES` in `backend/app/services/mermaid.py`.
+ */
+const PREFIXES: Record<string, string> = {
+  'activity/decision': 'Decision: ',
+  'activity/user': 'User: ',
+  'activity/robot': 'Robot: ',
+  'event/start_message': 'Message: ',
+  'event/start_timer': 'Timer: ',
+  'event/end_message': 'Message: ',
+  'event/end_error': 'Error: ',
+  'event/intermediate_message': 'Message: ',
+  'event/intermediate_timer': 'Timer: ',
+  'event/boundary_message': 'Message: ',
+  'event/boundary_timer': 'Timer: ',
+  'event/boundary_error': 'Error: ',
+};
+
+const LOOP_SUFFIX: Record<string, string> = {
+  simple: ' ↻',
+  multi_instance: ' ⫴',
+};
+
+const MESSAGE_TYPES = new Set([
+  'event/start_message',
+  'event/end_message',
+  'event/intermediate_message',
+  'event/boundary_message',
+]);
+
+/** The label as Mermaid should show it, with what the shape cannot say. */
+function decoratedLabel(node: Node): string {
+  const label = nodeLabel(node);
+  const type = node.type ?? '';
+  const prefix = PREFIXES[type] ?? '';
+
+  const data = (node.data ?? {}) as { loop?: unknown; external_participant?: unknown };
+  let suffix =
+    type.startsWith('activity/') && typeof data.loop === 'string'
+      ? (LOOP_SUFFIX[data.loop] ?? '')
+      : '';
+
+  if (MESSAGE_TYPES.has(type) && typeof data.external_participant === 'string') {
+    const party = escapeLabel(data.external_participant);
+    if (party) suffix += ` (${party})`;
+  }
+
+  return `${prefix}${label}${suffix}`;
+}
+
+/**
  * One node's shape, keyed on its React Flow type.
  *
  * React Flow needs a single string to pick a component, so the canvas carries
- * `kind/subtype` flattened into one — see `flowTypeFor` in canvasMapper. An
+ * `kind/subtype` flattened into one — see `flowType` in components/nodes. An
  * unrecognised type falls through to the plain activity box, so a map authored
  * by a newer version still renders.
  */
 function nodeDefinition(node: Node, alias: string, indent = '  '): string {
-  const label = nodeLabel(node);
+  const label = decoratedLabel(node);
+  const type = node.type ?? '';
 
-  switch (node.type) {
-    case 'event/start_normal':
-    case 'event/end_normal':
-      return `${indent}${alias}(("${label}"))`;
+  // Circles, as BPMN draws every event. Which kind rides on the prefix,
+  // because Mermaid has one circle.
+  if (type.startsWith('event/')) return `${indent}${alias}(("${label}"))`;
+
+  switch (type) {
     case 'gateway/exclusive':
+    case 'gateway/parallel':
+    case 'gateway/inclusive':
       return `${indent}${alias}{"${label}"}`;
     case 'activity/service':
       return `${indent}${alias}[/"${label}"/]`;
@@ -45,6 +104,20 @@ function nodeDefinition(node: Node, alias: string, indent = '  '): string {
     default:
       return `${indent}${alias}["${label}"]`;
   }
+}
+
+/**
+ * A boundary event drawn as a dotted line back to its activity.
+ *
+ * Mermaid cannot draw an event sitting on an activity's edge, so the
+ * attachment is shown as the relationship it is rather than being dropped — an
+ * unattached exception event would read as part of the main flow.
+ */
+function attachmentDefinition(node: Node, aliases: Map<string, string>): string | null {
+  const attachedTo = (node.data as { attachedToNodeId?: unknown } | undefined)
+    ?.attachedToNodeId;
+  if (typeof attachedTo !== 'string' || !aliases.has(attachedTo)) return null;
+  return `  ${aliases.get(attachedTo)} -.- ${aliases.get(node.id)}`;
 }
 
 function edgeDefinition(edge: Edge, aliases: Map<string, string>): string {
@@ -77,6 +150,9 @@ export function generateMermaid(nodes: Node[], edges: Edge[]): string {
     ...edges
       .filter((edge) => aliases.has(edge.source) && aliases.has(edge.target))
       .map((edge) => edgeDefinition(edge, aliases)),
+    ...nodes
+      .map((node) => attachmentDefinition(node, aliases))
+      .filter((line): line is string => line !== null),
   ].join('\n');
 }
 

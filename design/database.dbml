@@ -1,7 +1,7 @@
 // Redworks Database Schema
 // BPMN Process Mapping Tool
 //
-// Current as of migration 006 (participant, pinned, diagram_generated_at).
+// Current as of migration 007 (attached_to_node_id for boundary events).
 // All timestamps are timestamptz; every column with a default has it enforced
 // at the database level rather than only in the ORM.
 //
@@ -23,6 +23,13 @@
 // Migration 006 adds what Create Diagram needs: nodes.participant (which lane
 // an activity belongs in), nodes.pinned (held against Reset Layout), and
 // process_maps.diagram_generated_at.
+//
+// Migration 007 adds nodes.attached_to_node_id for boundary events. The rest
+// of the full BPMN vocabulary is data — five task types, three gateways and
+// eleven event subtypes are all `subtype` values, which is what the 005 split
+// was for. Loop markers, the interrupting flag and the External Participant
+// live in nodes.data: each applies to a minority of elements, and a column
+// that is null for nine rows in ten is a worse record than an absent key.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -185,7 +192,7 @@ Table nodes {
   // flavour within it, and is the half that grows as Roadmap 07 adds the rest
   // of the vocabulary. See app/models/node_kinds.py.
   kind varchar(50) [not null, note: 'activity, gateway, event']
-  subtype varchar(50) [not null, note: 'normal/service/subprocess, exclusive, start_normal/end_normal']
+  subtype varchar(50) [not null, note: 'tasks: normal/decision/user/service/robot/subprocess; gateways: exclusive/parallel/inclusive; events: start_*, end_*, intermediate_*, boundary_*']
   label varchar(500)
   description text
 
@@ -200,6 +207,10 @@ Table nodes {
   parent_node_id uuid [ref: > nodes.id, note: 'ON DELETE CASCADE - a child is a step *of* its parent']
   order_index int [not null, default: 0, note: 'position within its milestone and parent']
 
+  // A boundary event is something that can happen while a particular piece of
+  // work is going on, so it has no meaning without that work.
+  attached_to_node_id uuid [ref: > nodes.id, note: 'ON DELETE CASCADE - boundary events only']
+
   position_x float [not null]
   position_y float [not null]
   width float
@@ -213,7 +224,7 @@ Table nodes {
   linked_map_id uuid [ref: > process_maps.id]
 
   // Flexible metadata storage
-  data jsonb [not null, default: `'{}'::jsonb`, note: 'additional node-specific data']
+  data jsonb [not null, default: `'{}'::jsonb`, note: 'loop (activities), interrupting (boundary events), external_participant (message events), plus anything else element-specific']
 
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -223,6 +234,7 @@ Table nodes {
     swimlane_id
     milestone_id
     parent_node_id
+    attached_to_node_id
     kind
   }
 }

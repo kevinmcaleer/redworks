@@ -1,5 +1,5 @@
 import { Badge, Button, Spinner } from 'react-bootstrap';
-import { NODE_PALETTE } from './nodes';
+import { NODE_PALETTE, PALETTE_GROUPS } from './nodes';
 
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'conflict' | 'error';
 
@@ -57,16 +57,28 @@ function Toolbar({
     <div className="toolbar d-flex align-items-center gap-3 flex-wrap">
       <strong className="me-2">{mapName}</strong>
 
+      {/* Grouped, because twenty flat entries is a wall rather than a
+          palette. Boundary events are left out: they attach to an activity
+          rather than being dropped on the canvas, so they are offered by
+          right-clicking the activity instead. */}
       <div className="node-palette">
-        {NODE_PALETTE.map((node) => (
-          <div
-            key={node.type}
-            className="node-palette-item"
-            draggable
-            onDragStart={(e) => onDragStart(e, node.type)}
-            data-testid={`palette-${node.type}`}
-          >
-            {node.label}
+        {PALETTE_GROUPS.map((group) => (
+          <div className="node-palette-group" key={group}>
+            <span className="node-palette-label">{group}</span>
+            {NODE_PALETTE.filter(
+              (node) => node.group === group && !node.attachesToActivity
+            ).map((node) => (
+              <div
+                key={node.type}
+                className="node-palette-item"
+                draggable
+                onDragStart={(e) => onDragStart(e, node.type)}
+                data-testid={`palette-${node.type}`}
+                title={node.label}
+              >
+                {node.label}
+              </div>
+            ))}
           </div>
         ))}
       </div>

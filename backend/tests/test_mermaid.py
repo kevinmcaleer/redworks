@@ -285,3 +285,124 @@ def test_a_milestone_name_with_a_quote_does_not_break_the_diagram():
     output = generate_discovery_mermaid([stage('The "urgent" path')], [])
 
     assert "The 'urgent' path" in output
+
+
+# ------------------------------------------------------ the full vocabulary
+
+
+def typed(kind: str, subtype: str, label: str = "X", **extra) -> Node:
+    return Node(
+        id=uuid.uuid4(),
+        map_id=uuid.uuid4(),
+        kind=kind,
+        subtype=subtype,
+        label=label,
+        position_x=0,
+        position_y=0,
+        created_at=datetime(2026, 8, 2, tzinfo=timezone.utc),
+        **extra,
+    )
+
+
+@pytest.mark.parametrize(
+    "subtype,expected",
+    [
+        (node_kinds.NORMAL, 'n1["Do it"]'),
+        (node_kinds.DECISION, 'n1["Decision: Do it"]'),
+        (node_kinds.USER, 'n1["User: Do it"]'),
+        (node_kinds.SERVICE, 'n1[/"Do it"/]'),
+        (node_kinds.ROBOT, 'n1["Robot: Do it"]'),
+        (node_kinds.SUBPROCESS, 'n1[["Do it"]]'),
+    ],
+)
+def test_the_five_task_types_are_distinguishable(subtype, expected):
+    """Mermaid has fewer shapes than BPMN, so the rest rides on the label."""
+    output = generate_mermaid([typed(node_kinds.ACTIVITY, subtype, "Do it")], [])
+
+    assert expected in output
+
+
+@pytest.mark.parametrize(
+    "subtype", [node_kinds.EXCLUSIVE, node_kinds.PARALLEL, node_kinds.INCLUSIVE]
+)
+def test_every_gateway_renders_as_a_diamond(subtype):
+    output = generate_mermaid([typed(node_kinds.GATEWAY, subtype, "Which?")], [])
+
+    assert 'n1{"Which?"}' in output
+
+
+@pytest.mark.parametrize(
+    "subtype,expected",
+    [
+        (node_kinds.START_NORMAL, 'n1(("Begin"))'),
+        (node_kinds.START_MESSAGE, 'n1(("Message: Begin"))'),
+        (node_kinds.START_TIMER, 'n1(("Timer: Begin"))'),
+        (node_kinds.END_ERROR, 'n1(("Error: Begin"))'),
+        (node_kinds.INTERMEDIATE_TIMER, 'n1(("Timer: Begin"))'),
+    ],
+)
+def test_events_render_as_circles_saying_which_kind(subtype, expected):
+    output = generate_mermaid([typed(node_kinds.EVENT, subtype, "Begin")], [])
+
+    assert expected in output
+
+
+@pytest.mark.parametrize(
+    "marker,mark",
+    [(node_kinds.LOOP_SIMPLE, "↻"), (node_kinds.LOOP_MULTI_INSTANCE, "⫴")],
+)
+def test_a_loop_marker_shows_on_the_activity(marker, mark):
+    node = typed(node_kinds.ACTIVITY, node_kinds.NORMAL, "Chase", data={"loop": marker})
+
+    assert mark in generate_mermaid([node], [])
+
+
+def test_a_loop_marker_on_a_gateway_is_not_drawn():
+    """It should never be stored there, and it is not rendered if it is."""
+    node = typed(node_kinds.GATEWAY, node_kinds.EXCLUSIVE, "Which?", data={"loop": "simple"})
+
+    assert "↻" not in generate_mermaid([node], [])
+
+
+def test_a_message_event_names_the_outside_party():
+    node = typed(
+        node_kinds.EVENT,
+        node_kinds.START_MESSAGE,
+        "Order received",
+        data={"external_participant": "Customer"},
+    )
+
+    assert 'n1(("Message: Order received (Customer)"))' in generate_mermaid([node], [])
+
+
+def test_an_external_participant_on_a_timer_is_not_drawn():
+    node = typed(
+        node_kinds.EVENT,
+        node_kinds.START_TIMER,
+        "Month end",
+        data={"external_participant": "Customer"},
+    )
+
+    assert "(Customer)" not in generate_mermaid([node], [])
+
+
+def test_a_boundary_event_is_drawn_attached_to_its_activity():
+    """Left unattached it would read as part of the main flow."""
+    work = typed(node_kinds.ACTIVITY, node_kinds.NORMAL, "Review")
+    boundary = typed(
+        node_kinds.EVENT, node_kinds.BOUNDARY_TIMER, "Too slow",
+        attached_to_node_id=work.id,
+    )
+
+    output = generate_mermaid([work, boundary], [])
+
+    assert "  n1 -.- n2" in output
+
+
+def test_an_attachment_to_something_absent_is_skipped():
+    orphan = typed(
+        node_kinds.EVENT, node_kinds.BOUNDARY_TIMER, "Lost",
+        attached_to_node_id=uuid.uuid4(),
+    )
+
+    assert "-.-" not in generate_mermaid([orphan], [])

@@ -38,13 +38,17 @@ class SwimlaneRead(ORMModel):
 
 
 class MilestoneCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=255)
+    # Empty is allowed, because the discovery map lets you create a stage and
+    # name it afterwards — and the diagram carries milestones through on every
+    # save. Requiring a name here meant an unnamed stage made the whole diagram
+    # unsaveable, from a view that does not even show milestones.
+    name: str = Field(default="", max_length=255)
     color: str | None = Field(default=None, max_length=7)
     order_index: int = 0
 
 
 class MilestoneUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=255)
+    name: str | None = Field(default=None, max_length=255)
     color: str | None = Field(default=None, max_length=7)
     order_index: int | None = None
 
@@ -95,6 +99,7 @@ class NodeCreate(BaseModel):
     swimlane_id: uuid.UUID | None = None
     milestone_id: uuid.UUID | None = None
     parent_node_id: uuid.UUID | None = None
+    attached_to_node_id: uuid.UUID | None = None
     linked_map_id: uuid.UUID | None = None
     data: dict = Field(default_factory=dict)
 
@@ -119,6 +124,7 @@ class NodeUpdate(BaseModel):
     swimlane_id: uuid.UUID | None = None
     milestone_id: uuid.UUID | None = None
     parent_node_id: uuid.UUID | None = None
+    attached_to_node_id: uuid.UUID | None = None
     linked_map_id: uuid.UUID | None = None
     data: dict | None = None
 
@@ -134,6 +140,7 @@ class NodeRead(ORMModel):
     swimlane_id: uuid.UUID | None
     milestone_id: uuid.UUID | None
     parent_node_id: uuid.UUID | None
+    attached_to_node_id: uuid.UUID | None
     linked_map_id: uuid.UUID | None
     kind: str
     subtype: str
@@ -210,6 +217,11 @@ class CanvasNode(NodeCreate):
         default=None,
         description="Local id of this node's parent in the outline, in this "
         "same payload. Takes precedence over parent_node_id.",
+    )
+    attached_to_local_id: str | None = Field(
+        default=None,
+        description="Local id of the activity a boundary event sits on, in "
+        "this same payload. Takes precedence over attached_to_node_id.",
     )
 
 

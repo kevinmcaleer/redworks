@@ -41,6 +41,9 @@ const flowHandlers: {
   onNodeDrag?: (e: unknown, node: FlowNode) => void;
   onNodeDragStop?: (e: unknown, node: FlowNode) => void;
   onNodeClick?: (e: unknown, node: FlowNode) => void;
+  onNodeContextMenu?: (e: unknown, node: FlowNode) => void;
+  onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
+  onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
   onPaneContextMenu?: (e: unknown) => void;
 } = {};
 
@@ -54,6 +57,9 @@ vi.mock('@xyflow/react', () => ({
     onNodeDrag,
     onNodeDragStop,
     onNodeClick,
+    onNodeContextMenu,
+    onEdgeContextMenu,
+    onEdgeDoubleClick,
     onPaneContextMenu,
   }: {
     children?: ReactNode;
@@ -64,12 +70,18 @@ vi.mock('@xyflow/react', () => ({
     onNodeDrag?: (e: unknown, node: FlowNode) => void;
     onNodeDragStop?: (e: unknown, node: FlowNode) => void;
     onNodeClick?: (e: unknown, node: FlowNode) => void;
+    onNodeContextMenu?: (e: unknown, node: FlowNode) => void;
+    onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
+    onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
     onPaneContextMenu?: (e: unknown) => void;
   }) => {
     flowHandlers.onNodeDragStart = onNodeDragStart;
     flowHandlers.onNodeDrag = onNodeDrag;
     flowHandlers.onNodeDragStop = onNodeDragStop;
     flowHandlers.onNodeClick = onNodeClick;
+    flowHandlers.onNodeContextMenu = onNodeContextMenu;
+    flowHandlers.onEdgeContextMenu = onEdgeContextMenu;
+    flowHandlers.onEdgeDoubleClick = onEdgeDoubleClick;
     flowHandlers.onPaneContextMenu = onPaneContextMenu;
     return (
       <div data-testid="canvas" onDrop={onDrop} onDragOver={onDragOver}>
@@ -347,7 +359,7 @@ describe('MapEditor drag and drop', () => {
   it('adds the dropped node to the canvas', async () => {
     await renderLoaded();
 
-    dropNode('gateway/exclusive', 500, 300);
+    dropNode('activity/decision', 500, 300);
 
     // Scoped to the canvas: the palette carries the same labels.
     const list = within(screen.getByTestId('node-list'));
@@ -694,5 +706,217 @@ describe('reset layout', () => {
     expect(saveCanvas.mock.invocationCallOrder[0]).toBeLessThan(
       resetLayout.mock.invocationCallOrder[0]
     );
+  });
+});
+
+describe('the full element vocabulary', () => {
+  function nodeRow(label: string): HTMLElement {
+    return within(screen.getByTestId('node-list')).getByText(label).closest('li')!;
+  }
+
+  it('offers every task, gateway and event type in the palette', async () => {
+    await renderLoaded();
+
+    for (const type of [
+      'activity/normal',
+      'activity/decision',
+      'activity/user',
+      'activity/service',
+      'activity/robot',
+      'gateway/exclusive',
+      'gateway/parallel',
+      'gateway/inclusive',
+      'event/start_message',
+      'event/start_timer',
+      'event/intermediate_timer',
+      'event/end_error',
+    ]) {
+      expect(screen.getByTestId(`palette-${type}`)).toBeTruthy();
+    }
+  });
+
+  it('leaves boundary events out of the palette', async () => {
+    /** They attach to an activity; one dropped on empty canvas is not a thing. */
+    await renderLoaded();
+
+    expect(screen.queryByTestId('palette-event/boundary_timer')).toBeNull();
+  });
+
+  it('a dropped gateway arrives with Yes and No paths', async () => {
+    /** A gateway with no outgoing paths is a question nobody answers. */
+    await renderLoaded();
+
+    dropNode('gateway/exclusive', 500, 300);
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const payload = saveCanvas.mock.calls[0][1];
+    expect(payload.edges.map((e: { label: string }) => e.label).sort()).toEqual([
+      'No',
+      'Yes',
+    ]);
+  });
+
+  it('refuses a second normal start before the server has to', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({ nodes: [apiNode('s', { kind: 'event', subtype: 'start_normal' })] })
+    );
+    await renderLoaded();
+
+    dropNode('event/start_normal', 500, 300);
+
+    expect(await screen.findByText(/one normal start/i)).toBeTruthy();
+  });
+
+  it('changes an element’s type in place from its right-click menu', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({ nodes: [apiNode('a', { label: 'Review' })] })
+    );
+    await renderLoaded();
+
+    flowHandlers.onNodeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'a' }
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: /change to user/i }));
+
+    await waitFor(() => expect(nodeRow('Review').getAttribute('data-type')).toBe('activity/user'));
+  });
+
+  it('sets a loop marker from the right-click menu, and it reaches the save', async () => {
+    getCanvas.mockResolvedValue(canvas({ nodes: [apiNode('a', { label: 'Chase' })] }));
+    await renderLoaded();
+
+    flowHandlers.onNodeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'a' }
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: /multi-instance/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    expect(saveCanvas.mock.calls[0][1].nodes[0].data.loop).toBe('multi_instance');
+  });
+
+  it('offers no loop marker on a gateway', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({ nodes: [apiNode('g', { kind: 'gateway', subtype: 'exclusive' })] })
+    );
+    await renderLoaded();
+
+    flowHandlers.onNodeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'g' }
+    );
+
+    await screen.findByRole('menu');
+    expect(screen.queryByRole('menuitem', { name: /loop/i })).toBeNull();
+  });
+
+  it('attaches a boundary event to an activity, and refuses a fourth', async () => {
+    getCanvas.mockResolvedValue(canvas({ nodes: [apiNode('a', { label: 'Review' })] }));
+    await renderLoaded();
+
+    for (let i = 0; i < 3; i += 1) {
+      flowHandlers.onNodeContextMenu!(
+        { preventDefault: () => {}, clientX: 10, clientY: 10 },
+        { id: 'a' }
+      );
+      fireEvent.click(await screen.findByRole('menuitem', { name: /attach timer event/i }));
+    }
+
+    flowHandlers.onNodeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'a' }
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: /attach timer event/i }));
+
+    expect(await screen.findByText(/at most 3 boundary events/i)).toBeTruthy();
+  });
+
+  it('inserts an element on a flow line, splitting it in two', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({
+        nodes: [apiNode('a', { label: 'A' }), apiNode('b', { label: 'B', position_x: 200 })],
+        edges: [
+          {
+            id: 'e1',
+            map_id: 'm1',
+            source_node_id: 'a',
+            target_node_id: 'b',
+            label: 'Yes',
+            edge_type: 'flow',
+            waypoints: [],
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+      })
+    );
+    await renderLoaded();
+
+    flowHandlers.onEdgeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'e1' }
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: /insert user/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const payload = saveCanvas.mock.calls[0][1];
+    expect(payload.nodes).toHaveLength(3);
+    expect(payload.edges).toHaveLength(2);
+  });
+});
+
+describe('branch labels', () => {
+  const branched = () =>
+    canvas({
+      nodes: [
+        apiNode('g', { kind: 'gateway', subtype: 'exclusive', label: 'Approved?' }),
+        apiNode('a', { label: 'Ship it', position_x: 200 }),
+      ],
+      edges: [
+        {
+          id: 'e1',
+          map_id: 'm1',
+          source_node_id: 'g',
+          target_node_id: 'a',
+          label: 'Yes',
+          edge_type: 'flow',
+          waypoints: [],
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+    });
+
+  it('renames a path from its right-click menu', async () => {
+    /** Plenty of decisions are not yes/no, so the labels are a starting point. */
+    vi.spyOn(window, 'prompt').mockReturnValue('Under £500');
+    getCanvas.mockResolvedValue(branched());
+    await renderLoaded();
+
+    flowHandlers.onEdgeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'e1' }
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: /label this path/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    expect(saveCanvas.mock.calls[0][1].edges[0].label).toBe('Under £500');
+  });
+
+  it('leaves the label alone when the prompt is cancelled', async () => {
+    vi.spyOn(window, 'prompt').mockReturnValue(null);
+    getCanvas.mockResolvedValue(branched());
+    await renderLoaded();
+
+    flowHandlers.onEdgeDoubleClick!({}, { id: 'e1', label: 'Yes' });
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    expect(saveCanvas.mock.calls[0][1].edges[0].label).toBe('Yes');
   });
 });

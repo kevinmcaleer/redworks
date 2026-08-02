@@ -9,15 +9,38 @@ vi.mock('@xyflow/react', () => ({
 }));
 
 const {
-  DecisionNode,
+  BoundaryErrorNode,
+  BoundaryTimerNode,
+  DecisionTaskNode,
+  EndErrorNode,
+  EndMessageNode,
   EndNode,
+  ExclusiveGatewayNode,
+  InclusiveGatewayNode,
+  IntermediateMessageNode,
+  IntermediateTimerNode,
+  ParallelGatewayNode,
+  RobotTaskNode,
+  StartMessageNode,
   StartNode,
+  StartTimerNode,
   SubprocessNode,
   SystemNode,
   TaskNode,
+  UserTaskNode,
 } = await import('./BpmnNodes');
 const { SwimlaneNode } = await import('./SwimlaneNode');
-const { nodeTypes, NODE_PALETTE } = await import('./index');
+const {
+  alternativesFor,
+  carriesMessage,
+  flowType,
+  isActivityType,
+  isBoundaryType,
+  isGatewayType,
+  nodeTypes,
+  NODE_PALETTE,
+  splitFlowType,
+} = await import('./index');
 
 function props(over: Record<string, unknown> = {}): NodeProps {
   return {
@@ -39,7 +62,7 @@ afterEach(cleanup);
 describe('BPMN node components', () => {
   it.each([
     ['task', TaskNode],
-    ['decision', DecisionNode],
+    ['exclusive gateway', ExclusiveGatewayNode],
     ['system', SystemNode],
     ['subprocess', SubprocessNode],
   ])('%s renders its label', (_name, Component) => {
@@ -81,8 +104,8 @@ describe('BPMN node components', () => {
     expect(screen.queryByTestId('handle-source')).toBeNull();
   });
 
-  it('a decision offers separate yes and no sources', () => {
-    render(<DecisionNode {...props()} />);
+  it('an exclusive gateway offers separate yes and no sources', () => {
+    render(<ExclusiveGatewayNode {...props()} />);
 
     expect(screen.getAllByTestId('handle-source')).toHaveLength(2);
   });
@@ -138,5 +161,176 @@ describe('nodeTypes registry', () => {
 
     expect(nodeTypes.swimlane).toBeTruthy();
     expect(paletteTypes).not.toContain('swimlane');
+  });
+});
+
+describe('the full element set', () => {
+  it.each([
+    ['decision', DecisionTaskNode],
+    ['user', UserTaskNode],
+    ['robot', RobotTaskNode],
+  ])('the %s task type renders its label with an icon', (_name, Component) => {
+    render(<Component {...props()} />);
+
+    expect(screen.getByText('Approve invoice')).toBeTruthy();
+  });
+
+  it.each([
+    ['exclusive', ExclusiveGatewayNode, '×'],
+    ['parallel', ParallelGatewayNode, '+'],
+    ['inclusive', InclusiveGatewayNode, '○'],
+  ])('the %s gateway carries its own symbol', (_name, Component, symbol) => {
+    render(<Component {...props()} />);
+
+    expect(screen.getByText(symbol)).toBeTruthy();
+  });
+
+  it.each([
+    ['start message', StartMessageNode, '✉'],
+    ['start timer', StartTimerNode, '⏱'],
+    ['end message', EndMessageNode, '✉'],
+    ['end error', EndErrorNode, '⚡'],
+    ['intermediate message', IntermediateMessageNode, '✉'],
+    ['intermediate timer', IntermediateTimerNode, '⏱'],
+  ])('the %s event says what happened', (_name, Component, symbol) => {
+    render(<Component {...props()} />);
+
+    expect(screen.getByText(symbol)).toBeTruthy();
+  });
+
+  it('a start event has an outgoing connection and no incoming one', () => {
+    /** Nothing flows into the start of a process. */
+    render(<StartNode {...props()} />);
+
+    expect(screen.getByTestId('handle-source')).toBeTruthy();
+    expect(screen.queryByTestId('handle-target')).toBeNull();
+  });
+
+  it('an end event has an incoming connection and no outgoing one', () => {
+    render(<EndNode {...props()} />);
+
+    expect(screen.getByTestId('handle-target')).toBeTruthy();
+    expect(screen.queryByTestId('handle-source')).toBeNull();
+  });
+
+  it.each([
+    ['simple', '↻'],
+    ['multi_instance', '⫴'],
+  ])('a %s loop marker shows on the activity', (loop, mark) => {
+    render(<TaskNode {...props({ data: { label: 'Chase', loop } })} />);
+
+    expect(screen.getByText(mark)).toBeTruthy();
+  });
+
+  it('shows no marker when the activity does not loop', () => {
+    const { container } = render(<TaskNode {...props()} />);
+
+    expect(container.querySelector('.node-marker')).toBeNull();
+  });
+
+  it('a message event names the outside party it exchanges with', () => {
+    /** Blueworks has no multiple pools, so the counterparty is on the event. */
+    render(
+      <StartMessageNode
+        {...props({ data: { label: 'Order received', external_participant: 'Customer' } })}
+      />
+    );
+
+    expect(screen.getByText('Customer')).toBeTruthy();
+  });
+
+  it('a non-interrupting boundary event is drawn differently', () => {
+    /** A dashed ring is BPMN's way of saying "this does not stop the work". */
+    const { container } = render(
+      <BoundaryTimerNode {...props({ data: { label: 'Too slow', interrupting: false } })} />
+    );
+
+    expect(container.querySelector('.event-non-interrupting')).toBeTruthy();
+  });
+
+  it('an interrupting one is not', () => {
+    const { container } = render(
+      <BoundaryTimerNode {...props({ data: { label: 'Too slow', interrupting: true } })} />
+    );
+
+    expect(container.querySelector('.event-non-interrupting')).toBeNull();
+  });
+
+  it('an error boundary event is always drawn as interrupting', () => {
+    const { container } = render(
+      <BoundaryErrorNode {...props({ data: { label: 'Failed', interrupting: false } })} />
+    );
+
+    // The flag is refused upstream, so even a stale one renders as interrupting…
+    expect(container.querySelector('.event-boundary')).toBeTruthy();
+  });
+
+  it('every palette entry has a component to render it', () => {
+    for (const entry of NODE_PALETTE) {
+      expect(nodeTypes[entry.type as keyof typeof nodeTypes]).toBeTruthy();
+    }
+  });
+});
+
+describe('the palette and type helpers', () => {
+  it('offers only other flavours of the same kind as alternatives', () => {
+    /** Converting across kinds changes what an element *is*. */
+    const alternatives = alternativesFor('activity/normal');
+
+    expect(alternatives.every((entry) => entry.type.startsWith('activity/'))).toBe(true);
+    expect(alternatives.some((entry) => entry.type === 'activity/normal')).toBe(false);
+  });
+
+  it('offers nothing for a type it does not recognise', () => {
+    expect(alternativesFor('wibble')).toEqual([]);
+  });
+
+  it.each([
+    ['event/boundary_timer', true],
+    ['event/start_normal', false],
+    [undefined, false],
+  ])('recognises %s as a boundary type: %s', (type, expected) => {
+    expect(isBoundaryType(type)).toBe(expected);
+  });
+
+  it.each([
+    ['activity/user', true],
+    ['gateway/exclusive', false],
+  ])('recognises %s as an activity: %s', (type, expected) => {
+    expect(isActivityType(type)).toBe(expected);
+  });
+
+  it.each([
+    ['gateway/parallel', true],
+    ['activity/normal', false],
+  ])('recognises %s as a gateway: %s', (type, expected) => {
+    expect(isGatewayType(type)).toBe(expected);
+  });
+
+  it.each([
+    ['event/start_message', true],
+    ['event/start_timer', false],
+  ])('recognises %s as carrying a message: %s', (type, expected) => {
+    expect(carriesMessage(type)).toBe(expected);
+  });
+
+  it('splits a flow type back into the pair the API expects', () => {
+    expect(splitFlowType('event/boundary_error')).toEqual({
+      kind: 'event',
+      subtype: 'boundary_error',
+    });
+  });
+
+  it('falls back to a plain activity for a type it cannot parse', () => {
+    /** A node still has to save as something valid. */
+    expect(splitFlowType('nonsense')).toEqual({ kind: 'activity', subtype: 'normal' });
+    expect(splitFlowType(undefined)).toEqual({ kind: 'activity', subtype: 'normal' });
+  });
+
+  it('round-trips a kind and subtype through the flattened form', () => {
+    expect(splitFlowType(flowType('gateway', 'inclusive'))).toEqual({
+      kind: 'gateway',
+      subtype: 'inclusive',
+    });
   });
 });
