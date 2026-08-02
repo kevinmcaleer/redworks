@@ -102,6 +102,23 @@ describe('App routing when signed out', () => {
   });
 });
 
+describe('unknown addresses', () => {
+  it('explains rather than rendering a blank page', async () => {
+    renderAt('/organization');
+
+    expect(await screen.findByText('Page not found')).toBeTruthy();
+  });
+
+  it('does not demand a session first, since the address is wrong either way', async () => {
+    me.mockRejectedValue(new FakeApiError(401, 'Not authenticated'));
+
+    renderAt('/nonsense');
+
+    expect(await screen.findByText('Page not found')).toBeTruthy();
+    expect(screen.queryByText('Login page')).toBeNull();
+  });
+});
+
 describe('session check', () => {
   it('asks the server once on load, since the cookie is not readable', async () => {
     renderAt('/');

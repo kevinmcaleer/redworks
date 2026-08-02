@@ -24,6 +24,11 @@ import { useAuth } from '../hooks/useAuth';
 
 const ROLES: Role[] = ['editor', 'contributor', 'viewer'];
 
+/** "an editor", "a viewer". The role names are fixed, so first letter is enough. */
+function withArticle(role: string): string {
+  return `${'aeiou'.includes(role[0]) ? 'an' : 'a'} ${role}`;
+}
+
 function statusVariant(status: Invitation['status']): string {
   if (status === 'pending') return 'primary';
   if (status === 'accepted') return 'success';
@@ -165,7 +170,7 @@ function Admin() {
                             organizationsApi.updateMember(member.user_id, {
                               role: e.target.value as Role,
                             }),
-                          `${member.email} is now a ${e.target.value}`
+                          `${member.email} is now ${withArticle(e.target.value)}`
                         )
                       }
                     >

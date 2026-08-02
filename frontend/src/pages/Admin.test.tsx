@@ -129,6 +129,16 @@ describe('Admin page', () => {
     );
   });
 
+  it('agrees the article with the role name', async () => {
+    renderAdmin();
+
+    fireEvent.change(await screen.findByLabelText(/role for colleague/i), {
+      target: { value: 'editor' },
+    });
+
+    expect(await screen.findByText(/is now an editor/i)).toBeTruthy();
+  });
+
   it('reloads after a change, so the table shows the server’s truth', async () => {
     renderAdmin();
     await screen.findByText('Colleague');

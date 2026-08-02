@@ -14,6 +14,7 @@ import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import Admin from './pages/Admin';
 import AcceptInvite from './pages/AcceptInvite';
+import NotFound from './pages/NotFound';
 
 function App() {
   return (
@@ -39,6 +40,10 @@ function App() {
               </Route>
             </Route>
           </Route>
+
+          {/* Outside RequireAuth: a wrong address is not a reason to demand a
+              session first. */}
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

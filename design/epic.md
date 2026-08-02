@@ -300,6 +300,17 @@ invitation deliberately creates no personal organization: it would be the
 earliest membership and therefore the one every request resolves to, making
 acceptance appear to work while changing nothing.
 
+Role and status changes take effect on the subject's **next request** — they
+are read from the database per request rather than baked into the session
+token, so an access token issued minutes earlier carries no stale authority.
+Verified against a live session: the same cookies that were refused a write as
+a viewer succeeded once the role was changed in the admin page, and stopped
+authenticating at all the moment the account was deactivated.
+
+The admin page reloads from the server after every change rather than trusting
+its own optimistic state, so a refused change — demoting the last
+administrator, say — leaves the table showing what is actually true.
+
 ### Identity
 
 The first person to register **claims the placeholder** seeded by migration

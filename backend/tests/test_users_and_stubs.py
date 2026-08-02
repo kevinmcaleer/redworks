@@ -41,21 +41,35 @@ async def test_update_current_user_rejects_overlong_name(client):
     assert response.status_code == 422
 
 
+def _declared_routes() -> list[tuple[str, str]]:
+    """Every declared endpoint, as (METHOD, path).
+
+    Read from the OpenAPI schema rather than by walking ``app.routes``.
+    FastAPI 0.141 stopped flattening included routers into that list, so the
+    walk this replaces started returning nothing — and the guards below then
+    passed by finding nothing, which is worse than failing.
+    """
+    return sorted(
+        (method.upper(), path)
+        for path, operations in app.openapi()["paths"].items()
+        for method in operations
+    )
+
+
 def _deferred_routes() -> list[tuple[str, str]]:
-    """Every route belonging to a router that is not implemented yet.
+    """Every endpoint belonging to a router that is not implemented yet.
 
     Auth left this list in Roadmap 03 (#23) and organizations in Roadmap 04
     (#24); teams follow with spaces in Roadmap 14 (#34).
     """
-    prefixes = ("/api/teams",)
-    routes = []
-    for route in app.routes:
-        if not hasattr(route, "methods"):
-            continue
-        if route.path.startswith(prefixes):
-            method = sorted(route.methods - {"HEAD", "OPTIONS"})[0]
-            routes.append((method, route.path))
-    return sorted(routes)
+    return [
+        route for route in _declared_routes() if route[1].startswith("/api/teams")
+    ]
+
+
+def test_the_route_walk_sees_implemented_endpoints():
+    """Everything below is vacuous if the walk finds nothing."""
+    assert ("GET", "/api/maps") in _declared_routes()
 
 
 def test_deferred_routers_are_all_declared():
