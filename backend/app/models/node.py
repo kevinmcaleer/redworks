@@ -1,14 +1,16 @@
 import uuid
 from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import Float, ForeignKey, String, Text, text
+from sqlalchemy import Float, ForeignKey, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.models import node_kinds
 from app.models.base import UUIDMixin, TimestampMixin
 
 if TYPE_CHECKING:
+    from app.models.milestone import Milestone
     from app.models.process_map import ProcessMap
     from app.models.swimlane import Swimlane
     from app.models.improvement import ImprovementArea
@@ -23,13 +25,37 @@ class Node(Base, UUIDMixin, TimestampMixin):
     swimlane_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("swimlanes.id"), nullable=True, index=True
     )
+    milestone_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        # A deleted milestone leaves its activities behind, unassigned. Losing
+        # the work because the stage it sat in was dragged away would be a
+        # surprising amount of damage for one gesture.
+        ForeignKey("milestones.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    parent_node_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        # A child is a step *of* its parent, so it has no meaning without it.
+        ForeignKey("nodes.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     linked_map_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("process_maps.id"), nullable=True
     )
 
-    type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    subtype: Mapped[str] = mapped_column(String(50), nullable=False)
     label: Mapped[str | None] = mapped_column(String(500), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Position within its milestone and parent, for the discovery map and the
+    # outline. Distinct from position_x/y, which are diagram coordinates: the
+    # same activity is third in its milestone *and* somewhere on a canvas.
+    order_index: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
 
     position_x: Mapped[float] = mapped_column(Float, nullable=False)
     position_y: Mapped[float] = mapped_column(Float, nullable=False)
@@ -44,5 +70,15 @@ class Node(Base, UUIDMixin, TimestampMixin):
         back_populates="nodes", foreign_keys=[map_id]
     )
     swimlane: Mapped[Optional["Swimlane"]] = relationship(back_populates="nodes")
+    milestone: Mapped[Optional["Milestone"]] = relationship(back_populates="nodes")
+    parent: Mapped[Optional["Node"]] = relationship(
+        back_populates="children", remote_side="Node.id"
+    )
+    children: Mapped[list["Node"]] = relationship(back_populates="parent")
     linked_map: Mapped[Optional["ProcessMap"]] = relationship(foreign_keys=[linked_map_id])
     improvement_areas: Mapped[list["ImprovementArea"]] = relationship(back_populates="node")
+
+    @property
+    def is_activity(self) -> bool:
+        """Whether the discovery map shows this node. See ``node_kinds``."""
+        return node_kinds.is_activity(self.kind)

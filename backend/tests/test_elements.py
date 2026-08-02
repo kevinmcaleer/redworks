@@ -9,7 +9,7 @@ pytestmark = requires_db
 
 
 async def make_node(client, map_id, label="Task", **extra) -> dict:
-    body = {"type": "task", "label": label, "position_x": 0, "position_y": 0}
+    body = {"kind": "activity", "subtype": "normal", "label": label, "position_x": 0, "position_y": 0}
     body.update(extra)
     response = await client.post(f"/api/maps/{map_id}/nodes", json=body)
     assert response.status_code == 201, response.text
@@ -20,6 +20,14 @@ async def make_lane(client, map_id, name="Finance", **extra) -> dict:
     body = {"name": name}
     body.update(extra)
     response = await client.post(f"/api/maps/{map_id}/swimlanes", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+async def make_milestone(client, map_id, name="Capture", **extra) -> dict:
+    body = {"name": name}
+    body.update(extra)
+    response = await client.post(f"/api/maps/{map_id}/milestones", json=body)
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -96,6 +104,77 @@ async def test_swimlane_of_other_map_404s(client, process_map, db_session):
     assert response.status_code == 404
 
 
+# -------------------------------------------------------------- milestones
+
+
+async def test_create_and_list_milestones(client, process_map):
+    await make_milestone(client, process_map.id, "Fulfil", order_index=1)
+    await make_milestone(client, process_map.id, "Capture", order_index=0)
+
+    response = await client.get(f"/api/maps/{process_map.id}/milestones")
+
+    assert response.status_code == 200
+    assert [m["name"] for m in response.json()] == ["Capture", "Fulfil"]
+
+
+async def test_update_milestone(client, process_map):
+    created = await make_milestone(client, process_map.id)
+
+    response = await client.put(
+        f"/api/maps/{process_map.id}/milestones/{created['id']}",
+        json={"name": "Renamed", "color": "#ff0000"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Renamed"
+    assert response.json()["color"] == "#ff0000"
+
+
+async def test_delete_milestone_unassigns_its_activities(client, process_map):
+    """A stage going away must not take the work in it."""
+    created = await make_milestone(client, process_map.id)
+    node = await make_node(client, process_map.id, milestone_id=created["id"])
+
+    response = await client.delete(
+        f"/api/maps/{process_map.id}/milestones/{created['id']}"
+    )
+
+    assert response.status_code == 204
+    nodes = (await client.get(f"/api/maps/{process_map.id}/nodes")).json()
+    assert [n["id"] for n in nodes] == [node["id"]]
+    assert nodes[0]["milestone_id"] is None
+
+
+async def test_a_node_cannot_join_a_milestone_on_another_map(
+    client, process_map, db_session
+):
+    from app.api.deps import SYSTEM_ORG_ID
+    from app.models import ProcessMap
+
+    other = ProcessMap(
+        id=uuid.uuid4(),
+        organization_id=SYSTEM_ORG_ID,
+        created_by=process_map.created_by,
+        name="Other map",
+    )
+    db_session.add(other)
+    await db_session.flush()
+    stranger = await make_milestone(client, other.id)
+
+    response = await client.post(
+        f"/api/maps/{process_map.id}/nodes",
+        json={
+            "kind": "activity",
+            "subtype": "normal",
+            "position_x": 0,
+            "position_y": 0,
+            "milestone_id": stranger["id"],
+        },
+    )
+
+    assert response.status_code == 404
+
+
 # ------------------------------------------------------------------- nodes
 
 
@@ -133,7 +212,7 @@ async def test_create_node_rejects_lane_from_another_map(
     response = await client.post(
         f"/api/maps/{process_map.id}/nodes",
         json={
-            "type": "task",
+            "kind": "activity", "subtype": "normal",
             "position_x": 0,
             "position_y": 0,
             "swimlane_id": foreign_lane["id"],
@@ -173,7 +252,7 @@ async def test_delete_node_removes_attached_edges(client, process_map):
 
 async def test_node_missing_required_position_is_rejected(client, process_map):
     response = await client.post(
-        f"/api/maps/{process_map.id}/nodes", json={"type": "task"}
+        f"/api/maps/{process_map.id}/nodes", json={"kind": "activity", "subtype": "normal"}
     )
 
     assert response.status_code == 422
@@ -188,6 +267,59 @@ async def test_unknown_node_404s(client, process_map):
     response = await client.put(
         f"/api/maps/{process_map.id}/nodes/{uuid.uuid4()}", json={"label": "x"}
     )
+    assert response.status_code == 404
+
+
+async def test_an_unknown_kind_subtype_pair_is_refused(client, process_map):
+    """Reads tolerate a future vocabulary; writes do not tolerate a typo."""
+    response = await client.post(
+        f"/api/maps/{process_map.id}/nodes",
+        json={
+            "kind": "gateway",
+            "subtype": "normal",
+            "position_x": 0,
+            "position_y": 0,
+        },
+    )
+
+    assert response.status_code == 422
+    assert "exclusive" in response.text, "the message should say what is allowed"
+
+
+async def test_a_node_cannot_be_its_own_parent(client, process_map):
+    """A cycle here is one the outline would recurse through forever."""
+    node = await make_node(client, process_map.id)
+
+    response = await client.put(
+        f"/api/maps/{process_map.id}/nodes/{node['id']}",
+        json={"parent_node_id": node["id"]},
+    )
+
+    assert response.status_code == 422
+
+
+async def test_nesting_a_node_under_one_from_another_map_404s(
+    client, process_map, db_session
+):
+    from app.api.deps import SYSTEM_ORG_ID
+    from app.models import ProcessMap
+
+    other = ProcessMap(
+        id=uuid.uuid4(),
+        organization_id=SYSTEM_ORG_ID,
+        created_by=process_map.created_by,
+        name="Other map for parents",
+    )
+    db_session.add(other)
+    await db_session.flush()
+    stranger = await make_node(client, other.id)
+    node = await make_node(client, process_map.id)
+
+    response = await client.put(
+        f"/api/maps/{process_map.id}/nodes/{node['id']}",
+        json={"parent_node_id": stranger["id"]},
+    )
+
     assert response.status_code == 404
 
 

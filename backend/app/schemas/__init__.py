@@ -2,6 +2,7 @@
 
 from app.schemas.canvas import (
     CanvasEdge,
+    CanvasMilestone,
     CanvasNode,
     CanvasRead,
     CanvasSave,
@@ -10,12 +11,21 @@ from app.schemas.canvas import (
     EdgeCreate,
     EdgeRead,
     EdgeUpdate,
+    MilestoneCreate,
+    MilestoneRead,
+    MilestoneUpdate,
     NodeCreate,
     NodeRead,
     NodeUpdate,
     SwimlaneCreate,
     SwimlaneRead,
     SwimlaneUpdate,
+)
+from app.schemas.discovery import (
+    DiscoveryActivity,
+    DiscoveryMilestone,
+    DiscoveryRead,
+    DiscoverySave,
 )
 from app.schemas.common import ORMModel
 from app.schemas.process_map import (
@@ -27,15 +37,23 @@ from app.schemas.process_map import (
 
 __all__ = [
     "CanvasEdge",
+    "CanvasMilestone",
     "CanvasNode",
     "CanvasRead",
     "CanvasSave",
     "CanvasSaveResult",
     "CanvasSwimlane",
+    "DiscoveryActivity",
+    "DiscoveryMilestone",
+    "DiscoveryRead",
+    "DiscoverySave",
     "EdgeCreate",
     "EdgeRead",
     "EdgeUpdate",
     "MapStatus",
+    "MilestoneCreate",
+    "MilestoneRead",
+    "MilestoneUpdate",
     "NodeCreate",
     "NodeRead",
     "NodeUpdate",

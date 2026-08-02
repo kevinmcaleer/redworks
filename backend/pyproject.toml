@@ -48,6 +48,11 @@ testpaths = ["tests"]
 [tool.coverage.run]
 source = ["app"]
 branch = true
+# SQLAlchemy's async bridge runs sync code inside greenlets. Without this,
+# coverage's tracer does not follow the switch and reports lines that plainly
+# executed as missed — which understated the total by about ten points and
+# would eventually have someone writing tests for code already covered.
+concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
 fail_under = 80

@@ -40,11 +40,11 @@ async def test_map_element_counts_runs_against_the_schema(
             "nodes": [
                 {
                     "local_id": "a",
-                    "type": "start",
+                    "kind": "event", "subtype": "start_normal",
                     "position_x": 0,
                     "position_y": 0,
                 },
-                {"local_id": "b", "type": "end", "position_x": 1, "position_y": 0},
+                {"local_id": "b", "kind": "event", "subtype": "end_normal", "position_x": 1, "position_y": 0},
             ],
             "edges": [
                 {"local_id": "e", "source_local_id": "a", "target_local_id": "b"}

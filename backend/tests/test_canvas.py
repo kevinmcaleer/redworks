@@ -17,7 +17,7 @@ def canvas_payload(version: int = 1) -> dict:
         "nodes": [
             {
                 "local_id": "n1",
-                "type": "start",
+                "kind": "event", "subtype": "start_normal",
                 "label": "Begin",
                 "position_x": 0,
                 "position_y": 0,
@@ -25,7 +25,7 @@ def canvas_payload(version: int = 1) -> dict:
             },
             {
                 "local_id": "n2",
-                "type": "task",
+                "kind": "activity", "subtype": "normal",
                 "label": "Review",
                 "position_x": 200,
                 "position_y": 0,
@@ -93,7 +93,7 @@ async def test_second_save_replaces_rather_than_appends(client, process_map):
     replacement["nodes"] = [
         {
             "local_id": "only",
-            "type": "task",
+            "kind": "activity", "subtype": "normal",
             "label": "Only One",
             "position_x": 5,
             "position_y": 5,
@@ -172,10 +172,126 @@ async def test_empty_canvas_save_clears_everything(client, process_map):
     assert canvas["swimlanes"] == []
 
 
+def reloaded_payload(canvas: dict, version: int) -> dict:
+    """What a client sends back after loading — persisted ids as local ids.
+
+    This is the shape ``canvasMapper.toSavePayload`` produces, and the reason
+    a save can match elements by identity instead of recreating them.
+    """
+    return {
+        "version": version,
+        "swimlanes": [
+            {
+                "local_id": lane["id"],
+                "name": lane["name"],
+                "order_index": lane["order_index"],
+            }
+            for lane in canvas["swimlanes"]
+        ],
+        "nodes": [
+            {
+                "local_id": node["id"],
+                "kind": node["kind"],
+                "subtype": node["subtype"],
+                "label": node["label"],
+                "position_x": node["position_x"],
+                "position_y": node["position_y"],
+            }
+            for node in canvas["nodes"]
+        ],
+        "edges": [
+            {
+                "local_id": edge["id"],
+                "source_local_id": edge["source_node_id"],
+                "target_local_id": edge["target_node_id"],
+                "label": edge["label"],
+            }
+            for edge in canvas["edges"]
+        ],
+    }
+
+
+async def test_resaving_a_loaded_canvas_keeps_every_id(client, process_map):
+    """Ids must survive a round trip, or anything referencing a node breaks.
+
+    The discovery map holds the same nodes; if a diagram save reassigned their
+    ids, every activity would fall out of its milestone.
+    """
+    await client.put(f"/api/maps/{process_map.id}/canvas", json=canvas_payload())
+    before = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+
+    await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=reloaded_payload(before, version=2)
+    )
+
+    after = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    assert [n["id"] for n in after["nodes"]] == [n["id"] for n in before["nodes"]]
+    assert [e["id"] for e in after["edges"]] == [e["id"] for e in before["edges"]]
+    assert [s["id"] for s in after["swimlanes"]] == [s["id"] for s in before["swimlanes"]]
+
+
+async def test_resaving_keeps_an_improvement_area_attached(
+    client, process_map, db_session
+):
+    """The anchor survives too — detaching it was only ever damage control."""
+    await client.put(f"/api/maps/{process_map.id}/canvas", json=canvas_payload())
+    canvas = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    node_id = uuid.UUID(canvas["nodes"][0]["id"])
+    db_session.add(
+        ImprovementArea(
+            id=uuid.uuid4(),
+            map_id=process_map.id,
+            node_id=node_id,
+            created_by=process_map.created_by,
+            title="Too slow",
+        )
+    )
+    await db_session.flush()
+
+    await client.put(
+        f"/api/maps/{process_map.id}/canvas", json=reloaded_payload(canvas, version=2)
+    )
+
+    area = await db_session.scalar(
+        select(ImprovementArea).where(ImprovementArea.map_id == process_map.id)
+    )
+    await db_session.refresh(area)
+    assert area.node_id == node_id, "the flagged node still exists, so the anchor holds"
+
+
+async def test_reordering_swimlanes_is_allowed_despite_the_unique_index(
+    client, process_map
+):
+    """Two lanes swap indices, which passes through a duplicate on the way.
+
+    The constraint is deferred to commit precisely so this is legal.
+    """
+    await client.put(
+        f"/api/maps/{process_map.id}/canvas",
+        json={
+            "version": 1,
+            "swimlanes": [
+                {"local_id": "a", "name": "Finance", "order_index": 0},
+                {"local_id": "b", "name": "Legal", "order_index": 1},
+            ],
+        },
+    )
+    canvas = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    swapped = reloaded_payload(canvas, version=2)
+    swapped["swimlanes"][0]["order_index"] = 1
+    swapped["swimlanes"][1]["order_index"] = 0
+
+    response = await client.put(f"/api/maps/{process_map.id}/canvas", json=swapped)
+
+    assert response.status_code == 200, response.text
+    after = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    assert [lane["name"] for lane in after["swimlanes"]] == ["Legal", "Finance"]
+
+
 async def test_save_preserves_improvement_areas_by_detaching_them(
     client, process_map, db_session
 ):
-    """A routine save must not destroy a user's flagged problem."""
+    """A node genuinely deleted takes its anchor to map level, not with it."""
     save = await client.put(
         f"/api/maps/{process_map.id}/canvas", json=canvas_payload()
     )

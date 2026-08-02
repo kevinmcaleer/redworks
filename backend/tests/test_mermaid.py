@@ -4,22 +4,37 @@ Mirrors frontend/src/utils/mermaidGenerator.test.ts — the two implementations
 must agree, and these are the tests that catch it if they drift.
 """
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 
-from app.models import Edge, Node
-from app.services.mermaid import escape_label, generate_mermaid
+from app.models import Edge, Milestone, Node, node_kinds
+from app.services.mermaid import (
+    escape_label,
+    generate_discovery_mermaid,
+    generate_mermaid,
+)
 from tests.conftest import requires_db
 
 
-def node(node_type: str, label: str | None = None) -> Node:
+def node(node_type: str, label: str | None = None, **outline) -> Node:
+    """Build a node from a pre-005 type name, which reads better in a shape test.
+
+    ``node_kinds.from_legacy_type`` is the same translation migration 005
+    applies, so the shape table below stays comparable with the one the old
+    single-column vocabulary produced.
+    """
+    kind, subtype = node_kinds.from_legacy_type(node_type)
     return Node(
         id=uuid.uuid4(),
         map_id=uuid.uuid4(),
-        type=node_type,
+        kind=kind,
+        subtype=subtype,
         label=label,
         position_x=0,
         position_y=0,
+        created_at=datetime(2026, 8, 2, tzinfo=timezone.utc),
+        **outline,
     )
 
 
@@ -146,14 +161,14 @@ async def test_mermaid_endpoint_renders_saved_canvas(client, process_map):
             "nodes": [
                 {
                     "local_id": "a",
-                    "type": "start",
+                    "kind": "event", "subtype": "start_normal",
                     "label": "Go",
                     "position_x": 0,
                     "position_y": 0,
                 },
                 {
                     "local_id": "b",
-                    "type": "task",
+                    "kind": "activity", "subtype": "normal",
                     "label": "Do | it",
                     "position_x": 1,
                     "position_y": 0,
@@ -185,3 +200,88 @@ async def test_mermaid_endpoint_on_unknown_map_404s(client):
     response = await client.get(f"/api/maps/{uuid.uuid4()}/mermaid")
 
     assert response.status_code == 404
+
+
+# ------------------------------------------------------------ discovery map
+
+
+def stage(name: str, order_index: int = 0) -> Milestone:
+    return Milestone(
+        id=uuid.uuid4(),
+        map_id=uuid.uuid4(),
+        name=name,
+        order_index=order_index,
+        created_at=datetime(2026, 8, 2, tzinfo=timezone.utc),
+    )
+
+
+def test_an_empty_discovery_map_is_just_a_header():
+    assert generate_discovery_mermaid([], []) == "flowchart TB"
+
+
+def test_a_milestone_becomes_a_subgraph_holding_its_activities():
+    capture = stage("Capture")
+    first = node("task", "Take the order", milestone_id=capture.id, order_index=0)
+    second = node("task", "Check stock", milestone_id=capture.id, order_index=1)
+
+    output = generate_discovery_mermaid([capture], [first, second])
+
+    assert output == "\n".join(
+        [
+            "flowchart TB",
+            '  subgraph m1["Capture"]',
+            '    a1["Take the order"]',
+            '    a2["Check stock"]',
+            "  end",
+        ]
+    )
+
+
+def test_children_are_indented_under_their_parent():
+    capture = stage("Capture")
+    parent = node("task", "Pack", milestone_id=capture.id)
+    child = node(
+        "task", "Print label", milestone_id=capture.id, parent_node_id=parent.id
+    )
+
+    output = generate_discovery_mermaid([capture], [parent, child])
+
+    assert '    a1["Pack"]' in output
+    assert '      a2["Print label"]' in output
+
+
+def test_milestones_render_in_their_stated_order():
+    output = generate_discovery_mermaid([stage("Second", 1), stage("First", 0)], [])
+
+    assert output.index('"First"') < output.index('"Second"')
+
+
+def test_gateways_and_events_stay_out_of_the_discovery_map():
+    """It is a list of work, so only work appears on it."""
+    capture = stage("Capture")
+    output = generate_discovery_mermaid(
+        [capture],
+        [
+            node("task", "Real work", milestone_id=capture.id),
+            node("decision", "Approved?", milestone_id=capture.id),
+            node("start", "Begin", milestone_id=capture.id),
+        ],
+    )
+
+    assert '"Real work"' in output
+    assert "Approved?" not in output
+    assert "Begin" not in output
+
+
+def test_activities_in_no_milestone_are_shown_rather_than_dropped():
+    """They exist; leaving them out of the picture would hide real work."""
+    output = generate_discovery_mermaid([stage("Capture")], [node("task", "Loose")])
+
+    assert '  subgraph unassigned["Unassigned"]' in output
+    assert '    a1["Loose"]' in output
+
+
+def test_a_milestone_name_with_a_quote_does_not_break_the_diagram():
+    output = generate_discovery_mermaid([stage('The "urgent" path')], [])
+
+    assert "The 'urgent' path" in output

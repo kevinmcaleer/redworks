@@ -12,11 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_owned_map, get_writable_map
 from app.database import get_db
-from app.models import Edge, ImprovementArea, Node, ProcessMap, Swimlane
+from app.models import Edge, ImprovementArea, Milestone, Node, ProcessMap, Swimlane
 from app.schemas import (
     EdgeCreate,
     EdgeRead,
     EdgeUpdate,
+    MilestoneCreate,
+    MilestoneRead,
+    MilestoneUpdate,
     NodeCreate,
     NodeRead,
     NodeUpdate,
@@ -52,6 +55,29 @@ async def _validate_node_refs(
             await _get_child(db, Node, node_id, map_id)
 
 
+async def _validate_placement(
+    db: AsyncSession,
+    map_id: uuid.UUID,
+    payload: NodeCreate | NodeUpdate,
+    node_id: uuid.UUID | None = None,
+) -> None:
+    """Check that a node's lane, milestone and parent are on this map.
+
+    Without the parent check a node could be made its own parent, or a child of
+    a node on another map — a cycle the outline would then recurse through.
+    """
+    if payload.swimlane_id is not None:
+        await _get_child(db, Swimlane, payload.swimlane_id, map_id)
+    if payload.milestone_id is not None:
+        await _get_child(db, Milestone, payload.milestone_id, map_id)
+    if payload.parent_node_id is not None:
+        if payload.parent_node_id == node_id:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "A node cannot be its own parent"
+            )
+        await _get_child(db, Node, payload.parent_node_id, map_id)
+
+
 # --------------------------------------------------------------- swimlanes
 
 
@@ -63,7 +89,7 @@ async def list_swimlanes(
     lanes = await db.scalars(
         select(Swimlane)
         .where(Swimlane.map_id == process_map.id)
-        .order_by(Swimlane.order_index, Swimlane.created_at)
+        .order_by(Swimlane.order_index, Swimlane.created_at, Swimlane.id)
     )
     return list(lanes)
 
@@ -115,6 +141,71 @@ async def delete_swimlane(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+# -------------------------------------------------------------- milestones
+
+
+@router.get("/{map_id}/milestones", response_model=list[MilestoneRead])
+async def list_milestones(
+    process_map: ProcessMap = Depends(get_owned_map),
+    db: AsyncSession = Depends(get_db),
+) -> list[Milestone]:
+    milestones = await db.scalars(
+        select(Milestone)
+        .where(Milestone.map_id == process_map.id)
+        .order_by(Milestone.order_index, Milestone.created_at, Milestone.id)
+    )
+    return list(milestones)
+
+
+@router.post(
+    "/{map_id}/milestones",
+    response_model=MilestoneRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_milestone(
+    payload: MilestoneCreate,
+    process_map: ProcessMap = Depends(get_writable_map),
+    db: AsyncSession = Depends(get_db),
+) -> Milestone:
+    milestone = Milestone(map_id=process_map.id, **payload.model_dump())
+    db.add(milestone)
+    await db.flush()
+    return milestone
+
+
+@router.put("/{map_id}/milestones/{milestone_id}", response_model=MilestoneRead)
+async def update_milestone(
+    milestone_id: uuid.UUID,
+    payload: MilestoneUpdate,
+    process_map: ProcessMap = Depends(get_writable_map),
+    db: AsyncSession = Depends(get_db),
+) -> Milestone:
+    milestone = await _get_child(db, Milestone, milestone_id, process_map.id)
+    _apply(milestone, payload)
+    await db.flush()
+    await db.refresh(milestone)
+    return milestone
+
+
+@router.delete(
+    "/{map_id}/milestones/{milestone_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_milestone(
+    milestone_id: uuid.UUID,
+    process_map: ProcessMap = Depends(get_writable_map),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    milestone = await _get_child(db, Milestone, milestone_id, process_map.id)
+    # Activities outlive the stage they sat in; they become unassigned. The FK
+    # would do this on its own, but doing it here keeps the session's copies of
+    # those rows honest.
+    for node in await db.scalars(select(Node).where(Node.milestone_id == milestone.id)):
+        node.milestone_id = None
+    await db.flush()
+    await db.delete(milestone)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 # ------------------------------------------------------------------- nodes
 
 
@@ -124,7 +215,7 @@ async def list_nodes(
     db: AsyncSession = Depends(get_db),
 ) -> list[Node]:
     nodes = await db.scalars(
-        select(Node).where(Node.map_id == process_map.id).order_by(Node.created_at)
+        select(Node).where(Node.map_id == process_map.id).order_by(Node.created_at, Node.id)
     )
     return list(nodes)
 
@@ -137,8 +228,7 @@ async def create_node(
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Node:
-    if payload.swimlane_id is not None:
-        await _get_child(db, Swimlane, payload.swimlane_id, process_map.id)
+    await _validate_placement(db, process_map.id, payload)
     node = Node(map_id=process_map.id, **payload.model_dump())
     db.add(node)
     await db.flush()
@@ -153,8 +243,7 @@ async def update_node(
     db: AsyncSession = Depends(get_db),
 ) -> Node:
     node = await _get_child(db, Node, node_id, process_map.id)
-    if payload.swimlane_id is not None:
-        await _get_child(db, Swimlane, payload.swimlane_id, process_map.id)
+    await _validate_placement(db, process_map.id, payload, node_id=node_id)
     _apply(node, payload)
     await db.flush()
     await db.refresh(node)
@@ -193,7 +282,7 @@ async def list_edges(
     db: AsyncSession = Depends(get_db),
 ) -> list[Edge]:
     edges = await db.scalars(
-        select(Edge).where(Edge.map_id == process_map.id).order_by(Edge.created_at)
+        select(Edge).where(Edge.map_id == process_map.id).order_by(Edge.created_at, Edge.id)
     )
     return list(edges)
 

@@ -125,7 +125,7 @@ async def test_delete_map_removes_its_canvas(client, process_map, db_session):
 
     await client.post(
         f"/api/maps/{process_map.id}/nodes",
-        json={"type": "task", "label": "A", "position_x": 0, "position_y": 0},
+        json={"kind": "activity", "subtype": "normal", "label": "A", "position_x": 0, "position_y": 0},
     )
 
     await client.delete(f"/api/maps/{process_map.id}")

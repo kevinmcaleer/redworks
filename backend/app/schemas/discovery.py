@@ -1,0 +1,93 @@
+"""The discovery map: a process as milestones and the activities under them.
+
+The same activities the process diagram holds, seen as an outline rather than a
+graph. Only ``kind == activity`` nodes appear here — gateways and events belong
+to the diagram, which is why saving an outline may not delete them.
+
+Order is positional. The client sends the lists in the order it displays and
+the server derives ``order_index`` from that, so there is no way for the two to
+disagree about what "third" means.
+"""
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.models import node_kinds
+
+# A guard, not a design limit. Real processes nest two or three deep; anything
+# approaching this is a runaway client, and recursion has to stop somewhere
+# before it stops in the database driver.
+MAX_DEPTH = 10
+
+
+class DiscoveryActivity(BaseModel):
+    """One activity, with the activities that are steps of it.
+
+    ``id`` absent means new. Present means "this existing node, moved and
+    relabelled as described" — which is how a save keeps diagram positions and
+    edges that the outline knows nothing about.
+    """
+
+    id: uuid.UUID | None = None
+    label: str = Field(default="", max_length=500)
+    description: str | None = None
+    subtype: str = Field(default=node_kinds.NORMAL, max_length=50)
+    linked_map_id: uuid.UUID | None = None
+    data: dict = Field(default_factory=dict)
+    children: list["DiscoveryActivity"] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_subtype(self) -> "DiscoveryActivity":
+        if not node_kinds.is_valid(node_kinds.ACTIVITY, self.subtype):
+            allowed = ", ".join(node_kinds.SUBTYPES[node_kinds.ACTIVITY])
+            raise ValueError(f"{self.subtype!r} is not an activity subtype. Allowed: {allowed}")
+        return self
+
+
+class DiscoveryMilestone(BaseModel):
+    id: uuid.UUID | None = None
+    name: str = Field(default="", max_length=255)
+    color: str | None = Field(default=None, max_length=7)
+    activities: list[DiscoveryActivity] = Field(default_factory=list)
+
+
+def _depth(activities: list[DiscoveryActivity], level: int = 1) -> int:
+    if not activities:
+        return level - 1
+    return max(_depth(child.children, level + 1) for child in activities)
+
+
+class DiscoverySave(BaseModel):
+    version: int = Field(
+        ge=1,
+        description="Version the client last read. A mismatch means someone "
+        "else saved first and the request is rejected with 409.",
+    )
+    milestones: list[DiscoveryMilestone] = Field(default_factory=list)
+    unassigned: list[DiscoveryActivity] = Field(
+        default_factory=list,
+        description="Activities in no milestone — usually ones added on the "
+        "diagram. They are sent back so a save cannot silently delete work "
+        "the outline never showed.",
+    )
+
+    @model_validator(mode="after")
+    def _validate_depth(self) -> "DiscoverySave":
+        deepest = max(
+            [_depth(m.activities) for m in self.milestones] + [_depth(self.unassigned)],
+            default=0,
+        )
+        if deepest > MAX_DEPTH:
+            raise ValueError(f"Activities are nested {deepest} deep; the limit is {MAX_DEPTH}")
+        return self
+
+
+class DiscoveryRead(BaseModel):
+    """The outline as stored. Every id is populated."""
+
+    map_id: uuid.UUID
+    version: int
+    milestones: list[DiscoveryMilestone]
+    unassigned: list[DiscoveryActivity]
+    updated_at: datetime | None = None

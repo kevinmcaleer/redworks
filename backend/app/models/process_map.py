@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from app.models.team import Team
     from app.models.user import User
     from app.models.swimlane import Swimlane
+    from app.models.milestone import Milestone
     from app.models.node import Node
     from app.models.edge import Edge
     from app.models.improvement import ImprovementArea
@@ -53,6 +54,7 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     )
     creator: Mapped["User"] = relationship()
     swimlanes: Mapped[list["Swimlane"]] = relationship(back_populates="process_map")
+    milestones: Mapped[list["Milestone"]] = relationship(back_populates="process_map")
     nodes: Mapped[list["Node"]] = relationship(
         back_populates="process_map", foreign_keys="Node.map_id"
     )

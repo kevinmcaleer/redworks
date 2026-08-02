@@ -1,8 +1,9 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from app.models import node_kinds
 from app.schemas.common import ORMModel
 
 # ---------------------------------------------------------------- swimlanes
@@ -33,47 +34,112 @@ class SwimlaneRead(ORMModel):
     updated_at: datetime
 
 
+# --------------------------------------------------------------- milestones
+
+
+class MilestoneCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    color: str | None = Field(default=None, max_length=7)
+    order_index: int = 0
+
+
+class MilestoneUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    color: str | None = Field(default=None, max_length=7)
+    order_index: int | None = None
+
+
+class MilestoneRead(ORMModel):
+    id: uuid.UUID
+    map_id: uuid.UUID
+    name: str
+    color: str | None
+    order_index: int
+    created_at: datetime
+    updated_at: datetime
+
+
 # -------------------------------------------------------------------- nodes
 
 
+def _check_kind_and_subtype(kind: str | None, subtype: str | None) -> None:
+    """Reject a pair the vocabulary does not define.
+
+    Writes are strict while reads are not: a stored value from a future version
+    should still render (as a plain activity), but a typo arriving over the API
+    should be a 422 rather than a node nobody can see the shape of.
+    """
+    if kind is None and subtype is None:
+        return
+    if kind is None or subtype is None:
+        raise ValueError("kind and subtype must be given together")
+    if not node_kinds.is_valid(kind, subtype):
+        allowed = ", ".join(node_kinds.SUBTYPES.get(kind, ())) or "none"
+        raise ValueError(
+            f"{subtype!r} is not a subtype of {kind!r}. Allowed: {allowed}"
+        )
+
+
 class NodeCreate(BaseModel):
-    type: str = Field(min_length=1, max_length=50)
+    kind: str = Field(min_length=1, max_length=50)
+    subtype: str = Field(min_length=1, max_length=50)
     label: str | None = Field(default=None, max_length=500)
     description: str | None = None
     position_x: float
     position_y: float
     width: float | None = None
     height: float | None = None
+    order_index: int = 0
     swimlane_id: uuid.UUID | None = None
+    milestone_id: uuid.UUID | None = None
+    parent_node_id: uuid.UUID | None = None
     linked_map_id: uuid.UUID | None = None
     data: dict = Field(default_factory=dict)
 
+    @model_validator(mode="after")
+    def _validate_vocabulary(self) -> "NodeCreate":
+        _check_kind_and_subtype(self.kind, self.subtype)
+        return self
+
 
 class NodeUpdate(BaseModel):
-    type: str | None = Field(default=None, min_length=1, max_length=50)
+    kind: str | None = Field(default=None, min_length=1, max_length=50)
+    subtype: str | None = Field(default=None, min_length=1, max_length=50)
     label: str | None = Field(default=None, max_length=500)
     description: str | None = None
     position_x: float | None = None
     position_y: float | None = None
     width: float | None = None
     height: float | None = None
+    order_index: int | None = None
     swimlane_id: uuid.UUID | None = None
+    milestone_id: uuid.UUID | None = None
+    parent_node_id: uuid.UUID | None = None
     linked_map_id: uuid.UUID | None = None
     data: dict | None = None
+
+    @model_validator(mode="after")
+    def _validate_vocabulary(self) -> "NodeUpdate":
+        _check_kind_and_subtype(self.kind, self.subtype)
+        return self
 
 
 class NodeRead(ORMModel):
     id: uuid.UUID
     map_id: uuid.UUID
     swimlane_id: uuid.UUID | None
+    milestone_id: uuid.UUID | None
+    parent_node_id: uuid.UUID | None
     linked_map_id: uuid.UUID | None
-    type: str
+    kind: str
+    subtype: str
     label: str | None
     description: str | None
     position_x: float
     position_y: float
     width: float | None
     height: float | None
+    order_index: int
     data: dict
     created_at: datetime
     updated_at: datetime
@@ -129,6 +195,16 @@ class CanvasNode(NodeCreate):
         description="Local id of a swimlane in this same payload. Takes "
         "precedence over swimlane_id.",
     )
+    milestone_local_id: str | None = Field(
+        default=None,
+        description="Local id of a milestone in this same payload. Takes "
+        "precedence over milestone_id.",
+    )
+    parent_local_id: str | None = Field(
+        default=None,
+        description="Local id of this node's parent in the outline, in this "
+        "same payload. Takes precedence over parent_node_id.",
+    )
 
 
 class CanvasEdge(BaseModel):
@@ -144,6 +220,10 @@ class CanvasSwimlane(SwimlaneCreate):
     local_id: str = Field(min_length=1)
 
 
+class CanvasMilestone(MilestoneCreate):
+    local_id: str = Field(min_length=1)
+
+
 class CanvasSave(BaseModel):
     version: int = Field(
         ge=1,
@@ -151,6 +231,7 @@ class CanvasSave(BaseModel):
         "else saved first and the request is rejected with 409.",
     )
     swimlanes: list[CanvasSwimlane] = Field(default_factory=list)
+    milestones: list[CanvasMilestone] = Field(default_factory=list)
     nodes: list[CanvasNode] = Field(default_factory=list)
     edges: list[CanvasEdge] = Field(default_factory=list)
 
@@ -160,6 +241,9 @@ class CanvasSaveResult(BaseModel):
     version: int = Field(description="The new version after this save.")
     swimlane_ids: dict[str, uuid.UUID] = Field(
         description="local_id -> persisted id"
+    )
+    milestone_ids: dict[str, uuid.UUID] = Field(
+        default_factory=dict, description="local_id -> persisted id"
     )
     node_ids: dict[str, uuid.UUID] = Field(description="local_id -> persisted id")
     edge_ids: dict[str, uuid.UUID] = Field(description="local_id -> persisted id")
@@ -171,5 +255,6 @@ class CanvasRead(BaseModel):
     map_id: uuid.UUID
     version: int
     swimlanes: list[SwimlaneRead]
+    milestones: list[MilestoneRead]
     nodes: list[NodeRead]
     edges: list[EdgeRead]

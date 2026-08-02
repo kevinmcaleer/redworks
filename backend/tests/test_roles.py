@@ -112,7 +112,7 @@ async def test_a_viewer_cannot_add_elements(
 ):
     client = await viewer_client(anon_client, db_session)
     payloads = {
-        "nodes": {"type": "task", "position_x": 0, "position_y": 0},
+        "nodes": {"kind": "activity", "subtype": "normal", "position_x": 0, "position_y": 0},
         "edges": {"source_node_id": str(uuid.uuid4()), "target_node_id": str(uuid.uuid4())},
         "swimlanes": {"name": "Lane"},
     }

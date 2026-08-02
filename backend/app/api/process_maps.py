@@ -12,17 +12,20 @@ from app.api.deps import (
     require_editor,
 )
 from app.database import get_db
-from app.models import Edge, Node, ProcessMap, User
+from app.models import Edge, Milestone, Node, ProcessMap, User
 from app.models.membership import OrganizationMember
 from app.schemas import (
     CanvasRead,
     CanvasSave,
     CanvasSaveResult,
+    DiscoveryRead,
+    DiscoverySave,
     ProcessMapCreate,
     ProcessMapRead,
     ProcessMapUpdate,
 )
 from app.services import canvas as canvas_service
+from app.services import discovery as discovery_service
 from app.services import mermaid as mermaid_service
 
 router = APIRouter()
@@ -112,19 +115,53 @@ async def save_canvas(
     return await canvas_service.save_canvas(db, process_map.id, payload)
 
 
+@router.get("/{map_id}/discovery", response_model=DiscoveryRead)
+async def get_discovery(
+    process_map: ProcessMap = Depends(get_owned_map),
+    db: AsyncSession = Depends(get_db),
+) -> DiscoveryRead:
+    return await discovery_service.load_discovery(db, process_map)
+
+
+@router.put("/{map_id}/discovery", response_model=DiscoveryRead)
+async def save_discovery(
+    payload: DiscoverySave,
+    process_map: ProcessMap = Depends(get_writable_map),
+    db: AsyncSession = Depends(get_db),
+) -> DiscoveryRead:
+    """Make the outline match the payload, returning what was stored.
+
+    Shares the map's ``version`` with the canvas save, so editing the same
+    blueprint in two views at once conflicts rather than one silently winning.
+    """
+    return await discovery_service.save_discovery(db, process_map.id, payload)
+
+
 @router.get("/{map_id}/mermaid")
 async def export_mermaid(
+    view: str = "diagram",
     process_map: ProcessMap = Depends(get_owned_map),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
+    """Mermaid source for a view. ``view=discovery`` renders the outline."""
     nodes = list(
         await db.scalars(
-            select(Node).where(Node.map_id == process_map.id).order_by(Node.created_at)
+            select(Node).where(Node.map_id == process_map.id).order_by(Node.created_at, Node.id)
         )
     )
+    if view == "discovery":
+        milestones = list(
+            await db.scalars(
+                select(Milestone)
+                .where(Milestone.map_id == process_map.id)
+                .order_by(Milestone.order_index, Milestone.created_at, Milestone.id)
+            )
+        )
+        return {"mermaid": mermaid_service.generate_discovery_mermaid(milestones, nodes)}
+
     edges = list(
         await db.scalars(
-            select(Edge).where(Edge.map_id == process_map.id).order_by(Edge.created_at)
+            select(Edge).where(Edge.map_id == process_map.id).order_by(Edge.created_at, Edge.id)
         )
     )
     return {"mermaid": mermaid_service.generate_mermaid(nodes, edges)}

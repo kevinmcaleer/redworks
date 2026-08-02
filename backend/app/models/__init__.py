@@ -12,7 +12,9 @@ from app.models.email_token import EmailToken
 from app.models.improvement import ImprovementArea
 from app.models.invitation import Invitation
 from app.models.membership import OrganizationMember, TeamMember
+from app.models.milestone import Milestone
 from app.models.node import Node
+from app.models import node_kinds
 from app.models import roles
 from app.models.oauth import OAuthAccount
 from app.models.organization import Organization
@@ -28,7 +30,9 @@ __all__ = [
     "EmailToken",
     "ImprovementArea",
     "Invitation",
+    "Milestone",
     "Node",
+    "node_kinds",
     "OAuthAccount",
     "Organization",
     "OrganizationMember",
