@@ -14,8 +14,9 @@
 - [x] Implement OAuth integration (Google/Microsoft)
 - [x] Create user registration/login endpoints
 - [x] Email verification, password reset, brute-force lockout
-- [ ] Create organization and team management — Roadmap 04 (#24)
-- [ ] Implement role-based access control (RBAC) — Roadmap 04 (#24)
+- [x] Create organization management, invitations and the admin page
+- [ ] Team management — Roadmap 14 (#34), alongside spaces
+- [x] Implement role-based access control (editor / contributor / viewer + admin)
 - [x] Write auth tests (80%+ coverage) — 207 backend tests, 96%
 
 ## Phase 3: Process Map Core
@@ -48,7 +49,7 @@
 - [x] Set up Bootstrap (React-Bootstrap)
 - [x] Create layout (navbar, sidebar, main canvas)
 - [x] User login/registration pages (real, plus reset and verification)
-- [ ] Organization/team management UI
+- [x] Organization management UI (admin page)
 - [x] Process map listing and navigation
 - [ ] Map hierarchy visualization
 
@@ -57,8 +58,8 @@
 - [x] Set up frontend test suite (vitest + testing-library, jsdom)
 - [x] Ensure 80%+ code coverage — backend 99%, frontend 89% (issue #4)
 - [ ] Set up CI/CD pipeline
-- [ ] Document deployment steps in deployment_tasks.md (issue #19)
-- [ ] Production environment configuration
+- [x] Document deployment steps in deployment_tasks.md (issue #19)
+- [x] Production environment configuration (docker compose, Caddy TLS, backups)
 
 ## Code review fixes (2026-08-02)
 
@@ -82,7 +83,7 @@ Full findings tracked as GitHub issues #2-#20, indexed by epic #1.
 - [x] #17 eslint clean, and lint now runs as part of `npm test`
 - [x] #18 Mermaid pane renders a diagram with a source toggle
 - [x] #16 JWT storage decision — httpOnly cookies + double-submit CSRF
-- [ ] #19 deployment_tasks documentation — Roadmap 04 (#24)
+- [x] #19 deployment_tasks documentation, with containerisation and backups
 
 ## Blueworks-parity roadmap (2026-08-02)
 
@@ -97,7 +98,7 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #21 Real backend: API, hygiene & tests
 - [x] #22 Wired frontend: persistent canvas end-to-end
 - [x] #23 Auth: accounts, sessions, OAuth & recovery
-- [ ] #24 Organizations, roles, admin & deployment
+- [x] #24 Organizations, roles, admin & deployment
 - [ ] #25-#29 Modeling core: Discovery Map, Create Diagram + auto-layout,
       full BPMN vocabulary, power editing, process hierarchy
 - [ ] #30-#33 Documentation & lifecycle: properties, glossary,

@@ -1,0 +1,118 @@
+# Redworks — the whole stack.
+#
+#   docker compose up -d --build
+#   docker compose exec backend alembic upgrade head
+#
+# Then open http://localhost:8080 (app) and http://localhost:8025 (Mailpit).
+#
+# Caddy fronts both services on one origin: the app at /, the API at /api.
+# Same-origin matters — session cookies are httpOnly and SameSite, so serving
+# the API from a different host would need CORS exceptions and looser cookie
+# settings for no benefit.
+#
+# For TLS on a real hostname, see design/deployment_tasks.md.
+
+name: redworks
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME:-redworks}
+      POSTGRES_USER: ${DATABASE_USER:-redworks}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      # `pg_isready` alone reports true while the init scripts are still
+      # running, so the backend must wait for a real query to succeed.
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER:-redworks} -d ${DATABASE_NAME:-redworks}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      # Exposed so the inbox is reachable from the host. In production this
+      # is replaced by real SMTP credentials and the service removed.
+      #
+      # A Homebrew-installed Mailpit already owns 8025, and the two are
+      # alternatives rather than companions: stop that one
+      # (`brew services stop mailpit`) or set MAILPIT_PORT to something free.
+      - "${MAILPIT_PORT:-8025}:8025"
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: ${DATABASE_NAME:-redworks}
+      DATABASE_USER: ${DATABASE_USER:-redworks}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in .env}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      APP_ENV: ${APP_ENV:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # One origin, so no CORS exception is needed and cookies stay same-site.
+      CORS_ORIGINS: ${PUBLIC_URL:-http://localhost:8080}
+      FRONTEND_BASE_URL: ${PUBLIC_URL:-http://localhost:8080}
+      # Plain http locally; see deployment_tasks.md before deploying.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-Redworks <no-reply@redworks.local>}
+      REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-true}
+      OAUTH_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_CLIENT_ID:-}
+      OAUTH_GOOGLE_CLIENT_SECRET: ${OAUTH_GOOGLE_CLIENT_SECRET:-}
+      OAUTH_MICROSOFT_CLIENT_ID: ${OAUTH_MICROSOFT_CLIENT_ID:-}
+      OAUTH_MICROSOFT_CLIENT_SECRET: ${OAUTH_MICROSOFT_CLIENT_SECRET:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Relative, because Caddy serves both from one origin.
+        VITE_API_URL: /api
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2-alpine
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      # A bare hostname makes Caddy request a certificate automatically;
+      # the default keeps local development on plain http.
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    depends_on:
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  caddy_data:
+  caddy_config:

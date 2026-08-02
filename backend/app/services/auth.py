@@ -63,9 +63,24 @@ async def create_user(
     await db.flush()
 
     claimed = await claim_seeded_data(db, user)
-    if not claimed:
+    if not claimed and not await has_pending_invitation(db, user.email):
+        # Somebody registering because they were invited is joining an existing
+        # organization, not starting one. Giving them a personal organization
+        # too would make it their *earliest* membership — and therefore the one
+        # every request resolves to — so accepting the invitation would appear
+        # to work while changing nothing they can see.
         await create_personal_organization(db, user)
     return user
+
+
+async def has_pending_invitation(db: AsyncSession, email: str) -> bool:
+    from app.models import Invitation
+
+    at = now()
+    result = await db.scalars(
+        select(Invitation).where(Invitation.email == normalise_email(email))
+    )
+    return any(row.is_pending(at) for row in result)
 
 
 async def create_personal_organization(db: AsyncSession, user: User) -> Organization:

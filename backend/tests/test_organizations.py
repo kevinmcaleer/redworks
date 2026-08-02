@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.api.deps import SYSTEM_ORG_ID
+from app.config import get_settings
 from app.models import Invitation, Organization, roles
 from app.models.membership import OrganizationMember
 from app.services import organizations as org_service
@@ -13,6 +14,8 @@ from app.services import security
 from tests.conftest import authenticate, make_user, requires_db
 
 pytestmark = requires_db
+
+settings = get_settings()
 
 
 async def as_member(anon_client, db_session, **kwargs):
@@ -550,3 +553,83 @@ async def test_accepting_needs_a_session(anon_client, db_session, user):
     )
 
     assert response.status_code == 401
+
+
+async def drop_placeholder(db_session) -> None:
+    """Simulate an instance whose seeded placeholder was long since claimed.
+
+    Otherwise registration takes the claim path rather than the ordinary one,
+    which is not what these tests are about.
+    """
+    from app.api.deps import SYSTEM_USER_ID
+    from app.models import User
+
+    placeholder = await db_session.get(User, SYSTEM_USER_ID)
+    if placeholder is not None:
+        await db_session.execute(
+            OrganizationMember.__table__.delete().where(
+                OrganizationMember.user_id == SYSTEM_USER_ID
+            )
+        )
+        await db_session.delete(placeholder)
+        await db_session.flush()
+
+
+async def test_registering_from_an_invitation_gets_no_personal_organization(
+    anon_client, db_session, user
+):
+    """Otherwise the personal org is the earliest membership, so every request
+    resolves to it and accepting the invitation appears to do nothing."""
+    await drop_placeholder(db_session)
+    await invite_token(db_session, SYSTEM_ORG_ID, user, "newcomer@example.com")
+
+    created = await anon_client.post(
+        "/api/auth/register",
+        json={"email": "newcomer@example.com", "password": "correct horse battery"},
+    )
+    new_id = uuid.UUID(created.json()["user"]["id"])
+
+    memberships = (
+        await db_session.scalars(
+            select(OrganizationMember).where(OrganizationMember.user_id == new_id)
+        )
+    ).all()
+    assert memberships == []
+
+
+async def test_registering_from_an_invitation_then_accepting_lands_in_that_org(
+    anon_client, db_session, user
+):
+    await drop_placeholder(db_session)
+    token = await invite_token(
+        db_session, SYSTEM_ORG_ID, user, "newcomer@example.com", role=roles.VIEWER
+    )
+    registered = await anon_client.post(
+        "/api/auth/register",
+        json={"email": "newcomer@example.com", "password": "correct horse battery"},
+    )
+    # Registering sets the cookies; a mutating call also needs the header.
+    anon_client.headers[settings.csrf_header_name] = registered.json()["csrf_token"]
+
+    accepted = await anon_client.post(
+        "/api/organizations/invitations/accept", json={"token": token}
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    me = await anon_client.get("/api/auth/me")
+
+    assert me.json()["organization_id"] == str(SYSTEM_ORG_ID)
+    assert me.json()["role"] == roles.VIEWER
+    assert me.json()["is_admin"] is False
+
+
+async def test_registering_without_an_invitation_still_gets_an_organization(
+    anon_client, db_session
+):
+    await drop_placeholder(db_session)
+    created = await anon_client.post(
+        "/api/auth/register",
+        json={"email": "solo@example.com", "password": "correct horse battery"},
+    )
+
+    assert created.json()["user"]["organization_id"] is not None

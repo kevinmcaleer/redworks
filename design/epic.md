@@ -271,6 +271,35 @@ account takeover, so the claim is checked rather than assumed. A Microsoft work
 or school tenant counts as verified because the tenant owns the domain; a
 personal account does not.
 
+### Organizations and roles
+
+Roles are org-wide (spaces arrive in Roadmap 14), mirroring Blueworks user
+types but **decoupled from billing** — they describe what someone may do, not
+what a seat costs:
+
+| Role | May |
+|---|---|
+| `editor` | Create and change process maps |
+| `contributor` | Comment and edit element details (Roadmap 10/15); today, read |
+| `viewer` | Read only; Roadmap 12 narrows this to published versions |
+
+`is_admin` is a separate flag, not a fourth role: administering the
+organization is orthogonal to what you may do to its content. **The last
+administrator cannot be demoted, deactivated or removed** — without that guard
+nobody can ever invite, change a role or recover the organization again.
+
+Roles are enforced by a `require_role` dependency rather than an in-handler
+check, so a new endpoint has to state its level: a missing dependency is
+visible in the signature, a forgotten `if` is not. Unknown role values rank
+below viewer, so the pre-migration vocabulary fails closed.
+
+Invitations reuse the Roadmap 03 email-token shape — opaque secret, stored
+hashed, single use, expiring — and are **bound to the invited address**, so a
+forwarded link cannot be redeemed by someone else. Registering *from* an
+invitation deliberately creates no personal organization: it would be the
+earliest membership and therefore the one every request resolves to, making
+acceptance appear to work while changing nothing.
+
 ### Identity
 
 The first person to register **claims the placeholder** seeded by migration

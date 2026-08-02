@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+tests/
+# Never bake secrets into an image — compose supplies them as environment.
+.env
+.env.*
+!.env.example
