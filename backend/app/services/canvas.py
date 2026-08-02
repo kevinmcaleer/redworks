@@ -266,6 +266,7 @@ async def _reconcile_nodes(
             row.label = node.label
             row.description = node.description
             row.participant = node.participant
+            row.custom_number = node.custom_number
             row.position_x = node.position_x
             row.position_y = node.position_y
             row.width = node.width
@@ -345,6 +346,8 @@ async def _reconcile_edges(
             row.label = edge.label
             row.edge_type = edge.edge_type
             row.waypoints = edge.waypoints
+            row.source_handle = edge.source_handle
+            row.target_handle = edge.target_handle
 
         state.resolve(edge.local_id, make_new, apply)
     return state

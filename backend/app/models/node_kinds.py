@@ -4,10 +4,17 @@ Roadmap 05 (#25) replaced the single ``nodes.type`` string that Roadmap 01
 invented. The split exists because the two halves answer different questions
 and change at different rates:
 
-* ``kind`` — the BPMN category. There are three and there will not be more:
-  something either does work, routes flow, or records that something happened.
-  Layout, validation and the discovery map all branch on this.
+* ``kind`` — the BPMN category. Layout, validation and the discovery map all
+  branch on this.
 * ``subtype`` — which flavour within the kind. This is the half that grows.
+
+Roadmap 05 said there were three kinds and there would not be more. That was
+about **flow elements**: something either does work, routes flow, or records
+that something happened, and those three are indeed closed. Roadmap 08 adds a
+fourth kind for **artifacts** — things drawn on a diagram that are not part of
+its flow. BPMN itself keeps that distinction, and an annotation genuinely is
+not a flow element: nothing sequences through it. The claim was too broadly
+worded rather than wrong, and this is the correction.
 
 Roadmap 07 (#27) is that growth, and it is data only: three task types, two
 gateways, six event types and boundary events arrive without a single column
@@ -29,8 +36,14 @@ from typing import Final
 ACTIVITY: Final = "activity"
 GATEWAY: Final = "gateway"
 EVENT: Final = "event"
+#: An artifact rather than a flow element — drawn on the diagram, but nothing
+#: sequences through it.
+ANNOTATION: Final = "annotation"
 
-KINDS: Final = (ACTIVITY, GATEWAY, EVENT)
+#: The three that flow. Generation, layout and validation walk these; an
+#: artifact is never part of a path.
+FLOW_KINDS: Final = (ACTIVITY, GATEWAY, EVENT)
+KINDS: Final = (*FLOW_KINDS, ANNOTATION)
 
 # ---------------------------------------------------------------- subtypes
 
@@ -46,6 +59,9 @@ SUBPROCESS: Final = "subprocess"
 EXCLUSIVE: Final = "exclusive"
 PARALLEL: Final = "parallel"
 INCLUSIVE: Final = "inclusive"
+
+# Artifacts — a note on the diagram. One subtype, because a note is a note.
+TEXT: Final = "text"
 
 # Events — that something happened, and what kind of something.
 START_NORMAL: Final = "start_normal"
@@ -76,12 +92,14 @@ SUBTYPES: Final = {
         BOUNDARY_TIMER,
         BOUNDARY_ERROR,
     ),
+    ANNOTATION: (TEXT,),
 }
 
 DEFAULT_SUBTYPE: Final = {
     ACTIVITY: NORMAL,
     GATEWAY: EXCLUSIVE,
     EVENT: START_NORMAL,
+    ANNOTATION: TEXT,
 }
 
 # Events grouped by where they can appear, because the rules differ by group.
@@ -168,6 +186,19 @@ def is_activity(kind: str) -> bool:
     outline may not delete them.
     """
     return kind == ACTIVITY
+
+
+def is_annotation(kind: str) -> bool:
+    """Whether this is an artifact rather than part of the flow.
+
+    Numbering skips them, generation never puts them in a sequence, and the
+    discovery map does not show them — a note is not work.
+    """
+    return kind == ANNOTATION
+
+
+def flows(kind: str) -> bool:
+    return kind in FLOW_KINDS
 
 
 def is_boundary(kind: str, subtype: str) -> bool:

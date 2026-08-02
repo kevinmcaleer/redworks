@@ -441,3 +441,46 @@ async def test_a_boundary_event_from_another_map_is_refused(client, process_map)
     )
 
     assert response.status_code == 404
+
+
+# ----------------------------------------------------------- annotations
+
+
+def annotation(key: str = "n", **extra) -> Element:
+    return Element(key=key, kind=node_kinds.ANNOTATION, subtype=node_kinds.TEXT, **extra)
+
+
+def test_an_annotation_may_float_free():
+    """Plenty of notes are about the process rather than about one step."""
+    vocabulary.check([annotation()])
+
+
+def test_an_annotation_may_be_attached_to_an_activity():
+    vocabulary.check([activity("work"), annotation("n", attached_to="work")])
+
+
+def test_an_annotation_cannot_be_attached_to_a_gateway():
+    router = Element(key="g", kind=node_kinds.GATEWAY, subtype=node_kinds.EXCLUSIVE)
+
+    with pytest.raises(VocabularyError, match="only be attached to an activity"):
+        vocabulary.check([router, annotation("n", attached_to="g")])
+
+
+def test_annotations_do_not_count_against_the_boundary_limit():
+    """A note does not compete for the element's edge."""
+    vocabulary.check(
+        [activity("work")]
+        + [
+            event(node_kinds.BOUNDARY_TIMER, f"b{i}", attached_to="work")
+            for i in range(3)
+        ]
+        + [annotation(f"n{i}", attached_to="work") for i in range(5)]
+    )
+
+
+def test_an_annotation_keeps_no_interrupting_flag():
+    cleaned = vocabulary.normalise(
+        node_kinds.ANNOTATION, node_kinds.TEXT, {"interrupting": False}
+    )
+
+    assert "interrupting" not in cleaned

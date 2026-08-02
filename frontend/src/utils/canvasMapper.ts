@@ -146,6 +146,7 @@ function apiNodeToFlow(node: MapNode): Node {
       // Read and written by the diagram: the lane an activity belongs to is
       // derived from its participant, and a pin survives Reset Layout.
       participant: node.participant ?? '',
+      customNumber: node.custom_number ?? '',
       swimlaneId: node.swimlane_id,
       pinned: node.pinned,
       // The activity a boundary event sits on. Carried in data because React
@@ -163,6 +164,8 @@ function apiEdgeToFlow(edge: MapEdge): Edge {
     id: edge.id,
     source: edge.source_node_id,
     target: edge.target_node_id,
+    ...(edge.source_handle ? { sourceHandle: edge.source_handle } : {}),
+    ...(edge.target_handle ? { targetHandle: edge.target_handle } : {}),
     // Orthogonal rather than the default curve. On a lane-and-column grid a
     // bezier cuts diagonally across bands it has nothing to do with, which
     // reads as a connection to whatever it passes over.
@@ -255,6 +258,10 @@ export function toSavePayload(
         parentNodeId,
         orderIndex,
         participant,
+        customNumber,
+        // Numbers computed for display are derived, so they are never sent back.
+        number: _number,
+        numberClash: _numberClash,
         // Pulled out but not sent: the lane is derived from the node's
         // position, so writing the remembered id into `data` as well would
         // leave two answers to one question.
@@ -268,6 +275,9 @@ export function toSavePayload(
         parentNodeId?: unknown;
         orderIndex?: unknown;
         participant?: unknown;
+        customNumber?: unknown;
+        number?: unknown;
+        numberClash?: unknown;
         swimlaneId?: unknown;
         pinned?: unknown;
         attachedToNodeId?: unknown;
@@ -303,6 +313,10 @@ export function toSavePayload(
         participant:
           typeof participant === 'string' && participant.trim() ? participant.trim() : null,
         pinned: pinned === true,
+        custom_number:
+          typeof customNumber === 'string' && customNumber.trim()
+            ? customNumber.trim()
+            : null,
         // The lane a node sits in still wins over the one it remembers: a
         // dragged node has physically moved, and the two must not disagree.
         swimlane_local_id: laneIndex >= 0 ? laneLocalIds[laneIndex] : null,
@@ -319,6 +333,8 @@ export function toSavePayload(
       label: typeof edge.label === 'string' ? edge.label : null,
       edge_type:
         ((edge.data as { edgeType?: string } | undefined)?.edgeType) || 'default',
+      source_handle: edge.sourceHandle ?? null,
+      target_handle: edge.targetHandle ?? null,
     })),
   };
 }

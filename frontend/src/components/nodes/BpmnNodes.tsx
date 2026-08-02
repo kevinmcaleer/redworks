@@ -30,11 +30,36 @@ function party(props: NodeProps): string {
   return typeof name === 'string' ? name.trim() : '';
 }
 
+/**
+ * The number, when the blueprint shows them.
+ *
+ * A clash is flagged rather than resolved: which number to keep is the
+ * modeller's decision, and renumbering silently would make it for them.
+ */
+function Number({ props }: { props: NodeProps }) {
+  const data = props.data as { number?: unknown; numberClash?: unknown };
+  if (typeof data?.number !== 'string') return null;
+
+  return (
+    <span
+      className={`node-number${data.numberClash ? ' node-number-clash' : ''}`}
+      title={
+        data.numberClash
+          ? `Number ${data.number} is used more than once`
+          : `Step ${data.number}`
+      }
+    >
+      {data.number}
+    </span>
+  );
+}
+
 /** Every activity type: one box, one icon, one optional loop marker. */
 function Activity({ props, icon }: { props: NodeProps; icon?: string }) {
   const mark = markers(props);
   return (
     <div className="react-flow__node-task">
+      <Number props={props} />
       <Handle type="target" position={Position.Left} />
       <div className="node-body">
         {icon && (
@@ -73,6 +98,7 @@ export function RobotTaskNode(props: NodeProps) {
 export function SystemNode(props: NodeProps) {
   return (
     <div className="react-flow__node-system">
+      <Number props={props} />
       <Handle type="target" position={Position.Left} />
       <div className="node-body">
         <span className="node-icon" aria-hidden="true">
@@ -89,6 +115,7 @@ export function SubprocessNode(props: NodeProps) {
   const mark = markers(props);
   return (
     <div className="react-flow__node-subprocess">
+      <Number props={props} />
       <Handle type="target" position={Position.Left} />
       <div className="node-body">
         <span className="node-text">{label(props)}</span>

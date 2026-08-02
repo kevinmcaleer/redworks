@@ -63,16 +63,28 @@ def check(elements: list[Element]) -> None:
             "Use a message or timer start if it can begin more than one way."
         )
 
-    attached: dict[object, int] = {}
+    # Two things may be attached to an activity, and they mean different
+    # things. A boundary event is something that can happen *while the work is
+    # going on*; an annotation is a note *about* the work. Only the first is
+    # limited, because a note does not compete for the element's edge.
+    boundaries: dict[object, int] = {}
     for element in elements:
-        if not node_kinds.is_boundary(element.kind, element.subtype):
+        is_boundary = node_kinds.is_boundary(element.kind, element.subtype)
+        is_annotation = node_kinds.is_annotation(element.kind)
+
+        if not (is_boundary or is_annotation):
             if element.attached_to is not None:
                 raise VocabularyError(
-                    "Only a boundary event can be attached to an activity."
+                    "Only a boundary event or an annotation can be attached to "
+                    "an activity."
                 )
             continue
 
         if element.attached_to is None:
+            if is_annotation:
+                # A note is allowed to float free — plenty of them are about
+                # the process rather than about one step of it.
+                continue
             raise VocabularyError(
                 "A boundary event has to be attached to the activity it can "
                 "interrupt."
@@ -81,13 +93,18 @@ def check(elements: list[Element]) -> None:
         host = by_key.get(element.attached_to)
         if host is None:
             raise VocabularyError(
-                "A boundary event is attached to an element that is not on this map."
+                "An element is attached to something that is not on this map."
             )
         if not node_kinds.is_activity(host.kind):
             raise VocabularyError(
                 "A boundary event can only be attached to an activity — "
                 '"while this is happening" only means something for work.'
+                if is_boundary
+                else "An annotation can only be attached to an activity."
             )
+
+        if is_annotation:
+            continue
 
         if node_kinds.always_interrupting(element.subtype) and not element.interrupting:
             raise VocabularyError(
@@ -95,8 +112,8 @@ def check(elements: list[Element]) -> None:
                 "having failed, so there is no version where it carries on."
             )
 
-        attached[element.attached_to] = attached.get(element.attached_to, 0) + 1
-        if attached[element.attached_to] > node_kinds.MAX_BOUNDARY_EVENTS:
+        boundaries[element.attached_to] = boundaries.get(element.attached_to, 0) + 1
+        if boundaries[element.attached_to] > node_kinds.MAX_BOUNDARY_EVENTS:
             raise VocabularyError(
                 f"An activity carries at most {node_kinds.MAX_BOUNDARY_EVENTS} "
                 "boundary events; beyond that the diagram has stopped "

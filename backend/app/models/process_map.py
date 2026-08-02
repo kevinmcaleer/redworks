@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Integer,
@@ -61,6 +62,12 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     # see the one-directional sync stance in design/epic.md.
     diagram_generated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    # Whether activity numbers are drawn. Per blueprint rather than per user:
+    # numbering is something a process either uses or does not, and two people
+    # discussing "step 4" need to be looking at the same thing.
+    show_numbering: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
     )
 
     organization: Mapped["Organization"] = relationship(back_populates="process_maps")

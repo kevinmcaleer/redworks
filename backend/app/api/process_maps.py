@@ -29,6 +29,7 @@ from app.services import canvas as canvas_service
 from app.services import discovery as discovery_service
 from app.services import generation as generation_service
 from app.services import mermaid as mermaid_service
+from app.services import numbering as numbering_service
 
 router = APIRouter()
 
@@ -165,6 +166,46 @@ async def reset_layout(
     await generation_service.reset_layout(db, process_map)
     await db.refresh(process_map)
     return process_map
+
+
+@router.get("/{map_id}/numbering")
+async def get_numbering(
+    process_map: ProcessMap = Depends(get_owned_map),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """The number each activity carries, and any that clash.
+
+    Computed rather than stored: a derived number is a function of the flow, so
+    storing it would mean a second answer that goes stale the moment anything
+    is inserted. Only the *custom* numbers are persisted.
+    """
+    nodes = list(
+        await db.scalars(
+            select(Node)
+            .where(Node.map_id == process_map.id)
+            .order_by(Node.order_index, Node.created_at, Node.id)
+        )
+    )
+    edges = list(
+        await db.scalars(
+            select(Edge).where(Edge.map_id == process_map.id).order_by(Edge.created_at, Edge.id)
+        )
+    )
+
+    numbered = numbering_service.number_activities(nodes, edges)
+    return {
+        "show_numbering": process_map.show_numbering,
+        "numbers": [
+            {
+                "node_id": str(entry.node_id),
+                "number": entry.number,
+                "duplicate": entry.duplicate,
+                "custom": entry.custom,
+            }
+            for entry in numbered
+        ],
+        "duplicates": numbering_service.duplicates(numbered),
+    }
 
 
 @router.get("/{map_id}/mermaid")

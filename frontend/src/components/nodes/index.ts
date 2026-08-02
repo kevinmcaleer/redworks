@@ -25,6 +25,7 @@ import {
 } from './BpmnNodes';
 import { SwimlaneNode } from './SwimlaneNode';
 import { MilestoneColumnNode } from './MilestoneColumnNode';
+import { AnnotationNode } from './AnnotationNode';
 import type { NodeKind } from '../../services/api';
 
 /**
@@ -37,7 +38,7 @@ export function flowType(kind: string, subtype: string): string {
   return `${kind}/${subtype}`;
 }
 
-const KINDS: readonly string[] = ['activity', 'gateway', 'event'];
+const KINDS: readonly string[] = ['activity', 'gateway', 'event', 'annotation'];
 
 /** Split a flattened type back into the pair the API expects. */
 export function splitFlowType(type: string | undefined): {
@@ -81,6 +82,9 @@ export const nodeTypes = {
   'event/boundary_timer': BoundaryTimerNode,
   'event/boundary_error': BoundaryErrorNode,
 
+  // An artifact, not a flow element — nothing sequences through it.
+  'annotation/text': AnnotationNode,
+
   // Grid decoration, not process elements.
   swimlane: SwimlaneNode,
   'milestone-column': MilestoneColumnNode,
@@ -90,7 +94,7 @@ export interface PaletteEntry {
   type: string;
   label: string;
   /** Which drawer of the palette it belongs in. */
-  group: 'Tasks' | 'Gateways' | 'Events';
+  group: 'Tasks' | 'Gateways' | 'Events' | 'Notes';
   /**
    * Boundary events are attached to an activity rather than dropped on the
    * canvas, so they are offered where that gesture makes sense and nowhere
@@ -139,9 +143,11 @@ export const NODE_PALETTE: readonly PaletteEntry[] = [
     group: 'Events',
     attachesToActivity: true,
   },
+
+  { type: 'annotation/text', label: 'Note', group: 'Notes' },
 ] as const;
 
-export const PALETTE_GROUPS = ['Tasks', 'Gateways', 'Events'] as const;
+export const PALETTE_GROUPS = ['Tasks', 'Gateways', 'Events', 'Notes'] as const;
 
 /** What an element can be changed into: the other flavours of its own kind. */
 export function alternativesFor(type: string | undefined): PaletteEntry[] {

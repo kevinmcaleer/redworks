@@ -442,9 +442,11 @@ export since Roadmap 01.
 
 ### The node vocabulary
 
-`nodes.kind` is the BPMN category — `activity`, `gateway`, `event`, three of
-them and there will not be more. `nodes.subtype` is the flavour within it, and
-is the half that grows: Roadmap 07 adds the rest of the BPMN vocabulary as
+`nodes.kind` is the BPMN category — `activity`, `gateway`, `event` for flow
+elements, plus `annotation` for artifacts (added in Roadmap 08). Roadmap 05 said
+there were three and there would not be more; that was about flow elements, and
+the claim was worded too broadly rather than wrongly. `nodes.subtype` is the
+flavour within a kind, and is the half that grows: Roadmap 07 adds the rest of the BPMN vocabulary as
 subtypes, touching no columns. Kept in one string, every new element widened a
 list that layout code also switched on.
 
@@ -453,6 +455,92 @@ exactly it, so the migration, the schema and both Mermaid renderers cannot
 disagree about what a shape means. Writes reject an undefined pair; reads
 tolerate one, so a map authored by a newer version opens looking wrong rather
 than refusing to open.
+
+## Power editing
+
+Roadmap 08 (#28) is about the difference between a diagram you can draw and one
+you can work on. Everything here is a pure function over nodes and edges —
+`utils/powerEditing.ts` on the client, `app/services/numbering.py` on the server
+— so each rule is testable without a canvas and the editor stays a thin layer of
+gestures over them.
+
+### Numbering
+
+Activities can be numbered, and the numbers are drawn as a badge on the box.
+The sequence is walked from the start events, so a number says where in the
+*process* something is rather than where on the canvas it was dropped. Work the
+flow never reaches is still numbered — it is still work.
+
+Only *custom* numbers are stored (`nodes.custom_number`). A derived number means
+"third activity in the flow", and the moment anything is inserted ahead of it a
+stored copy is wrong while still looking authoritative. So the sequence is
+computed on read, in two mirrored implementations kept in step by equivalent
+tests: `GET /maps/{id}/numbering` for the server's answer, and the client's copy
+so the canvas can renumber without a round trip per keystroke.
+
+Derived numbers count only the activities that take one, so a custom `3a`
+leaves no hole in the sequence around it. Two elements may end up claiming the
+same number; that is flagged in red with a tooltip, never resolved. Which one
+keeps it is a modelling decision, and renumbering silently would make it for
+the modeller.
+
+`process_maps.show_numbering` is per blueprint, not per browser: two people
+discussing "step 4" need to be looking at the same thing.
+
+### Notes
+
+A note is a node with `kind = 'annotation'`, the first kind that is an artifact
+rather than a flow element. Nothing sequences through it, so it has no
+connection handles and takes no number, and BPMN's open bracket — three sides of
+a box — is kept precisely because it does not read as something the process
+passes through.
+
+Added from the canvas menu ("Add a note here") or against an element ("Add a
+note about this", which attaches it through `parent_node_id`). An attached note
+does not count toward an activity's three-boundary-event limit: a note about a
+task is not an event on it. Double-clicking a note asks for its text, which is
+what the empty note itself says to do; flow elements are not renamed this way,
+because they carry their name from the discovery map.
+
+### Copy and paste, across blueprints
+
+Elements are multi-selected by marquee or modifier-click, and copied with the
+usual shortcut. The copy keeps only the flow lines *wholly inside* the
+selection: a line with one end outside describes a relationship to something
+that is not being copied, so pasting it would invent a connection to whatever
+happened to be nearby.
+
+The clipboard lives in `sessionStorage`, not a module variable, because a
+selection has to survive navigating to another blueprint — which unmounts
+everything. Pasting is done onto a flow line: the line is split and the
+fragment spliced in, source → first pasted → … → last pasted → target. "First"
+and "last" are the ends of the fragment, which is what it means to insert a
+piece of process into a sequence. Everything comes with it — types, labels,
+participants, loop markers, custom numbers — because a paste that dropped
+properties would be a paste of the shapes only.
+
+The whole paste is one undo. So is every other multi-element operation: history
+is snapshot-based, so what gets reversed is an *operation*, not a node.
+
+### Docking points and the tidy-ups
+
+`edges.source_handle` and `target_handle` record which side of each element a
+line is attached to. A docking point is not a waypoint — a waypoint is somewhere
+the line passes through — so it gets its own pair of columns next to the ends it
+describes. Null means "wherever the layout puts it", which is what every line
+means until someone says otherwise.
+
+Two tidy-ups sit on the canvas menu:
+
+- **Align parallel flows** straightens a fan. Lines sharing both ends dock to
+  the same points so they run parallel instead of splaying, taking the first
+  line's docking as the intended one. This is the tidy-up a constrained layout
+  cannot do for you: which side a line leaves from is a choice, not a
+  consequence of position.
+- **Resize all item names to fit** widens every element whose label is clipped,
+  and says how many there are before you run it. It only widens — narrowing
+  elements to their text would make the grid ragged, and the grid is what keeps
+  a large diagram legible.
 
 ## Authentication
 

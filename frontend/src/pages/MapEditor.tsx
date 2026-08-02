@@ -28,6 +28,22 @@ import {
   nodeTypes,
 } from '../components/nodes';
 import {
+  alignParallelFlows,
+  clippedCount,
+  copySelection,
+  dockEdge,
+  DOCKING_POINTS,
+  isAnnotation,
+  newAnnotation,
+  pasteOnEdge,
+  readClipboard,
+  resizeNamesToFit,
+  setCustomNumber,
+  withNumbers,
+  writeNote,
+  type Clipboard,
+} from '../utils/powerEditing';
+import {
   addBoundaryEvent,
   changeType,
   insertOnEdge,
@@ -77,6 +93,8 @@ function MapEditorCanvas() {
     null
   );
   const [resetting, setResetting] = useState(false);
+  const [clipboard, setClipboard] = useState<Clipboard | null>(() => readClipboard());
+  const [numbering, setNumbering] = useState(false);
   // Where the dragged node started. React Flow moves a node as you drag it, so
   // refusing a drop means putting it back — there is nothing to "not apply".
   const dragOrigin = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -104,6 +122,13 @@ function MapEditorCanvas() {
 
   const laneCount = useMemo(() => nodes.filter(isLaneNode).length, [nodes]);
   const elements = useMemo(() => nodes.filter((n) => !isGridNode(n)), [nodes]);
+  // Numbers are derived from the flow, so they are computed for display rather
+  // than stored — a stored derived number goes stale the moment anything is
+  // inserted. Only the custom ones are saved.
+  const shown = useMemo(
+    () => withNumbers(nodes, edges, numbering),
+    [nodes, edges, numbering]
+  );
 
   /**
    * The milestone columns, derived rather than stored.
@@ -128,16 +153,34 @@ function MapEditorCanvas() {
     }));
   }, [milestones, laneCount, grid]);
 
-  const selected = elements.find((node) => node.id === selectedId) ?? null;
+  // A note is an artifact, not work: nobody performs it and pinning it to a
+  // lane would say it belonged to that participant. So the properties panel is
+  // for flow elements only.
+  const selected =
+    elements.find((node) => node.id === selectedId && !isAnnotation(node)) ?? null;
 
   // ------------------------------------------------------------ undo/redo
 
+  // The blueprint decides whether numbers are drawn, so it is read from the
+  // map rather than kept per-editor.
+  useEffect(() => {
+    if (map) setNumbering(map.show_numbering);
+  }, [map]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
-      // Let a text field have its own undo; only the canvas is ours to manage.
+      if (!(event.metaKey || event.ctrlKey)) return;
+      // Let a text field keep its own copy and undo; only the canvas is ours
+      // to manage.
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
+
+      if (event.key.toLowerCase() === 'c') {
+        event.preventDefault();
+        setClipboard(copySelection(elements, edges));
+        return;
+      }
+      if (event.key.toLowerCase() !== 'z') return;
 
       event.preventDefault();
       if (event.shiftKey) redo();
@@ -146,7 +189,7 @@ function MapEditorCanvas() {
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo]);
+  }, [undo, redo, elements, edges]);
 
   /**
    * Apply an edit from `utils/elementEdits`, or say why it was refused.
@@ -266,6 +309,36 @@ function MapEditorCanvas() {
         label: interrupting ? 'Make non-interrupting' : 'Make interrupting',
         onSelect: () => applyEdit(toggleInterrupting(nodes, node.id)),
       });
+    }
+
+    if (isActivityType(node.type)) {
+      const current = String((node.data as { customNumber?: unknown }).customNumber ?? '');
+      actions.push(
+        {
+          label: current ? `Number: ${current}` : 'Set a custom number…',
+          onSelect: () => {
+            const value = window.prompt(
+              'Number for this activity (free text — "3a" and "2.1" are fine)',
+              current
+            );
+            if (value !== null) applyEdit({ nodes: setCustomNumber(nodes, node.id, value) });
+          },
+        },
+        {
+          label: 'Add a note about this',
+          onSelect: () =>
+            applyEdit({
+              nodes: [
+                ...nodes,
+                newAnnotation(
+                  `new-${crypto.randomUUID()}`,
+                  { x: node.position.x + 200, y: node.position.y - 60 },
+                  node.id
+                ),
+              ],
+            }),
+        }
+      );
     }
 
     if (carriesMessage(node.type)) {
@@ -415,6 +488,19 @@ function MapEditorCanvas() {
 
   // ---------------------------------------------------- reset and pinning
 
+  const toggleNumbering = useCallback(async () => {
+    if (!mapId) return;
+    const next = !numbering;
+    // Optimistic, because it is a view switch and waiting on a round trip to
+    // see numbers appear would feel broken.
+    setNumbering(next);
+    try {
+      await mapsApi.update(mapId, { show_numbering: next });
+    } catch {
+      setNumbering(!next);
+    }
+  }, [mapId, numbering]);
+
   const onResetLayout = useCallback(async () => {
     if (!mapId) return;
     setResetting(true);
@@ -493,7 +579,7 @@ function MapEditorCanvas() {
 
         <div className="flex-grow-1 position-relative">
           <ReactFlow
-            nodes={[...columnNodes, ...nodes]}
+            nodes={[...columnNodes, ...shown]}
             edges={edges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
@@ -502,6 +588,19 @@ function MapEditorCanvas() {
             onNodeDrag={onNodeDrag}
             onNodeDragStop={onNodeDragStop}
             onNodeClick={(_, node) => setSelectedId(node.id)}
+            onNodeDoubleClick={(_, node) => {
+              // What the empty note itself tells you to do. Only notes: every
+              // other element carries its name from the discovery map, where
+              // renaming it also renames the activity it came from.
+              if (!isAnnotation(node)) return;
+              const next = window.prompt(
+                'Write the note',
+                String((node.data as { label?: unknown } | undefined)?.label ?? '')
+              );
+              if (next === null) return;
+              setNodes((nds) => writeNote(nds, node.id, next));
+              markDirty();
+            }}
             onNodeContextMenu={(event, node) => {
               event.preventDefault();
               if (isGridNode(node)) return;
@@ -539,6 +638,19 @@ function MapEditorCanvas() {
             onDragOver={onDragOver}
             onDrop={onDrop}
             nodeTypes={nodeTypes}
+            // Marquee on a plain drag of the pane, with the modifier for
+            // adding to a selection. Panning moves to the middle button and
+            // the scroll wheel, which is what every diagram tool does once
+            // selection is the primary gesture.
+            //
+            // Deliberately *not* the right button: React Flow would then
+            // swallow the contextmenu event, and the canvas menu — reset
+            // layout, notes, the tidy-ups — would stop opening entirely.
+            selectionOnDrag
+            panOnDrag={[1]}
+            panOnScroll
+            multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
+            selectNodesOnDrag
             fitView
           >
             <Controls />
@@ -589,6 +701,36 @@ function MapEditorCanvas() {
               disabled: resetting,
               onSelect: () => void onResetLayout(),
             },
+            {
+              label: 'Add a note here',
+              onSelect: () => {
+                const at = screenToFlowPosition({
+                  x: canvasMenu.x,
+                  y: canvasMenu.y,
+                });
+                applyEdit({
+                  nodes: [...nodes, newAnnotation(`new-${crypto.randomUUID()}`, at)],
+                });
+              },
+            },
+            {
+              label: 'Align parallel flows',
+              onSelect: () => applyEdit({ nodes, edges: alignParallelFlows(edges) }),
+            },
+            {
+              label: (() => {
+                const clipped = clippedCount(elements);
+                return clipped
+                  ? `Resize all item names to fit (${clipped})`
+                  : 'Resize all item names to fit';
+              })(),
+              disabled: clippedCount(elements) === 0,
+              onSelect: () => applyEdit({ nodes: resizeNamesToFit(nodes) }),
+            },
+            {
+              label: numbering ? 'Hide activity numbers' : 'Show activity numbers',
+              onSelect: () => void toggleNumbering(),
+            },
           ]}
           onClose={() => setCanvasMenu(null)}
         />
@@ -609,6 +751,34 @@ function MapEditorCanvas() {
         <ContextMenu
           at={edgeMenu.at}
           actions={[
+            {
+              label: clipboard?.nodes.length
+                ? `Insert copied selection (${clipboard.nodes.length})`
+                : 'Insert copied selection',
+              disabled: !clipboard?.nodes.length,
+              onSelect: () => {
+                if (!clipboard) return;
+                applyEdit(
+                  pasteOnEdge(
+                    nodes,
+                    edges,
+                    edgeMenu.edgeId,
+                    clipboard,
+                    () => `new-${crypto.randomUUID()}`
+                  )
+                );
+              },
+            },
+            ...DOCKING_POINTS.flatMap((point) =>
+              (['source', 'target'] as const).map((end) => ({
+                label: `Dock ${end === 'source' ? 'start' : 'end'} to ${point}`,
+                onSelect: () =>
+                  applyEdit({
+                    nodes,
+                    edges: dockEdge(edges, edgeMenu.edgeId, end, point),
+                  }),
+              }))
+            ),
             {
               label: 'Label this path…',
               onSelect: () => {

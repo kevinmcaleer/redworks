@@ -22,6 +22,7 @@ class ProcessMapUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     status: MapStatus | None = None
+    show_numbering: bool | None = None
     team_id: uuid.UUID | None = None
     parent_map_id: uuid.UUID | None = None
 
@@ -40,5 +41,8 @@ class ProcessMapRead(ORMModel):
     # before offering the button, and it marks the point after which outline
     # edits stop propagating on their own.
     diagram_generated_at: datetime | None
+    # Whether activity numbers are drawn. Per blueprint, not per user: two
+    # people discussing "step 4" need to be looking at the same thing.
+    show_numbering: bool
     created_at: datetime
     updated_at: datetime

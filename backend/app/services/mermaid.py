@@ -88,6 +88,10 @@ def _node_definition(node: Node, alias: str, indent: str = "  ") -> str:
         # Circles, as BPMN draws every event. Which kind of event it is rides
         # on the prefix, because Mermaid has one circle.
         return indent + f'{alias}(("{label}"))'
+    if node.kind == node_kinds.ANNOTATION:
+        # An asymmetric flag, which is the only shape Mermaid has that reads as
+        # "not part of the flow" — which an annotation is not.
+        return indent + f'{alias}>"{label}"]'
     return indent + shapes.get((node.kind, node.subtype), f'{alias}["{label}"]')
 
 

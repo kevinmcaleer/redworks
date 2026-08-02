@@ -90,6 +90,8 @@ class NodeCreate(BaseModel):
     label: str | None = Field(default=None, max_length=500)
     description: str | None = None
     participant: str | None = Field(default=None, max_length=255)
+    # Free text: real numbering schemes look like "3a" and "2.1".
+    custom_number: str | None = Field(default=None, max_length=20)
     position_x: float
     position_y: float
     width: float | None = None
@@ -115,6 +117,7 @@ class NodeUpdate(BaseModel):
     label: str | None = Field(default=None, max_length=500)
     description: str | None = None
     participant: str | None = Field(default=None, max_length=255)
+    custom_number: str | None = Field(default=None, max_length=20)
     position_x: float | None = None
     position_y: float | None = None
     width: float | None = None
@@ -147,6 +150,7 @@ class NodeRead(ORMModel):
     label: str | None
     description: str | None
     participant: str | None
+    custom_number: str | None
     position_x: float
     position_y: float
     width: float | None
@@ -167,6 +171,10 @@ class EdgeCreate(BaseModel):
     label: str | None = Field(default=None, max_length=255)
     edge_type: str = Field(default="default", max_length=50)
     waypoints: list = Field(default_factory=list)
+    # Which point on each element the line docks to. Null means "wherever the
+    # renderer would put it", which is what every pre-Roadmap-08 line means.
+    source_handle: str | None = Field(default=None, max_length=50)
+    target_handle: str | None = Field(default=None, max_length=50)
 
 
 class EdgeUpdate(BaseModel):
@@ -175,6 +183,8 @@ class EdgeUpdate(BaseModel):
     label: str | None = Field(default=None, max_length=255)
     edge_type: str | None = Field(default=None, max_length=50)
     waypoints: list | None = None
+    source_handle: str | None = Field(default=None, max_length=50)
+    target_handle: str | None = Field(default=None, max_length=50)
 
 
 class EdgeRead(ORMModel):
@@ -185,6 +195,8 @@ class EdgeRead(ORMModel):
     label: str | None
     edge_type: str
     waypoints: list
+    source_handle: str | None
+    target_handle: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -232,6 +244,8 @@ class CanvasEdge(BaseModel):
     label: str | None = Field(default=None, max_length=255)
     edge_type: str = Field(default="default", max_length=50)
     waypoints: list = Field(default_factory=list)
+    source_handle: str | None = Field(default=None, max_length=50)
+    target_handle: str | None = Field(default=None, max_length=50)
 
 
 class CanvasSwimlane(SwimlaneCreate):

@@ -41,6 +41,7 @@ const flowHandlers: {
   onNodeDrag?: (e: unknown, node: FlowNode) => void;
   onNodeDragStop?: (e: unknown, node: FlowNode) => void;
   onNodeClick?: (e: unknown, node: FlowNode) => void;
+  onNodeDoubleClick?: (e: unknown, node: FlowNode) => void;
   onNodeContextMenu?: (e: unknown, node: FlowNode) => void;
   onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
   onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
@@ -57,6 +58,7 @@ vi.mock('@xyflow/react', () => ({
     onNodeDrag,
     onNodeDragStop,
     onNodeClick,
+    onNodeDoubleClick,
     onNodeContextMenu,
     onEdgeContextMenu,
     onEdgeDoubleClick,
@@ -70,6 +72,7 @@ vi.mock('@xyflow/react', () => ({
     onNodeDrag?: (e: unknown, node: FlowNode) => void;
     onNodeDragStop?: (e: unknown, node: FlowNode) => void;
     onNodeClick?: (e: unknown, node: FlowNode) => void;
+    onNodeDoubleClick?: (e: unknown, node: FlowNode) => void;
     onNodeContextMenu?: (e: unknown, node: FlowNode) => void;
     onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
     onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
@@ -79,6 +82,7 @@ vi.mock('@xyflow/react', () => ({
     flowHandlers.onNodeDrag = onNodeDrag;
     flowHandlers.onNodeDragStop = onNodeDragStop;
     flowHandlers.onNodeClick = onNodeClick;
+    flowHandlers.onNodeDoubleClick = onNodeDoubleClick;
     flowHandlers.onNodeContextMenu = onNodeContextMenu;
     flowHandlers.onEdgeContextMenu = onEdgeContextMenu;
     flowHandlers.onEdgeDoubleClick = onEdgeDoubleClick;
@@ -136,6 +140,7 @@ class FakeApiError extends Error {
 }
 
 const resetLayout = vi.fn();
+const updateMap = vi.fn();
 
 vi.mock('../services/api', () => ({
   ApiError: FakeApiError,
@@ -144,6 +149,7 @@ vi.mock('../services/api', () => ({
     getCanvas: (...a: unknown[]) => getCanvas(...a),
     saveCanvas: (...a: unknown[]) => saveCanvas(...a),
     resetLayout: (...a: unknown[]) => resetLayout(...a),
+    update: (...a: unknown[]) => updateMap(...a),
   },
 }));
 
@@ -159,6 +165,8 @@ const theMap = {
   description: null,
   version: 1,
   status: 'draft',
+  diagram_generated_at: null,
+  show_numbering: false,
   created_at: '2026-08-02T00:00:00Z',
   updated_at: '2026-08-02T00:00:00Z',
 };
@@ -204,6 +212,7 @@ function apiNode(id: string, over: Record<string, unknown> = {}) {
     height: null,
     order_index: 0,
     pinned: false,
+    custom_number: null,
     data: {},
     created_at: '',
     updated_at: '',
@@ -260,9 +269,16 @@ beforeEach(() => {
     edge_ids: {},
   });
   resetLayout.mockReset().mockResolvedValue(theMap);
+  updateMap.mockReset().mockResolvedValue(theMap);
+  sessionStorage.clear();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // Spies on window.prompt and friends are per-test; without this they stack
+  // up and a later test sees calls an earlier one made.
+  vi.restoreAllMocks();
+});
 
 async function renderLoaded() {
   const view = renderEditor();
@@ -630,6 +646,65 @@ describe('activity properties', () => {
         .pinned
     ).toBe(true);
   });
+
+  it('stays shut for a note, which nobody performs', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({
+        nodes: [apiNode('n1', { kind: 'annotation', subtype: 'text', label: 'A note' })],
+      })
+    );
+    await renderLoaded();
+
+    flowHandlers.onNodeClick!({}, { id: 'n1' });
+
+    expect(screen.queryByLabelText('Activity properties')).toBeNull();
+  });
+});
+
+describe('writing a note', () => {
+  const oneNote = () =>
+    canvas({
+      nodes: [apiNode('n1', { kind: 'annotation', subtype: 'text', label: '' })],
+    });
+
+  it('double-clicking it asks for the text, as the note itself says', async () => {
+    getCanvas.mockResolvedValue(oneNote());
+    await renderLoaded();
+    vi.spyOn(window, 'prompt').mockReturnValue('Manual until the WMS lands');
+
+    flowHandlers.onNodeDoubleClick!({}, { id: 'n1', type: 'annotation/text' });
+
+    expect(await screen.findByText('Manual until the WMS lands')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    expect(
+      saveCanvas.mock.calls[0][1].nodes.find((n: { local_id: string }) => n.local_id === 'n1')
+        .label
+    ).toBe('Manual until the WMS lands');
+  });
+
+  it('leaves the note alone when the prompt is cancelled', async () => {
+    getCanvas.mockResolvedValue(oneNote());
+    await renderLoaded();
+    vi.spyOn(window, 'prompt').mockReturnValue(null);
+
+    flowHandlers.onNodeDoubleClick!({}, { id: 'n1', type: 'annotation/text' });
+
+    expect(screen.queryByRole('button', { name: /^save$/i })).toBeTruthy();
+    expect(saveCanvas).not.toHaveBeenCalled();
+  });
+
+  it('does not fire for a flow element, which is named on the discovery map', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({ nodes: [apiNode('a', { label: 'Take the order' })] })
+    );
+    await renderLoaded();
+    const asked = vi.spyOn(window, 'prompt').mockReturnValue('Something else');
+
+    flowHandlers.onNodeDoubleClick!({}, { id: 'a', type: 'activity/normal' });
+
+    expect(asked).not.toHaveBeenCalled();
+  });
 });
 
 describe('undo and redo', () => {
@@ -918,5 +993,256 @@ describe('branch labels', () => {
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
     expect(saveCanvas.mock.calls[0][1].edges[0].label).toBe('Yes');
+  });
+});
+
+describe('power editing', () => {
+  const twoConnected = () =>
+    canvas({
+      nodes: [
+        apiNode('a', { label: 'A' }),
+        apiNode('b', { label: 'B', position_x: 200 }),
+        apiNode('x', { label: 'X', position_y: 400 }),
+        apiNode('y', { label: 'Y', position_x: 200, position_y: 400 }),
+      ],
+      edges: [
+        {
+          id: 'inner',
+          map_id: 'm1',
+          source_node_id: 'a',
+          target_node_id: 'b',
+          label: null,
+          edge_type: 'flow',
+          waypoints: [],
+          source_handle: null,
+          target_handle: null,
+          created_at: '',
+          updated_at: '',
+        },
+        {
+          id: 'target-line',
+          map_id: 'm1',
+          source_node_id: 'x',
+          target_node_id: 'y',
+          label: null,
+          edge_type: 'flow',
+          waypoints: [],
+          source_handle: null,
+          target_handle: null,
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+    });
+
+  function openEdgeMenu(edgeId: string) {
+    flowHandlers.onEdgeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: edgeId }
+    );
+  }
+
+  function openCanvasMenu() {
+    flowHandlers.onPaneContextMenu!({ preventDefault: () => {}, clientX: 40, clientY: 40 });
+  }
+
+  it('offers nothing to paste until something is copied', async () => {
+    getCanvas.mockResolvedValue(twoConnected());
+    await renderLoaded();
+
+    openEdgeMenu('target-line');
+
+    expect(
+      await screen.findByRole('menuitem', { name: /insert copied selection/i })
+    ).toHaveProperty('disabled', true);
+  });
+
+  it('pastes a copied selection onto a flow line with properties intact', async () => {
+    /** The acceptance criterion for #28, minus the crossing of blueprints. */
+    getCanvas.mockResolvedValue(
+      canvas({
+        nodes: [
+          apiNode('a', { label: 'A', participant: 'Legal', data: { loop: 'simple' } }),
+          apiNode('b', { label: 'B', position_x: 200 }),
+          apiNode('x', { label: 'X', position_y: 400 }),
+          apiNode('y', { label: 'Y', position_x: 200, position_y: 400 }),
+        ],
+        edges: twoConnected().edges,
+      })
+    );
+    await renderLoaded();
+
+    // Selecting is React Flow's business, so the state is set directly here;
+    // what matters is that copy reads it and paste rebuilds it.
+    sessionStorage.setItem(
+      'redworks:clipboard',
+      JSON.stringify({
+        nodes: [
+          {
+            id: 'a',
+            type: 'activity/normal',
+            position: { x: 0, y: 0 },
+            data: { label: 'A', participant: 'Legal', loop: 'simple' },
+          },
+        ],
+        edges: [],
+      })
+    );
+
+    // Re-render so the clipboard is read on mount.
+    cleanup();
+    await renderLoaded();
+
+    openEdgeMenu('target-line');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /insert copied selection/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const payload = saveCanvas.mock.calls[0][1];
+    expect(payload.nodes).toHaveLength(5);
+    const pasted = payload.nodes.find(
+      (n: { label: string; local_id: string }) =>
+        n.label === 'A' && n.local_id.startsWith('new-')
+    );
+    expect(pasted.participant).toBe('Legal');
+    expect(pasted.data.loop).toBe('simple');
+  });
+
+  it('re-docks a flow line end, and it reaches the save', async () => {
+    getCanvas.mockResolvedValue(twoConnected());
+    await renderLoaded();
+
+    openEdgeMenu('inner');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /dock start to top/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const edge = saveCanvas.mock.calls[0][1].edges.find(
+      (e: { local_id: string }) => e.local_id === 'inner'
+    );
+    expect(edge.source_handle).toBe('top');
+  });
+
+  it('aligns a fanned pair from the canvas menu', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({
+        nodes: [apiNode('a'), apiNode('b', { position_x: 200 })],
+        edges: [
+          {
+            id: 'e1', map_id: 'm1', source_node_id: 'a', target_node_id: 'b',
+            label: null, edge_type: 'flow', waypoints: [],
+            source_handle: 'right', target_handle: 'left', created_at: '', updated_at: '',
+          },
+          {
+            id: 'e2', map_id: 'm1', source_node_id: 'a', target_node_id: 'b',
+            label: null, edge_type: 'flow', waypoints: [],
+            source_handle: 'bottom', target_handle: 'top', created_at: '', updated_at: '',
+          },
+        ],
+      })
+    );
+    await renderLoaded();
+
+    openCanvasMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /align parallel flows/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const fanned = saveCanvas.mock.calls[0][1].edges.find(
+      (e: { local_id: string }) => e.local_id === 'e2'
+    );
+    expect(fanned.source_handle).toBe('right');
+  });
+
+  it('adds a free-floating note from the canvas menu', async () => {
+    getCanvas.mockResolvedValue(canvas());
+    await renderLoaded();
+
+    openCanvasMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /add a note here/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const note = saveCanvas.mock.calls[0][1].nodes[0];
+    expect(note.kind).toBe('annotation');
+    expect(note.attached_to_local_id).toBeNull();
+  });
+
+  it('adds a note attached to an activity from its own menu', async () => {
+    getCanvas.mockResolvedValue(canvas({ nodes: [apiNode('a', { label: 'Review' })] }));
+    await renderLoaded();
+
+    flowHandlers.onNodeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'a' }
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: /add a note about this/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    const note = saveCanvas.mock.calls[0][1].nodes.find(
+      (n: { kind: string }) => n.kind === 'annotation'
+    );
+    expect(note.attached_to_local_id).toBe('a');
+  });
+
+  it('sets a custom number from the element menu', async () => {
+    vi.spyOn(window, 'prompt').mockReturnValue('3a');
+    getCanvas.mockResolvedValue(canvas({ nodes: [apiNode('a', { label: 'Review' })] }));
+    await renderLoaded();
+
+    flowHandlers.onNodeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'a' }
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: /custom number/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    expect(saveCanvas.mock.calls[0][1].nodes[0].custom_number).toBe('3a');
+  });
+
+  it('toggles numbering on the blueprint, not just the view', async () => {
+    /** Two people discussing "step 4" need to be looking at the same thing. */
+    getCanvas.mockResolvedValue(canvas({ nodes: [apiNode('a')] }));
+    await renderLoaded();
+
+    openCanvasMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /show activity numbers/i }));
+
+    await waitFor(() =>
+      expect(updateMap).toHaveBeenCalledWith('m1', { show_numbering: true })
+    );
+  });
+
+  it('widens clipped labels, and says how many', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({
+        nodes: [apiNode('a', { label: 'x'.repeat(60), width: 160, height: 60 })],
+      })
+    );
+    await renderLoaded();
+
+    openCanvasMenu();
+    const action = await screen.findByRole('menuitem', { name: /resize all item names/i });
+    expect(action.textContent).toMatch(/\(1\)/);
+    fireEvent.click(action);
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    expect(saveCanvas.mock.calls[0][1].nodes[0].width).toBeGreaterThan(160);
+  });
+
+  it('offers nothing to resize when every label fits', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({ nodes: [apiNode('a', { label: 'Pick', width: 160, height: 60 })] })
+    );
+    await renderLoaded();
+
+    openCanvasMenu();
+
+    expect(
+      await screen.findByRole('menuitem', { name: /resize all item names/i })
+    ).toHaveProperty('disabled', true);
   });
 });

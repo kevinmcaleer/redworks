@@ -103,7 +103,8 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #25 Discovery Map & the three-view blueprint shell
 - [x] #26 Create Diagram: generation, constrained auto-layout & undo
 - [x] #27 Full BPMN vocabulary: task types, gateways, events, loop markers
-- [ ] #28-#29 Modeling core: power editing, process hierarchy
+- [x] #28 Power editing: numbering, notes, copy/paste, docking, tidy-ups
+- [ ] #29 Process hierarchy: subprocess linking and drill-down
 - [ ] #30-#33 Documentation & lifecycle: properties, glossary,
       versioning/publishing, analysis & playbacks
 - [ ] #34-#36 Scale & multiplayer: spaces/Library, collaboration, real-time

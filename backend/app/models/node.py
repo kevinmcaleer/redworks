@@ -65,6 +65,12 @@ class Node(Base, UUIDMixin, TimestampMixin):
     # the rest of an activity's properties; this one earns its place early.
     participant: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    # A number the modeller chose, overriding the one derived from flow order.
+    # Free text rather than an integer: real numbering schemes look like "3a"
+    # and "2.1", and forcing them into an int would mean refusing the ones
+    # people actually use.
+    custom_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
     # Position within its milestone and parent, for the discovery map and the
     # outline. Distinct from position_x/y, which are diagram coordinates: the
     # same activity is third in its milestone *and* somewhere on a canvas.

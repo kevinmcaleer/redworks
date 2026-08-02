@@ -35,6 +35,16 @@ class Edge(Base, UUIDMixin, TimestampMixin):
         JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
     )
 
+    # Which point on each element the line docks to — "left", "right", "top",
+    # "bottom", or a named handle like a gateway's "yes". Columns rather than
+    # keys inside ``waypoints``, which is a list of routing points: a docking
+    # point is not a waypoint, and two lines may legitimately share one.
+    #
+    # Null means "wherever the renderer would put it", which is what every
+    # line drawn before Roadmap 08 means.
+    source_handle: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    target_handle: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
     process_map: Mapped["ProcessMap"] = relationship(back_populates="edges")
     source_node: Mapped["Node"] = relationship(foreign_keys=[source_node_id])
     target_node: Mapped["Node"] = relationship(foreign_keys=[target_node_id])

@@ -397,3 +397,59 @@ html, body, #root {
   color: #adb5bd;
   margin-right: 2px;
 }
+
+/* A note on the diagram. BPMN draws annotations as an open bracket — three
+ * sides of a box — precisely so they do not read as something the process
+ * passes through. Worth keeping. */
+.annotation {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #adb5bd;
+  border-right: none;
+  border-radius: 3px 0 0 3px;
+  background: #fffdf5;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #495057;
+  overflow: auto;
+  white-space: pre-wrap;
+  text-align: left;
+}
+
+.annotation-selected {
+  border-color: #0d6efd;
+  box-shadow: 0 0 0 1px #0d6efd;
+}
+
+/* Attached notes get a leader line back to their activity. */
+.annotation-attached {
+  border-left-style: dashed;
+}
+
+.annotation-placeholder {
+  color: #adb5bd;
+  font-style: italic;
+}
+
+/* Activity numbers. Something short to say in a room. */
+.node-number {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #495057;
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* A clash is flagged, never resolved: which number to keep is the modeller's
+ * decision, and renumbering silently would make it for them. */
+.node-number-clash {
+  background: #dc3545;
+}

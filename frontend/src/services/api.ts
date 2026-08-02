@@ -161,6 +161,8 @@ export interface ProcessMap {
   status: MapStatus;
   /** Null until Create Diagram has run. */
   diagram_generated_at: string | null;
+  /** Whether activity numbers are drawn. Per blueprint, not per user. */
+  show_numbering: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -172,12 +174,25 @@ export interface ProcessMap {
  * `subtype` is the flavour within it and is the half that grows as the rest of
  * the vocabulary arrives. Mirrors `backend/app/models/node_kinds.py`.
  */
-export type NodeKind = 'activity' | 'gateway' | 'event';
+export type NodeKind = 'activity' | 'gateway' | 'event' | 'annotation';
 
 export const NODE_SUBTYPES: Record<NodeKind, readonly string[]> = {
-  activity: ['normal', 'service', 'subprocess'],
-  gateway: ['exclusive'],
-  event: ['start_normal', 'end_normal'],
+  activity: ['normal', 'decision', 'user', 'service', 'robot', 'subprocess'],
+  gateway: ['exclusive', 'parallel', 'inclusive'],
+  event: [
+    'start_normal',
+    'start_message',
+    'start_timer',
+    'end_normal',
+    'end_message',
+    'end_error',
+    'intermediate_message',
+    'intermediate_timer',
+    'boundary_message',
+    'boundary_timer',
+    'boundary_error',
+  ],
+  annotation: ['text'],
 };
 
 export interface MapNode {
@@ -195,6 +210,8 @@ export interface MapNode {
   description: string | null;
   /** Who does the work. Drives which lane the node belongs in. */
   participant: string | null;
+  /** A number the modeller chose, overriding the one derived from flow order. */
+  custom_number: string | null;
   position_x: number;
   position_y: number;
   width: number | null;
@@ -225,6 +242,9 @@ export interface MapEdge {
   label: string | null;
   edge_type: string;
   waypoints: unknown[];
+  /** Which point on each element the line docks to. */
+  source_handle: string | null;
+  target_handle: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -276,6 +296,7 @@ export interface UpdateMapRequest {
   name?: string;
   description?: string | null;
   status?: MapStatus;
+  show_numbering?: boolean;
 }
 
 // A save says what the map *is*: anything left out is deleted. Elements carry
@@ -290,6 +311,7 @@ export interface CanvasSaveNode {
   label?: string | null;
   description?: string | null;
   participant?: string | null;
+  custom_number?: string | null;
   position_x: number;
   position_y: number;
   width?: number | null;
@@ -310,6 +332,8 @@ export interface CanvasSaveEdge {
   label?: string | null;
   edge_type?: string;
   waypoints?: unknown[];
+  source_handle?: string | null;
+  target_handle?: string | null;
 }
 
 export interface CanvasSaveSwimlane {
