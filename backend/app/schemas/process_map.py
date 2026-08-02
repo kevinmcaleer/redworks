@@ -36,5 +36,9 @@ class ProcessMapRead(ORMModel):
     description: str | None
     version: int
     status: str
+    # Null until Create Diagram has run. The Discovery Map view checks it
+    # before offering the button, and it marks the point after which outline
+    # edits stop propagating on their own.
+    diagram_generated_at: datetime | None
     created_at: datetime
     updated_at: datetime

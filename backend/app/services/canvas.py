@@ -246,11 +246,13 @@ async def _reconcile_nodes(
             row.subtype = node.subtype
             row.label = node.label
             row.description = node.description
+            row.participant = node.participant
             row.position_x = node.position_x
             row.position_y = node.position_y
             row.width = node.width
             row.height = node.height
             row.order_index = node.order_index
+            row.pinned = node.pinned
             row.data = node.data
 
         state.resolve(node.local_id, make_new, apply)

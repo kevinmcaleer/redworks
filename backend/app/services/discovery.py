@@ -63,6 +63,7 @@ def _to_activity(node: Node, by_parent: dict) -> DiscoveryActivity:
         id=node.id,
         label=node.label or "",
         description=node.description,
+        participant=node.participant,
         subtype=node.subtype,
         linked_map_id=node.linked_map_id,
         data=node.data,
@@ -212,6 +213,7 @@ class _Writer:
 
             node.label = activity.label
             node.description = activity.description
+            node.participant = activity.participant
             node.subtype = activity.subtype
             node.linked_map_id = activity.linked_map_id
             node.data = activity.data

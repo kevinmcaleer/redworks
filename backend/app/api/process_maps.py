@@ -27,6 +27,7 @@ from app.schemas import (
 )
 from app.services import canvas as canvas_service
 from app.services import discovery as discovery_service
+from app.services import generation as generation_service
 from app.services import mermaid as mermaid_service
 
 router = APIRouter()
@@ -136,6 +137,34 @@ async def save_discovery(
     blueprint in two views at once conflicts rather than one silently winning.
     """
     return await discovery_service.save_discovery(db, process_map.id, payload)
+
+
+@router.post("/{map_id}/diagram", response_model=ProcessMapRead)
+async def create_diagram(
+    process_map: ProcessMap = Depends(get_writable_map),
+    db: AsyncSession = Depends(get_db),
+) -> ProcessMap:
+    """Generate the process diagram from the discovery outline.
+
+    Deliberately an explicit action rather than something that happens as the
+    outline changes: it rewrites flow and layout, so pulling outline changes
+    through is a decision, not a side effect. See the one-directional sync
+    stance in design/epic.md.
+    """
+    await generation_service.generate_diagram(db, process_map)
+    await db.refresh(process_map)
+    return process_map
+
+
+@router.post("/{map_id}/layout", response_model=ProcessMapRead)
+async def reset_layout(
+    process_map: ProcessMap = Depends(get_writable_map),
+    db: AsyncSession = Depends(get_db),
+) -> ProcessMap:
+    """Put every element back where auto-layout says, except what is pinned."""
+    await generation_service.reset_layout(db, process_map)
+    await db.refresh(process_map)
+    return process_map
 
 
 @router.get("/{map_id}/mermaid")

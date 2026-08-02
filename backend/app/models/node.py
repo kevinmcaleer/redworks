@@ -1,7 +1,7 @@
 import uuid
 from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import Float, ForeignKey, Integer, String, Text, text
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -50,6 +50,12 @@ class Node(Base, UUIDMixin, TimestampMixin):
     label: Mapped[str | None] = mapped_column(String(500), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Who does this work. A column rather than a corner of ``data`` because the
+    # whole lane coupling pivots on it: generation groups by it, dragging into
+    # a lane rewrites it, and typing a new one creates a lane. Roadmap 10 adds
+    # the rest of an activity's properties; this one earns its place early.
+    participant: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     # Position within its milestone and parent, for the discovery map and the
     # outline. Distinct from position_x/y, which are diagram coordinates: the
     # same activity is third in its milestone *and* somewhere on a canvas.
@@ -61,6 +67,12 @@ class Node(Base, UUIDMixin, TimestampMixin):
     position_y: Mapped[float] = mapped_column(Float, nullable=False)
     width: Mapped[float | None] = mapped_column(Float, nullable=True)
     height: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    # Held where the user put it, and left there by Reset Layout. Auto-layout
+    # treats a pinned node as a fixed obstacle rather than something to place.
+    pinned: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
 
     data: Mapped[dict] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False

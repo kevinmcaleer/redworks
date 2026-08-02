@@ -85,11 +85,13 @@ class NodeCreate(BaseModel):
     subtype: str = Field(min_length=1, max_length=50)
     label: str | None = Field(default=None, max_length=500)
     description: str | None = None
+    participant: str | None = Field(default=None, max_length=255)
     position_x: float
     position_y: float
     width: float | None = None
     height: float | None = None
     order_index: int = 0
+    pinned: bool = False
     swimlane_id: uuid.UUID | None = None
     milestone_id: uuid.UUID | None = None
     parent_node_id: uuid.UUID | None = None
@@ -107,11 +109,13 @@ class NodeUpdate(BaseModel):
     subtype: str | None = Field(default=None, min_length=1, max_length=50)
     label: str | None = Field(default=None, max_length=500)
     description: str | None = None
+    participant: str | None = Field(default=None, max_length=255)
     position_x: float | None = None
     position_y: float | None = None
     width: float | None = None
     height: float | None = None
     order_index: int | None = None
+    pinned: bool | None = None
     swimlane_id: uuid.UUID | None = None
     milestone_id: uuid.UUID | None = None
     parent_node_id: uuid.UUID | None = None
@@ -135,11 +139,13 @@ class NodeRead(ORMModel):
     subtype: str
     label: str | None
     description: str | None
+    participant: str | None
     position_x: float
     position_y: float
     width: float | None
     height: float | None
     order_index: int
+    pinned: bool
     data: dict
     created_at: datetime
     updated_at: datetime

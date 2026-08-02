@@ -1,7 +1,16 @@
 import uuid
+from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -45,6 +54,13 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     )
     status: Mapped[str] = mapped_column(
         String(50), default="draft", server_default=text("'draft'"), nullable=False
+    )
+    # When Create Diagram was last run. Null means the diagram has never been
+    # generated, which is what the Discovery Map view offers the button for.
+    # It also marks the moment after which outline edits stop propagating —
+    # see the one-directional sync stance in design/epic.md.
+    diagram_generated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     organization: Mapped["Organization"] = relationship(back_populates="process_maps")

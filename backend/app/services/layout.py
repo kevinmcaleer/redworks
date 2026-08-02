@@ -1,0 +1,185 @@
+"""Constrained auto-layout for the process diagram.
+
+The point of a generated diagram is that it never turns into spaghetti, and the
+way to guarantee that is to compute positions rather than remember where things
+were dropped. So this is a pure function over the graph's structure: same
+structure in, same coordinates out, every time.
+
+The grid is milestone columns across and swimlane rows down. An activity's
+column comes from its milestone and its row from its participant's lane, which
+means a diagram's shape is a direct reading of the two questions the discovery
+map already asked — when does this happen, and who does it.
+
+Two things break the purity deliberately:
+
+* **Pinned nodes** keep the coordinates they were pinned at. A layout that
+  moved them would make pinning meaningless.
+* **Start and end events** sit in a column of their own at either end, outside
+  the milestone grid, because they belong to the process rather than to any
+  stage of it.
+
+Only one implementation, on the server. Unlike Mermaid — which the editor
+renders live as you type — nothing needs a layout before a save, so there is no
+reason to maintain a mirrored copy that could drift.
+"""
+from dataclasses import dataclass
+
+from app.models import Milestone, Node, Swimlane, node_kinds
+
+# Grid geometry. Generous enough that a label of a few words does not collide
+# with the next column, and a lane holds two stacked activities without
+# touching the band's edge.
+COLUMN_WIDTH = 260
+LANE_HEIGHT = 180
+NODE_WIDTH = 160
+NODE_HEIGHT = 60
+# Stacked activities share a column and a lane, which is the only manual
+# arrangement the editor allows.
+STACK_SPACING = 80
+EVENT_SIZE = 40
+
+
+@dataclass(frozen=True)
+class Placement:
+    """Where one node goes, and how big it is."""
+
+    node_id: object
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+def _column_x(index: int) -> float:
+    """Left edge of the content area of a milestone column."""
+    return index * COLUMN_WIDTH + (COLUMN_WIDTH - NODE_WIDTH) / 2
+
+
+def _lane_y(index: int) -> float:
+    """Top of a node centred in a lane band."""
+    return index * LANE_HEIGHT + (LANE_HEIGHT - NODE_HEIGHT) / 2
+
+
+def _order_of(items: list, key=lambda item: item.id) -> dict:
+    return {key(item): index for index, item in enumerate(items)}
+
+
+def _sorted_milestones(milestones: list[Milestone]) -> list[Milestone]:
+    return sorted(milestones, key=lambda m: (m.order_index, m.created_at, m.id))
+
+
+def _sorted_lanes(lanes: list[Swimlane]) -> list[Swimlane]:
+    return sorted(lanes, key=lambda lane: (lane.order_index, lane.created_at, lane.id))
+
+
+def compute_layout(
+    nodes: list[Node],
+    milestones: list[Milestone],
+    lanes: list[Swimlane],
+) -> list[Placement]:
+    """Place every node on the grid, leaving pinned ones where they are.
+
+    Activities are placed by milestone column and lane row. Where several share
+    a cell — the same stage done by the same participant — they stack downwards
+    in outline order, which is the reading order the discovery map established.
+
+    Events go in the leading and trailing columns, vertically centred over the
+    whole lane stack, because a start that sat in one participant's lane would
+    be claiming that participant starts the process.
+    """
+    milestone_order = _order_of(_sorted_milestones(milestones))
+    lane_order = _order_of(_sorted_lanes(lanes))
+    lane_count = max(len(lanes), 1)
+
+    placements: list[Placement] = []
+    # How many nodes are already in each (column, lane) cell.
+    stacked: dict[tuple[int, int], int] = {}
+
+    activities = [n for n in nodes if n.kind == node_kinds.ACTIVITY]
+    events = [n for n in nodes if n.kind == node_kinds.EVENT]
+    others = [n for n in nodes if n.kind not in (node_kinds.ACTIVITY, node_kinds.EVENT)]
+
+    # Events bracket the process, so the activity columns start one in.
+    first_column = 1
+    last_column = first_column + max(len(milestones), 1)
+
+    for node in sorted(activities, key=lambda n: (n.order_index, n.created_at, n.id)):
+        if node.pinned:
+            placements.append(_keep(node))
+            continue
+
+        column = first_column + milestone_order.get(node.milestone_id, len(milestone_order))
+        lane = lane_order.get(node.swimlane_id, 0)
+        depth = stacked.get((column, lane), 0)
+        stacked[(column, lane)] = depth + 1
+
+        placements.append(
+            Placement(
+                node_id=node.id,
+                x=_column_x(column),
+                y=_lane_y(lane) + depth * STACK_SPACING,
+                width=NODE_WIDTH,
+                height=NODE_HEIGHT,
+            )
+        )
+
+    middle = (lane_count * LANE_HEIGHT - EVENT_SIZE) / 2
+    for node in events:
+        if node.pinned:
+            placements.append(_keep(node))
+            continue
+
+        column = first_column - 1 if node.subtype == node_kinds.START_NORMAL else last_column
+        placements.append(
+            Placement(
+                node_id=node.id,
+                x=column * COLUMN_WIDTH + (COLUMN_WIDTH - EVENT_SIZE) / 2,
+                y=middle,
+                width=EVENT_SIZE,
+                height=EVENT_SIZE,
+            )
+        )
+
+    # Gateways arrive with Roadmap 07 and have no place on the grid yet.
+    # Leaving them exactly where they are beats inventing a rule now and having
+    # to change it once they are real.
+    placements.extend(_keep(node) for node in others)
+
+    return placements
+
+
+def _keep(node: Node) -> Placement:
+    return Placement(
+        node_id=node.id,
+        x=node.position_x,
+        y=node.position_y,
+        width=node.width if node.width is not None else NODE_WIDTH,
+        height=node.height if node.height is not None else NODE_HEIGHT,
+    )
+
+
+def apply_layout(
+    nodes: list[Node],
+    milestones: list[Milestone],
+    lanes: list[Swimlane],
+) -> int:
+    """Write computed positions onto the nodes. Returns how many moved."""
+    by_id = {node.id: node for node in nodes}
+    moved = 0
+
+    for placement in compute_layout(nodes, milestones, lanes):
+        node = by_id[placement.node_id]
+        if (node.position_x, node.position_y) != (placement.x, placement.y):
+            moved += 1
+        node.position_x = placement.x
+        node.position_y = placement.y
+        node.width = placement.width
+        node.height = placement.height
+
+    return moved
+
+
+def lane_span(lane_count: int, milestone_count: int) -> tuple[float, float]:
+    """How wide and tall the grid is, for the containers that draw it."""
+    columns = milestone_count + 2  # a leading and a trailing event column
+    return columns * COLUMN_WIDTH, max(lane_count, 1) * LANE_HEIGHT

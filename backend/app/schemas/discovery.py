@@ -38,6 +38,9 @@ class DiscoveryActivity(BaseModel):
     local_id: str | None = Field(default=None, max_length=100)
     label: str = Field(default="", max_length=500)
     description: str | None = None
+    # Who does the work. Captured in the outline because that is where it is
+    # known, and read by Create Diagram to derive the swimlanes.
+    participant: str | None = Field(default=None, max_length=255)
     subtype: str = Field(default=node_kinds.NORMAL, max_length=50)
     linked_map_id: uuid.UUID | None = None
     data: dict = Field(default_factory=dict)
