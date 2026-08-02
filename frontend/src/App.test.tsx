@@ -1,14 +1,54 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
 
 // The pages have their own tests; here only the routing table matters.
 vi.mock('./pages/Home', () => ({ default: () => <div>Home page</div> }));
 vi.mock('./pages/MapEditor', () => ({ default: () => <div>Map editor</div> }));
 vi.mock('./pages/Login', () => ({ default: () => <div>Login page</div> }));
+vi.mock('./pages/Register', () => ({ default: () => <div>Register page</div> }));
+vi.mock('./pages/ForgotPassword', () => ({ default: () => <div>Forgot page</div> }));
+vi.mock('./pages/ResetPassword', () => ({ default: () => <div>Reset page</div> }));
+vi.mock('./pages/VerifyEmail', () => ({ default: () => <div>Verify page</div> }));
+vi.mock('./components/Layout', async () => {
+  const { Outlet } = await import('react-router-dom');
+  return { default: () => <Outlet /> };
+});
 vi.mock('bootstrap/dist/css/bootstrap.min.css', () => ({}));
 
+class FakeApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+  get isUnauthenticated() {
+    return this.status === 401;
+  }
+}
+
+const me = vi.fn();
+vi.mock('./services/api', () => ({
+  ApiError: FakeApiError,
+  authApi: { me: (...a: unknown[]) => me(...a) },
+  setUnauthenticatedHandler: vi.fn(),
+}));
+
 const { default: App } = await import('./App');
+
+const USER = {
+  id: 'u1',
+  email: 'kev@example.com',
+  display_name: 'Kev',
+  avatar_url: null,
+  is_active: true,
+  email_verified_at: '2026-08-02T00:00:00Z',
+  created_at: '2026-08-01T00:00:00Z',
+};
+
+beforeEach(() => {
+  me.mockReset().mockResolvedValue(USER);
+});
 
 afterEach(cleanup);
 
@@ -17,22 +57,55 @@ function renderAt(path: string) {
   return render(<App />);
 }
 
-describe('App routing', () => {
-  it('renders the map list at the root', () => {
+describe('App routing when signed in', () => {
+  it('renders the map list at the root', async () => {
     renderAt('/');
 
-    expect(screen.getByText('Home page')).toBeTruthy();
+    expect(await screen.findByText('Home page')).toBeTruthy();
   });
 
-  it('renders the editor for a map id', () => {
+  it('renders the editor for a map id', async () => {
     renderAt('/maps/abc-123');
 
-    expect(screen.getByText('Map editor')).toBeTruthy();
+    expect(await screen.findByText('Map editor')).toBeTruthy();
+  });
+});
+
+describe('App routing when signed out', () => {
+  beforeEach(() => {
+    me.mockRejectedValue(new FakeApiError(401, 'Not authenticated'));
   });
 
-  it('renders login outside the main layout', () => {
-    renderAt('/login');
+  it('sends a protected route to login', async () => {
+    renderAt('/');
 
-    expect(screen.getByText('Login page')).toBeTruthy();
+    expect(await screen.findByText('Login page')).toBeTruthy();
+  });
+
+  it('still reaches the editor route only after signing in', async () => {
+    renderAt('/maps/abc-123');
+
+    expect(await screen.findByText('Login page')).toBeTruthy();
+    expect(screen.queryByText('Map editor')).toBeNull();
+  });
+
+  it.each([
+    ['/register', 'Register page'],
+    ['/forgot-password', 'Forgot page'],
+    ['/reset-password', 'Reset page'],
+    // Opened from an email, so it must work while signed out.
+    ['/verify-email', 'Verify page'],
+  ])('serves %s without a session', async (path, expected) => {
+    renderAt(path);
+
+    expect(await screen.findByText(expected)).toBeTruthy();
+  });
+});
+
+describe('session check', () => {
+  it('asks the server once on load, since the cookie is not readable', async () => {
+    renderAt('/');
+
+    await waitFor(() => expect(me).toHaveBeenCalled());
   });
 });

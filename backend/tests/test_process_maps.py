@@ -9,7 +9,7 @@ from tests.conftest import requires_db
 pytestmark = requires_db
 
 
-async def test_create_map_returns_201_and_owner(client):
+async def test_create_map_returns_201_and_owner(client, user):
     response = await client.post(
         "/api/maps", json={"name": "Onboarding", "description": "New starters"}
     )
@@ -18,7 +18,7 @@ async def test_create_map_returns_201_and_owner(client):
     body = response.json()
     assert body["name"] == "Onboarding"
     assert body["organization_id"] == str(SYSTEM_ORG_ID)
-    assert body["created_by"] == str(SYSTEM_USER_ID)
+    assert body["created_by"] == str(user.id), "the signed-in user owns it"
     assert body["version"] == 1
     assert body["status"] == "draft"
 

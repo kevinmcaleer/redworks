@@ -151,9 +151,20 @@ exactly one canonical URL and no request is ever answered with a 307.
 | CRUD | `/api/maps/{id}/{nodes,edges,swimlanes}` | Per-element operations |
 | `GET` / `PUT` | `/api/users/me` | Current user |
 
-Auth, organization and team routes are declared but return **501** until
-Roadmap 03/04 — a stub that returns `null` with HTTP 200 would let the frontend
-be built against endpoints that only look like they work.
+### Auth
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/register` | Create an account and start a session |
+| `POST` | `/api/auth/login` · `/logout` · `/refresh` | Session lifecycle |
+| `GET` | `/api/auth/me` | Current user |
+| `POST` | `/api/auth/verify-email` · `/resend-verification` | Address confirmation |
+| `POST` | `/api/auth/forgot-password` · `/reset-password` | Recovery |
+| `GET` | `/api/auth/oauth/{provider}` and `/callback` | Google and Microsoft |
+
+Organization and team routes are declared but return **501** until Roadmap 04 —
+a stub that returns `null` with HTTP 200 would let the frontend be built
+against endpoints that only look like they work.
 
 ### Canvas persistence contract
 
@@ -172,12 +183,84 @@ The editor holds the whole graph in memory, so it saves the whole graph:
 - Roadmap 16's real-time element-level operations build on this same `version`
   column rather than replacing the save path.
 
-### Interim identity
+## Authentication
 
-Until #23, `get_current_user` returns the system user seeded by migration 002
-(`…0002`) and all work is scoped to the seeded organization (`…0001`).
-Cross-organization reads return **404** rather than 403, so an id's existence is
-never confirmed to someone who cannot see it.
+**Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**
+`localStorage` is readable by any script on the origin, so a single XSS — in a
+dependency, or in a node label rendered unsafely — hands over a token valid for
+its whole lifetime. httpOnly cookies are unreachable from JavaScript, at the
+cost of needing CSRF protection.
+
+### Sessions
+
+| | |
+|---|---|
+| Access token | Short-lived signed JWT in an httpOnly cookie; carries `sub` and `sid` |
+| Refresh token | Opaque random value, **stored only as a SHA-256 hash** in `sessions` |
+| CSRF token | Double-submit: a deliberately *readable* cookie the client echoes in `X-CSRF-Token` |
+
+Sessions are rows rather than stateless JWTs **so that signing out actually
+revokes access** — a stateless refresh token cannot be withdrawn before it
+expires. Because the access token carries its session id, revoking the session
+also kills access tokens already issued from it.
+
+Refresh **rotates**: a stolen refresh token works at most once before the real
+client's next refresh invalidates it. Completing a password reset revokes every
+session for that user.
+
+CSRF is checked inside `get_current_user` rather than in middleware, so it
+applies to exactly the routes that need a user and cannot be forgotten on a new
+endpoint. Safe methods are exempt.
+
+### Verification policy
+
+An unverified account **may sign in and read, but not create or change
+anything**. That gives verification teeth without locking someone out of an
+account they have just made. Set `REQUIRE_EMAIL_VERIFICATION=false` for a local
+instance with no mail path.
+
+With no SMTP host configured, messages are **logged at WARNING** instead of
+sent, link included — loud rather than silent, because logging a password-reset
+link is not something that should pass unnoticed in production.
+
+### Brute force
+
+Login locks the *account* after `LOGIN_MAX_ATTEMPTS` failures in a window,
+because an attacker varies the password against one address. Registration and
+reset throttle the *client IP*, because there the attacker varies the address.
+
+Two rules that are easy to get wrong and are covered by tests:
+
+- **A failed attempt must commit.** `get_db` rolls back when an endpoint
+  raises, so recording a failure and then returning 401 in the same transaction
+  would erase the counter and the lockout would never fire.
+- **A successful login forgives earlier failures.** Otherwise one typo after a
+  lock expires re-locks immediately, and anyone who knows an address can keep
+  its owner out indefinitely with a single guess per window.
+
+### No user enumeration
+
+Login answers identically for an unknown address and a wrong password, and
+verifies a password even when no user was found so the timings resemble each
+other. Password reset always reports success. Registration is the one exception
+— the address genuinely cannot be reused, so it says so.
+
+### OAuth
+
+Google and Microsoft via authlib (OIDC discovery). **Account linking happens
+only on a provider-verified address**: linking on an unproven one would be
+account takeover, so the claim is checked rather than assumed. A Microsoft work
+or school tenant counts as verified because the tenant owns the domain; a
+personal account does not.
+
+### Identity
+
+The first person to register **claims the placeholder** seeded by migration
+002 — inheriting its maps, becoming owner of its organization, and deleting the
+system user. Everyone after that gets a personal organization, without which an
+account could sign in and reach nothing. Cross-organization reads return **404**
+rather than 403, so an id's existence is never confirmed to someone who cannot
+see it.
 
 ### SQL convention
 

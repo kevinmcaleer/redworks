@@ -10,12 +10,13 @@
 - [x] Set up logging configuration
 
 ## Phase 2: Authentication & Authorization
-- [ ] Implement JWT authentication
-- [ ] Implement OAuth integration (Google/Microsoft)
-- [ ] Create user registration/login endpoints
-- [ ] Create organization and team management
-- [ ] Implement role-based access control (RBAC)
-- [ ] Write auth tests (80%+ coverage)
+- [x] Implement JWT authentication (httpOnly cookies + CSRF, rotating refresh)
+- [x] Implement OAuth integration (Google/Microsoft)
+- [x] Create user registration/login endpoints
+- [x] Email verification, password reset, brute-force lockout
+- [ ] Create organization and team management — Roadmap 04 (#24)
+- [ ] Implement role-based access control (RBAC) — Roadmap 04 (#24)
+- [x] Write auth tests (80%+ coverage) — 207 backend tests, 96%
 
 ## Phase 3: Process Map Core
 - [x] Create process_maps CRUD endpoints
@@ -46,7 +47,7 @@
 ## Phase 6: Frontend - UI/UX
 - [x] Set up Bootstrap (React-Bootstrap)
 - [x] Create layout (navbar, sidebar, main canvas)
-- [x] User login/registration pages
+- [x] User login/registration pages (real, plus reset and verification)
 - [ ] Organization/team management UI
 - [x] Process map listing and navigation
 - [ ] Map hierarchy visualization
@@ -80,7 +81,7 @@ Full findings tracked as GitHub issues #2-#20, indexed by epic #1.
 - [x] #5 Wire the frontend to the API
 - [x] #17 eslint clean, and lint now runs as part of `npm test`
 - [x] #18 Mermaid pane renders a diagram with a source toggle
-- [ ] #16 JWT storage decision — Roadmap 03 (#23)
+- [x] #16 JWT storage decision — httpOnly cookies + double-submit CSRF
 - [ ] #19 deployment_tasks documentation — Roadmap 04 (#24)
 
 ## Blueworks-parity roadmap (2026-08-02)
@@ -95,7 +96,8 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 
 - [x] #21 Real backend: API, hygiene & tests
 - [x] #22 Wired frontend: persistent canvas end-to-end
-- [ ] #23-#24 Auth, orgs & deployment
+- [x] #23 Auth: accounts, sessions, OAuth & recovery
+- [ ] #24 Organizations, roles, admin & deployment
 - [ ] #25-#29 Modeling core: Discovery Map, Create Diagram + auto-layout,
       full BPMN vocabulary, power editing, process hierarchy
 - [ ] #30-#33 Documentation & lifecycle: properties, glossary,

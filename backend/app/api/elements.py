@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_owned_map
+from app.api.deps import get_owned_map, get_writable_map
 from app.database import get_db
 from app.models import Edge, ImprovementArea, Node, ProcessMap, Swimlane
 from app.schemas import (
@@ -75,7 +75,7 @@ async def list_swimlanes(
 )
 async def create_swimlane(
     payload: SwimlaneCreate,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Swimlane:
     lane = Swimlane(map_id=process_map.id, **payload.model_dump())
@@ -88,7 +88,7 @@ async def create_swimlane(
 async def update_swimlane(
     swimlane_id: uuid.UUID,
     payload: SwimlaneUpdate,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Swimlane:
     lane = await _get_child(db, Swimlane, swimlane_id, process_map.id)
@@ -103,7 +103,7 @@ async def update_swimlane(
 )
 async def delete_swimlane(
     swimlane_id: uuid.UUID,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     lane = await _get_child(db, Swimlane, swimlane_id, process_map.id)
@@ -134,7 +134,7 @@ async def list_nodes(
 )
 async def create_node(
     payload: NodeCreate,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Node:
     if payload.swimlane_id is not None:
@@ -149,7 +149,7 @@ async def create_node(
 async def update_node(
     node_id: uuid.UUID,
     payload: NodeUpdate,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Node:
     node = await _get_child(db, Node, node_id, process_map.id)
@@ -164,7 +164,7 @@ async def update_node(
 @router.delete("/{map_id}/nodes/{node_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_node(
     node_id: uuid.UUID,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     node = await _get_child(db, Node, node_id, process_map.id)
@@ -203,7 +203,7 @@ async def list_edges(
 )
 async def create_edge(
     payload: EdgeCreate,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Edge:
     await _validate_node_refs(
@@ -219,7 +219,7 @@ async def create_edge(
 async def update_edge(
     edge_id: uuid.UUID,
     payload: EdgeUpdate,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Edge:
     edge = await _get_child(db, Edge, edge_id, process_map.id)
@@ -235,7 +235,7 @@ async def update_edge(
 @router.delete("/{map_id}/edges/{edge_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_edge(
     edge_id: uuid.UUID,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     edge = await _get_child(db, Edge, edge_id, process_map.id)

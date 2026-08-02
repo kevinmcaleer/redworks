@@ -2,6 +2,7 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
 from app.api import auth, elements, organizations, process_maps, teams, users
@@ -27,9 +28,23 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
+    # Session cookies only travel cross-origin with this on, and it is why
+    # allow_origins must stay an explicit list rather than "*".
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+# Authlib keeps the OAuth state and PKCE verifier here between the redirect out
+# and the callback. Not used for application sessions — those are the httpOnly
+# cookies in app.services.cookies.
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.secret_key,
+    session_cookie="redworks_oauth",
+    max_age=600,
+    same_site="lax",
+    https_only=settings.cookie_secure,
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])

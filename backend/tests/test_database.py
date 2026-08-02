@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 
 import app.database as database
-from app.api.deps import SYSTEM_ORG_ID, SYSTEM_USER_ID, get_current_user
+from app.api.deps import SYSTEM_ORG_ID, SYSTEM_USER_ID
 from app.models import ProcessMap, User
 from tests.conftest import requires_db
 
@@ -72,16 +72,3 @@ async def test_get_db_rolls_back_when_the_endpoint_raises(real_session_factory):
             "a raising endpoint must leave nothing behind"
         )
 
-
-async def test_get_current_user_errors_when_the_seed_is_missing(db_session):
-    """Migration 002 seeds the system user; a database without it should say so
-    rather than fail obscurely later."""
-    user = await db_session.get(User, SYSTEM_USER_ID)
-    await db_session.delete(user)
-    await db_session.flush()
-
-    with pytest.raises(HTTPException) as exc:
-        await get_current_user(db=db_session)
-
-    assert exc.value.status_code == 500
-    assert "alembic upgrade head" in exc.value.detail

@@ -8,6 +8,11 @@
 // process_maps.version is the optimistic-concurrency token for the bulk canvas
 // save (PUT /api/maps/{id}/canvas): it increments on every successful save and
 // a stale value is rejected with HTTP 409.
+//
+// Migration 003 adds the authentication tables. Refresh tokens and email
+// tokens are stored only as SHA-256 hashes, so a database leak yields nothing
+// usable; sessions live here rather than in a stateless JWT so that signing
+// out actually revokes access.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -41,6 +46,8 @@ Table users {
   display_name varchar(255)
   avatar_url varchar(500)
   is_active boolean [not null, default: true]
+  email_verified_at timestamptz [note: 'null until proven; set immediately for an OAuth sign-in']
+  locked_until timestamptz [note: 'set by the brute-force guard, cleared by a successful login or reset']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 }
@@ -204,5 +211,55 @@ Table improvement_areas {
   indexes {
     map_id
     status
+  }
+}
+
+// ============================================
+// AUTHENTICATION (migration 003)
+// ============================================
+
+Table sessions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id, not null, note: 'ON DELETE CASCADE']
+  refresh_token_hash varchar(64) [unique, not null, note: 'SHA-256 of the token; the token itself is never stored']
+  expires_at timestamptz [not null]
+  revoked_at timestamptz [note: 'set on sign-out — this is what makes logout real']
+  user_agent varchar(500)
+  ip_address varchar(45)
+  created_at timestamptz [not null, default: `now()`]
+  last_used_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id
+    refresh_token_hash [unique]
+  }
+}
+
+Table email_tokens {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id, not null, note: 'ON DELETE CASCADE']
+  purpose varchar(50) [not null, note: 'verify_email, reset_password — checked on redemption so links are not interchangeable']
+  token_hash varchar(64) [unique, not null]
+  expires_at timestamptz [not null]
+  used_at timestamptz [note: 'single use; also set when a newer token supersedes this one']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id
+    purpose
+    token_hash [unique]
+  }
+}
+
+Table auth_attempts {
+  id uuid [pk, default: `gen_random_uuid()`]
+  kind varchar(50) [not null, note: 'login, register, password_reset']
+  identifier varchar(320) [not null, note: 'email for login/reset, client IP for register']
+  ip_address varchar(45)
+  succeeded boolean [not null]
+  created_at timestamptz [not null, note: 'set per row, not by now(), which is transaction time']
+
+  indexes {
+    (kind, identifier, created_at) [name: 'ix_auth_attempts_lookup']
   }
 }

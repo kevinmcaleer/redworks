@@ -4,7 +4,13 @@ from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_organization_id, get_current_user, get_owned_map
+from app.api.deps import (
+    get_current_organization_id,
+    get_current_user,
+    get_owned_map,
+    get_verified_user,
+    get_writable_map,
+)
 from app.database import get_db
 from app.models import Edge, Node, ProcessMap, User
 from app.schemas import (
@@ -25,7 +31,7 @@ router = APIRouter()
 async def create_map(
     payload: ProcessMapCreate,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_verified_user),
     organization_id: uuid.UUID = Depends(get_current_organization_id),
 ) -> ProcessMap:
     process_map = ProcessMap(
@@ -59,7 +65,7 @@ async def get_map(process_map: ProcessMap = Depends(get_owned_map)) -> ProcessMa
 @router.put("/{map_id}", response_model=ProcessMapRead)
 async def update_map(
     payload: ProcessMapUpdate,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> ProcessMap:
     for field, value in payload.model_dump(exclude_unset=True).items():
@@ -71,7 +77,7 @@ async def update_map(
 
 @router.delete("/{map_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_map(
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     await canvas_service.clear_canvas(db, process_map.id)
@@ -92,7 +98,7 @@ async def get_canvas(
 @router.put("/{map_id}/canvas", response_model=CanvasSaveResult)
 async def save_canvas(
     payload: CanvasSave,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> CanvasSaveResult:
     """Replace the whole canvas in one transaction.

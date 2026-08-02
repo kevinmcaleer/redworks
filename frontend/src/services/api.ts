@@ -20,22 +20,107 @@ export class ApiError extends Error {
   get isNotFound(): boolean {
     return this.status === 404;
   }
+
+  get isUnauthenticated(): boolean {
+    return this.status === 401;
+  }
+
+  /** The session is fine, but this account may not do that (unverified, wrong org). */
+  get isForbidden(): boolean {
+    return this.status === 403;
+  }
+}
+
+const CSRF_COOKIE = 'redworks_csrf';
+const CSRF_HEADER = 'X-CSRF-Token';
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Read the CSRF cookie.
+ *
+ * Session tokens live in httpOnly cookies the browser sends automatically and
+ * JavaScript cannot read (issue #16). This one is deliberately readable — the
+ * server checks that a mutating request echoes it in a header, which a page on
+ * another origin cannot do because it cannot read our cookies.
+ */
+export function readCsrfToken(): string | null {
+  // Guarded so the client is usable outside a browser (tests, SSR).
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp(`(?:^|; )${CSRF_COOKIE}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+interface ValidationIssue {
+  loc?: (string | number)[];
+  msg?: string;
+}
+
+/**
+ * Turn an error body into something worth showing a user.
+ *
+ * FastAPI answers a validation failure with `detail` as a *list* of field
+ * issues, not a string. Interpolating that straight into a message produces
+ * "[object Object]", so each issue is rendered with the field it came from.
+ */
+export function formatErrorDetail(detail: unknown, status: number): string {
+  if (typeof detail === 'string' && detail) return detail;
+
+  if (Array.isArray(detail)) {
+    const parts = (detail as ValidationIssue[])
+      .map((issue) => {
+        const message = issue.msg ?? 'is invalid';
+        // loc is like ["body", "email"]; the field name is the last entry.
+        const field = issue.loc?.filter((p) => p !== 'body').pop();
+        return field ? `${String(field)}: ${message}` : message;
+      })
+      .filter(Boolean);
+    if (parts.length) return parts.join('; ');
+  }
+
+  return `Request failed (${status})`;
+}
+
+/** Notified when the server says the session is gone, so the app can react once. */
+type UnauthenticatedHandler = () => void;
+let onUnauthenticated: UnauthenticatedHandler | null = null;
+
+export function setUnauthenticatedHandler(handler: UnauthenticatedHandler | null): void {
+  onUnauthenticated = handler;
 }
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('token');
+  const method = (options.method ?? 'GET').toUpperCase();
 
-  const headers: HeadersInit = {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(token && { Authorization: `Bearer ${token}` }),
-    ...options.headers,
+    ...(options.headers as Record<string, string> | undefined),
   };
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+  if (!SAFE_METHODS.has(method)) {
+    const csrf = readCsrfToken();
+    if (csrf) headers[CSRF_HEADER] = csrf;
+  }
+
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers,
+    // Session cookies are httpOnly, so they only travel if the request opts in.
+    credentials: 'include',
+  });
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, body.detail || `Request failed (${response.status})`);
+    const error = new ApiError(
+      response.status,
+      formatErrorDetail(body.detail, response.status)
+    );
+
+    // Let the app clear its user and redirect once, rather than every caller
+    // having to recognise a dead session.
+    if (error.isUnauthenticated && !endpoint.startsWith('/auth/')) {
+      onUnauthenticated?.();
+    }
+    throw error;
   }
 
   // 204 No Content has no body to parse.
@@ -203,6 +288,64 @@ export const mapsApi = {
   getMermaid: (id: string) => api.get<{ mermaid: string }>(`/maps/${id}/mermaid`),
 };
 
+// ---------------------------------------------------------------- auth
+
+export interface CurrentUser {
+  id: string;
+  email: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_active: boolean;
+  email_verified_at: string | null;
+  created_at: string;
+}
+
+export interface AuthResponse {
+  user: CurrentUser;
+  csrf_token: string;
+  email_verified: boolean;
+}
+
+export interface MessageResponse {
+  message: string;
+}
+
+export const authApi = {
+  me: () => api.get<CurrentUser>('/auth/me'),
+
+  register: (email: string, password: string, displayName?: string) =>
+    api.post<AuthResponse>('/auth/register', {
+      email,
+      password,
+      display_name: displayName || null,
+    }),
+
+  login: (email: string, password: string) =>
+    api.post<AuthResponse>('/auth/login', { email, password }),
+
+  logout: () => api.post<MessageResponse>('/auth/logout', {}),
+
+  refresh: () => api.post<AuthResponse>('/auth/refresh', {}),
+
+  verifyEmail: (token: string) =>
+    api.post<MessageResponse>('/auth/verify-email', { token }),
+
+  resendVerification: () =>
+    api.post<MessageResponse>('/auth/resend-verification', {}),
+
+  forgotPassword: (email: string) =>
+    api.post<MessageResponse>('/auth/forgot-password', { email }),
+
+  resetPassword: (token: string, password: string) =>
+    api.post<MessageResponse>('/auth/reset-password', { token, password }),
+
+  /** Full-page navigation: the provider will not render inside fetch. */
+  oauthUrl: (provider: 'google' | 'microsoft') =>
+    `${API_BASE_URL}/auth/oauth/${provider}`,
+};
+
 export const usersApi = {
-  me: () => api.get<{ id: string; email: string; display_name: string | null }>('/users/me'),
+  me: () => api.get<CurrentUser>('/users/me'),
+  update: (data: { display_name?: string | null; avatar_url?: string | null }) =>
+    api.put<CurrentUser>('/users/me', data),
 };

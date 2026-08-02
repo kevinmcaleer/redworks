@@ -14,9 +14,11 @@ dependencies = [
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
     "python-jose[cryptography]>=3.3.0",
-    "passlib[bcrypt]>=1.7.4",
+    "bcrypt>=4.1.0",  # used directly; passlib is unmaintained and breaks on bcrypt>=4.1
     "httpx>=0.28.0",
     "authlib>=1.4.0",
+    "itsdangerous>=2.0.0",  # OAuth state via Starlette SessionMiddleware
+    "email-validator>=2.0.0",
 ]
 
 [project.optional-dependencies]

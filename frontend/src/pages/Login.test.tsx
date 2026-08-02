@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import type { AuthState } from '../hooks/authContext';
 
 const navigate = vi.fn();
 vi.mock('react-router-dom', async (importOriginal) => ({
@@ -10,23 +11,33 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 }));
 
 const { default: Login } = await import('./Login');
+const { WithAuth } = await import('../test/authHarness');
 
-beforeEach(() => navigate.mockReset());
+const signIn = vi.fn();
+
+beforeEach(() => {
+  navigate.mockReset();
+  signIn.mockReset().mockResolvedValue(undefined);
+});
+
 afterEach(cleanup);
 
-function renderLogin() {
+function renderLogin(route = '/login', state: Partial<AuthState> = {}) {
   return render(
-    <MemoryRouter>
-      <Login />
+    <MemoryRouter initialEntries={[route]}>
+      <WithAuth state={{ user: null, signIn, ...state }}>
+        <Login />
+      </WithAuth>
     </MemoryRouter>
   );
 }
 
-/**
- * Login is a placeholder until Roadmap 03 (#23) implements real auth. These
- * tests pin its current behaviour so the rewrite has something to break.
- */
-describe('Login (placeholder until #23)', () => {
+function fillCredentials(email = 'kev@example.com', password = 'secret') {
+  fireEvent.change(screen.getByLabelText(/email/i), { target: { value: email } });
+  fireEvent.change(screen.getByLabelText(/password/i), { target: { value: password } });
+}
+
+describe('Login', () => {
   it('renders the sign-in form', () => {
     renderLogin();
 
@@ -34,41 +45,93 @@ describe('Login (placeholder until #23)', () => {
     expect(screen.getByLabelText(/password/i)).toBeTruthy();
   });
 
-  it('offers both OAuth providers', () => {
+  it('signs in and goes to the app', async () => {
     renderLogin();
+    fillCredentials();
 
-    expect(screen.getByRole('button', { name: /google/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /microsoft/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    await waitFor(() =>
+      expect(signIn).toHaveBeenCalledWith('kev@example.com', 'secret')
+    );
+    expect(navigate).toHaveBeenCalledWith('/', { replace: true });
   });
 
-  it('accepts typed credentials', () => {
-    renderLogin();
-    const email = screen.getByLabelText(/email/i) as HTMLInputElement;
+  it('returns the user to the page they were trying to reach', async () => {
+    render(
+      <MemoryRouter
+        initialEntries={[{ pathname: '/login', state: { from: '/maps/abc' } }]}
+      >
+        <WithAuth state={{ user: null, signIn }}>
+          <Login />
+        </WithAuth>
+      </MemoryRouter>
+    );
+    fillCredentials();
 
-    fireEvent.change(email, { target: { value: 'kev@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
 
-    expect(email.value).toBe('kev@example.com');
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('/maps/abc', { replace: true })
+    );
   });
 
-  it('navigates home on submit — it does not authenticate yet', () => {
-    const { container } = renderLogin();
+  it('shows why a sign-in failed and stays put', async () => {
+    signIn.mockRejectedValue(new Error('Incorrect email or password'));
+    renderLogin();
+    fillCredentials();
 
-    fireEvent.change(screen.getByLabelText(/email/i), {
-      target: { value: 'kev@example.com' },
+    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    expect(await screen.findByText(/incorrect email or password/i)).toBeTruthy();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a lockout message from the server', async () => {
+    signIn.mockRejectedValue(new Error('Too many failed attempts. Try again in 15 minute(s).'));
+    renderLogin();
+    fillCredentials();
+
+    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    expect(await screen.findByText(/too many failed attempts/i)).toBeTruthy();
+  });
+
+  it('shows an OAuth failure passed back in the query string', () => {
+    renderLogin('/login?error=Sign-in%20with%20that%20provider%20failed');
+
+    expect(screen.getByText(/sign-in with that provider failed/i)).toBeTruthy();
+  });
+
+  it('sends the browser to the provider for Google', () => {
+    renderLogin();
+    const assign = vi.fn();
+    Object.defineProperty(window, 'location', {
+      value: { ...window.location, set href(value: string) { assign(value); } },
+      writable: true,
     });
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: 'pw' } });
-    // Submitting the form directly: jsdom does not run constraint validation,
-    // so clicking the button is not a reliable way to reach onSubmit.
-    fireEvent.submit(container.querySelector('form')!);
-
-    expect(navigate).toHaveBeenCalledWith('/');
-  });
-
-  it('OAuth buttons are inert placeholders', () => {
-    renderLogin();
 
     fireEvent.click(screen.getByRole('button', { name: /google/i }));
 
-    expect(navigate).not.toHaveBeenCalled();
+    expect(assign).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/oauth\/google$/));
+  });
+
+  it('links to registration and password recovery', () => {
+    renderLogin();
+
+    expect(screen.getByRole('link', { name: /create an account/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /forgotten your password/i })).toBeTruthy();
+  });
+
+  it('disables the button while signing in', async () => {
+    let release: () => void = () => {};
+    signIn.mockReturnValue(new Promise<void>((resolve) => (release = resolve)));
+    renderLogin();
+    fillCredentials();
+
+    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    expect(await screen.findByRole('button', { name: /signing in/i })).toBeTruthy();
+    release();
   });
 });

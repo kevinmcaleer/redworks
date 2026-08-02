@@ -21,4 +21,11 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // Fast Refresh is a dev-server concern for application source. Test files
+    // and their harnesses are never hot-reloaded, so mixing components and
+    // helpers in one of them is fine.
+    files: ['**/*.test.{ts,tsx}', 'src/test/**/*.{ts,tsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])
