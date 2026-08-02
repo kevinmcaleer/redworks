@@ -164,6 +164,12 @@ def normalise(kind: str, subtype: str, data: dict | None) -> dict:
     elif node_kinds.always_interrupting(subtype):
         cleaned[node_kinds.INTERRUPTING] = True
 
+    # Only work can be drawn shut or stand for another process: there is
+    # nothing inside a gateway to hide, and an event is a moment.
+    if kind != node_kinds.ACTIVITY:
+        cleaned.pop(node_kinds.COLLAPSED, None)
+        cleaned.pop(node_kinds.LINK_LOST, None)
+
     return cleaned
 
 

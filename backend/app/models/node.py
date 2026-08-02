@@ -42,7 +42,14 @@ class Node(Base, UUIDMixin, TimestampMixin):
         index=True,
     )
     linked_map_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("process_maps.id"), nullable=True
+        UUID(as_uuid=True),
+        # A linked process is referenced, not contained: it is a process in its
+        # own right and several parents may call it. So deleting it does not
+        # delete the step that called it — the work still happens, and the map
+        # should say its detail has gone missing rather than quietly demote it
+        # to an ordinary task. See node_kinds.LINK_LOST.
+        ForeignKey("process_maps.id", ondelete="SET NULL"),
+        nullable=True,
     )
     attached_to_node_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

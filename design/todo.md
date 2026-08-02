@@ -26,7 +26,7 @@
 - [x] Create swimlanes CRUD endpoints
 - [x] Bulk canvas save with optimistic concurrency (409 on stale version)
 - [x] Server-side Mermaid export endpoint
-- [ ] Implement map hierarchy (parent/child linking) — columns exist, UI in #29
+- [x] Implement map hierarchy (parent/child linking) — #29
 - [x] Write API tests (80%+ coverage) — 123 tests, 99% backend coverage
 
 ## Phase 4: Frontend - Canvas Editor
@@ -37,7 +37,7 @@
 - [x] Implement drag-drop node creation
 - [x] Implement edge connections
 - [x] Save/load map state to API (debounced, with 409 conflict recovery)
-- [ ] Implement subprocess linking (drill-down navigation) — #29
+- [x] Implement subprocess linking (drill-down navigation) — #29
 
 ## Phase 5: Frontend - Mermaid Pane
 - [x] Create collapsible code editor panel
@@ -104,7 +104,7 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #26 Create Diagram: generation, constrained auto-layout & undo
 - [x] #27 Full BPMN vocabulary: task types, gateways, events, loop markers
 - [x] #28 Power editing: numbering, notes, copy/paste, docking, tidy-ups
-- [ ] #29 Process hierarchy: subprocess linking and drill-down
+- [x] #29 Process hierarchy: subprocesses, linked processes and drill-down
 - [ ] #30-#33 Documentation & lifecycle: properties, glossary,
       versioning/publishing, analysis & playbacks
 - [ ] #34-#36 Scale & multiplayer: spaces/Library, collaboration, real-time

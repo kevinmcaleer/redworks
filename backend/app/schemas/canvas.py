@@ -308,3 +308,28 @@ class CanvasRead(BaseModel):
     milestones: list[MilestoneRead]
     nodes: list[NodeRead]
     edges: list[EdgeRead]
+
+
+class SubprocessCreate(BaseModel):
+    """A selection to fold into one subprocess.
+
+    ``label`` is optional because the server can name it after the first step
+    it contains, which is a better starting point than "Subprocess" and one
+    less thing to type before the diagram reads correctly.
+    """
+
+    node_ids: list[uuid.UUID] = Field(min_length=2)
+    label: str | None = Field(default=None, max_length=500)
+
+
+class CallerRead(BaseModel):
+    """A step in another map that calls this one.
+
+    Named for what it is rather than "parent": a linked process has no single
+    parent, which is exactly why it is linked rather than nested.
+    """
+
+    map_id: uuid.UUID
+    map_name: str
+    node_id: uuid.UUID
+    node_label: str | None

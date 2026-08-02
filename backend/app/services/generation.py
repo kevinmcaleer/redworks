@@ -182,9 +182,14 @@ async def _ensure_events(
 
 
 async def _rebuild_flow(
-    db: AsyncSession, map_id: uuid.UUID, sequence: list[Node]
+    db: AsyncSession, map_id: uuid.UUID, chains: list[list[Node]]
 ) -> None:
-    """Replace the flow edges with one chain through the sequence.
+    """Replace the flow edges with one chain through each sequence given.
+
+    Several chains rather than one, because nesting is a level and not a
+    detour: the steps inside a subprocess run in their own sequence, and the
+    level above runs straight past it. Chaining them into the main flow would
+    mean collapsing a subprocess broke the line through the diagram.
 
     Only edges this service generated are replaced. There is no other kind yet
     — Roadmap 08 adds hand-drawn connections — so this deletes all of them,
@@ -193,17 +198,50 @@ async def _rebuild_flow(
     await db.execute(delete(Edge).where(Edge.map_id == map_id))
     await db.flush()
 
-    for source, target in zip(sequence, sequence[1:]):
-        db.add(
-            Edge(
-                id=uuid.uuid4(),
-                map_id=map_id,
-                source_node_id=source.id,
-                target_node_id=target.id,
-                edge_type="flow",
+    for sequence in chains:
+        for source, target in zip(sequence, sequence[1:]):
+            db.add(
+                Edge(
+                    id=uuid.uuid4(),
+                    map_id=map_id,
+                    source_node_id=source.id,
+                    target_node_id=target.id,
+                    edge_type="flow",
+                )
             )
-        )
     await db.flush()
+
+
+def _nested_chains(activities: list[Node]) -> list[list[Node]]:
+    """One chain per parent, through the steps nested under it.
+
+    Outline nesting *is* subprocess structure: pressing Tab on a step says it
+    happens inside the one above, which is what a subprocess means.
+    """
+    by_parent: dict = {}
+    for node in activities:
+        if node.parent_node_id is not None:
+            by_parent.setdefault(node.parent_node_id, []).append(node)
+
+    chains = []
+    for children in by_parent.values():
+        children.sort(key=lambda n: (n.order_index, n.created_at, n.id))
+        if len(children) > 1:
+            chains.append(children)
+    return chains
+
+
+def _promote_parents(activities: list[Node]) -> None:
+    """An activity with steps inside it is a subprocess, and is drawn as one.
+
+    Only a plain task is promoted. Someone who said a step is a User task and
+    then broke it into sub-steps meant both things, and overwriting the choice
+    they made by hand would be the generator having an opinion about it.
+    """
+    parents = {n.parent_node_id for n in activities if n.parent_node_id is not None}
+    for node in activities:
+        if node.id in parents and node.subtype == node_kinds.NORMAL:
+            node.subtype = node_kinds.SUBPROCESS
 
 
 async def generate_diagram(db: AsyncSession, process_map: ProcessMap) -> datetime:
@@ -220,8 +258,16 @@ async def generate_diagram(db: AsyncSession, process_map: ProcessMap) -> datetim
     for node in ordered:
         node.swimlane_id = lane_by_name[_participant_of(node)].id
 
+    _promote_parents(ordered)
     start, end = await _ensure_events(db, process_map.id, nodes)
-    await _rebuild_flow(db, process_map.id, [start, *ordered, end])
+    # The main flow runs through the top level only; nested steps run in their
+    # own chain inside the subprocess they belong to.
+    top_level = [n for n in ordered if n.parent_node_id is None]
+    await _rebuild_flow(
+        db,
+        process_map.id,
+        [[start, *top_level, end], *_nested_chains(ordered)],
+    )
 
     _, all_nodes, all_lanes = await _load(db, process_map.id)
     layout_service.apply_layout(all_nodes, milestones, all_lanes)

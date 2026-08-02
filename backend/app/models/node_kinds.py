@@ -136,6 +136,19 @@ LOOP_MARKERS: Final = (LOOP_SIMPLE, LOOP_MULTI_INSTANCE)
 INTERRUPTING: Final = "interrupting"
 EXTERNAL_PARTICIPANT: Final = "external_participant"
 
+#: Whether a subprocess is drawn shut, hiding the steps inside it. A view
+#: preference that belongs to the map rather than the browser: someone who
+#: collapsed a subprocess did it so that everyone reading the map sees the
+#: level they meant, not so their own screen looked tidier.
+COLLAPSED: Final = "collapsed"
+
+#: The name of a linked process that has since been deleted. The link still
+#: says something true — this step is another process — so the reference is
+#: flagged rather than quietly turned back into an ordinary task, and the name
+#: is kept because "a process that no longer exists" is far less useful than
+#: "Credit check, which no longer exists".
+LINK_LOST: Final = "linked_map_deleted"
+
 
 # The vocabulary Roadmap 01 shipped, and what each value means in the new one.
 # Migration 005 applies exactly this mapping; it lives here so the migration,

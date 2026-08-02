@@ -161,8 +161,15 @@ async def test_the_flow_follows_the_order_the_outline_reads_in(client, process_m
     ]
 
 
-async def test_a_child_follows_directly_after_its_parent(client, process_map):
-    """A step is part of the work above it, so it comes next in the flow."""
+async def test_a_nested_step_goes_inside_its_parent_rather_than_after_it(
+    client, process_map
+):
+    """Tab-nesting in the outline is subprocess structure, not sequence.
+
+    Roadmap 09 (#29) changed this. A child used to be spliced into the main
+    flow, which meant collapsing the subprocess broke the line through the
+    diagram: the level above ran into work it was supposed to be summarising.
+    """
     await capture(
         client,
         process_map.id,
@@ -181,7 +188,78 @@ async def test_a_child_follows_directly_after_its_parent(client, process_map):
     await generate(client, process_map.id)
 
     canvas = await canvas_of(client, process_map.id)
-    assert flow_labels(canvas) == ["Start", "Pack", "Print label", "Ship", "End"]
+    assert flow_labels(canvas) == ["Start", "Pack", "Ship", "End"]
+
+    pack = next(n for n in canvas["nodes"] if n["label"] == "Pack")
+    label = next(n for n in canvas["nodes"] if n["label"] == "Print label")
+    assert pack["subtype"] == "subprocess", "work with steps inside it is a subprocess"
+    assert label["parent_node_id"] == pack["id"]
+
+
+async def test_steps_inside_a_subprocess_run_in_their_own_sequence(
+    client, process_map
+):
+    await capture(
+        client,
+        process_map.id,
+        1,
+        [
+            {
+                "name": "Capture",
+                "activities": [
+                    activity(
+                        "Pack",
+                        "Warehouse",
+                        [
+                            activity("Print label", "Warehouse"),
+                            activity("Seal the box", "Warehouse"),
+                        ],
+                    ),
+                ],
+            }
+        ],
+    )
+
+    await generate(client, process_map.id)
+
+    canvas = await canvas_of(client, process_map.id)
+    labels = {n["id"]: n["label"] for n in canvas["nodes"]}
+    pairs = {
+        (labels[e["source_node_id"]], labels[e["target_node_id"]])
+        for e in canvas["edges"]
+    }
+    assert ("Print label", "Seal the box") in pairs
+    assert ("Pack", "Print label") not in pairs, "the level above runs past it"
+
+
+async def test_a_deliberate_activity_type_survives_gaining_steps(
+    client, process_map
+):
+    """Someone who said "User task" and then broke it down meant both."""
+    await capture(
+        client,
+        process_map.id,
+        1,
+        [
+            {
+                "name": "Capture",
+                "activities": [
+                    activity("Review", "Legal", [activity("Read it", "Legal")]),
+                ],
+            }
+        ],
+    )
+    canvas = await canvas_of(client, process_map.id)
+    review = next(n for n in canvas["nodes"] if n["label"] == "Review")
+    await client.put(
+        f"/api/maps/{process_map.id}/nodes/{review['id']}",
+        json={"kind": "activity", "subtype": "user"},
+    )
+
+    await generate(client, process_map.id)
+
+    canvas = await canvas_of(client, process_map.id)
+    assert next(n for n in canvas["nodes"] if n["label"] == "Review")["subtype"] == "user"
 
 
 async def test_an_empty_outline_still_gives_a_start_and_an_end(client, process_map):

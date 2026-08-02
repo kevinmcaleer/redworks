@@ -62,11 +62,23 @@ function decoratedLabel(node: Node): string {
   const type = node.type ?? '';
   const prefix = PREFIXES[type] ?? '';
 
-  const data = (node.data ?? {}) as { loop?: unknown; external_participant?: unknown };
+  const data = (node.data ?? {}) as {
+    loop?: unknown;
+    external_participant?: unknown;
+    linkedMapId?: unknown;
+    linked_map_deleted?: unknown;
+  };
   let suffix =
     type.startsWith('activity/') && typeof data.loop === 'string'
       ? (LOOP_SUFFIX[data.loop] ?? '')
       : '';
+
+  // A step that calls another process, and one whose target has been deleted.
+  // Mermaid has no shape for either, so the fact rides on the label rather than
+  // being dropped — a linked process drawn as an ordinary task would claim the
+  // detail lives here when it does not.
+  if (typeof data.linkedMapId === 'string' && data.linkedMapId) suffix += ' ↗';
+  else if (data.linked_map_deleted) suffix += ' ⚠';
 
   if (MESSAGE_TYPES.has(type) && typeof data.external_participant === 'string') {
     const party = escapeLabel(data.external_participant);
@@ -139,18 +151,95 @@ function edgeDefinition(edge: Edge, aliases: Map<string, string>): string {
  * they are UUIDs once a map has been saved, which makes the source unreadable
  * and useless to paste elsewhere. Mirrors `backend/app/services/mermaid.py`.
  */
+function parentOf(node: Node): string | null {
+  const parent = (node.data as { parentNodeId?: unknown } | undefined)?.parentNodeId;
+  return typeof parent === 'string' ? parent : null;
+}
+
+function isCollapsed(node: Node): boolean {
+  return (node.data as { collapsed?: unknown } | undefined)?.collapsed === true;
+}
+
+/**
+ * Everything inside a subprocess that is drawn shut.
+ *
+ * Collapsing is how a map says "read this as one step", so what is inside is
+ * not merely undrawn — it is out of the picture for the export too. Mirrors
+ * `hidden_by_collapse` in `backend/app/services/hierarchy.py`.
+ */
+export function hiddenByCollapse(nodes: Node[]): Set<string> {
+  const childrenOf = new Map<string, Node[]>();
+  for (const node of nodes) {
+    const parent = parentOf(node);
+    if (parent) childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), node]);
+  }
+
+  const hidden = new Set<string>();
+  const bury = (id: string): void => {
+    for (const child of childrenOf.get(id) ?? []) {
+      if (hidden.has(child.id)) continue;
+      hidden.add(child.id);
+      bury(child.id);
+    }
+  };
+  for (const node of nodes) if (isCollapsed(node)) bury(node.id);
+  return hidden;
+}
+
+/**
+ * Nodes at one level, with an expanded subprocess drawn as a subgraph.
+ *
+ * A subgraph here and indentation in the discovery map is not an
+ * inconsistency: the outline shows one level of indent for a step that has
+ * steps, while the diagram has to show flow lines crossing into and out of the
+ * subprocess, and a box is the only thing in Mermaid that they can cross.
+ */
+function diagramLines(
+  parentId: string | null,
+  nodes: Node[],
+  aliases: Map<string, string>,
+  indent: string
+): string[] {
+  const lines: string[] = [];
+  for (const node of nodes) {
+    if (parentOf(node) !== parentId) continue;
+    const alias = aliases.get(node.id)!;
+    const children = nodes.filter((child) => parentOf(child) === node.id);
+    if (children.length) {
+      lines.push(`${indent}subgraph ${alias}["${decoratedLabel(node)}"]`);
+      lines.push(...diagramLines(node.id, nodes, aliases, `${indent}  `));
+      lines.push(`${indent}end`);
+    } else {
+      lines.push(nodeDefinition(node, alias, indent));
+    }
+  }
+  return lines;
+}
+
 export function generateMermaid(nodes: Node[], edges: Edge[]): string {
-  const aliases = new Map(nodes.map((node, index) => [node.id, `n${index + 1}`]));
+  const hidden = hiddenByCollapse(nodes);
+  const shown = nodes.filter((node) => !hidden.has(node.id));
+  const aliases = new Map(shown.map((node, index) => [node.id, `n${index + 1}`]));
+  const present = new Set(shown.map((node) => node.id));
 
   return [
     'flowchart LR',
-    ...nodes.map((node) => nodeDefinition(node, aliases.get(node.id)!)),
+    ...diagramLines(null, shown, aliases, '  '),
+    // Work nested under something not on this map — a fragment left behind by
+    // an edit elsewhere — is still drawn, at the top level, rather than
+    // silently disappearing from the export.
+    ...shown
+      .filter((node) => {
+        const parent = parentOf(node);
+        return parent !== null && !present.has(parent);
+      })
+      .map((node) => nodeDefinition(node, aliases.get(node.id)!)),
     '',
     // A dangling edge would reference an alias that was never defined.
     ...edges
       .filter((edge) => aliases.has(edge.source) && aliases.has(edge.target))
       .map((edge) => edgeDefinition(edge, aliases)),
-    ...nodes
+    ...shown
       .map((node) => attachmentDefinition(node, aliases))
       .filter((line): line is string => line !== null),
   ].join('\n');

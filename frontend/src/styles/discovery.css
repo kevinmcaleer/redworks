@@ -245,3 +245,22 @@
   outline: 2px solid #0d6efd;
   background: #fff;
 }
+
+/* Outline nesting is subprocess structure — a step with steps under it says so
+   here as well as on the diagram. */
+.discovery-activity-badge {
+  margin-right: 4px;
+  color: #6c757d;
+  font-size: 11px;
+}
+
+.discovery-activity-link {
+  margin-right: 4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: #0d6efd;
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+}

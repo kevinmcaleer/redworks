@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -56,6 +56,19 @@ import {
   type EditResult,
 } from '../utils/elementEdits';
 import { generateMermaid } from '../utils/mermaidGenerator';
+import { drillPath, parseTrail } from '../utils/breadcrumbs';
+import {
+  hasChildren,
+  hiddenByCollapse,
+  isCollapsed,
+  linkedMapOf,
+  linkProcess,
+  lostLinkOf,
+  selectedIds,
+  subprocessRefusal,
+  toggleCollapsed,
+  unlinkProcess,
+} from '../utils/hierarchy';
 import {
   isGridNode,
   isLaneNode,
@@ -76,10 +89,16 @@ import {
   togglePin,
 } from '../utils/diagramEdits';
 import { useCanvas } from '../hooks/useCanvas';
-import { mapsApi } from '../services/api';
+import { mapsApi, type ProcessMap } from '../services/api';
 
 function MapEditorCanvas() {
   const { mapId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  // Which element is being pointed at another blueprint, while the list of
+  // blueprints to choose from is open.
+  const [linkingId, setLinkingId] = useState<string | null>(null);
+  const [linkable, setLinkable] = useState<ProcessMap[]>([]);
   const { screenToFlowPosition } = useReactFlow();
   const [mermaidCollapsed, setMermaidCollapsed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -125,10 +144,20 @@ function MapEditorCanvas() {
   // Numbers are derived from the flow, so they are computed for display rather
   // than stored — a stored derived number goes stale the moment anything is
   // inserted. Only the custom ones are saved.
-  const shown = useMemo(
-    () => withNumbers(nodes, edges, numbering),
-    [nodes, edges, numbering]
-  );
+  const shown = useMemo(() => {
+    // Steps inside a collapsed subprocess are out of the picture, not merely
+    // undrawn: that is what collapsing says. The subprocess itself is told it
+    // has a level underneath so it can draw the plus or minus.
+    const hidden = hiddenByCollapse(nodes);
+    const numbered = withNumbers(nodes, edges, numbering);
+    return numbered
+      .filter((node) => !hidden.has(node.id))
+      .map((node) =>
+        hasChildren(nodes, node.id)
+          ? { ...node, data: { ...node.data, hasChildren: true } }
+          : node
+      );
+  }, [nodes, edges, numbering]);
 
   /**
    * The milestone columns, derived rather than stored.
@@ -341,6 +370,39 @@ function MapEditorCanvas() {
       );
     }
 
+    // Nesting and linking. Both are "there is a level under this", and the
+    // menu keeps them apart because they are not the same promise: a
+    // subprocess holds its detail here, a linked process is a blueprint of its
+    // own that other maps may call too.
+    if (isActivityType(node.type)) {
+      if (hasChildren(elements, node.id)) {
+        actions.push({
+          label: isCollapsed(node) ? 'Show the steps inside' : 'Hide the steps inside',
+          onSelect: () => applyEdit({ nodes: toggleCollapsed(nodes, node.id) }),
+        });
+      }
+
+      const linked = linkedMapOf(node);
+      const lost = lostLinkOf(node);
+      if (linked) {
+        actions.push(
+          {
+            label: 'Open the process this calls',
+            onSelect: () => drillInto(linked),
+          },
+          {
+            label: 'Stop calling that process',
+            onSelect: () => applyEdit({ nodes: unlinkProcess(nodes, node.id) }),
+          }
+        );
+      } else {
+        actions.push({
+          label: lost ? `Link again (${lost} is gone)` : 'Call another process…',
+          onSelect: () => setLinkingId(node.id),
+        });
+      }
+    }
+
     if (carriesMessage(node.type)) {
       const current = String(
         (node.data as { external_participant?: unknown }).external_participant ?? ''
@@ -500,6 +562,62 @@ function MapEditorCanvas() {
       setNumbering(!next);
     }
   }, [mapId, numbering]);
+
+  // ------------------------------------------------------- hierarchy
+
+  const drillInto = useCallback(
+    (linked: string) => {
+      if (!mapId) return;
+      // Saved first: drilling down leaves this canvas, and unsaved work should
+      // not be the price of looking at the level below.
+      void saveNow().finally(() =>
+        navigate(drillPath(parseTrail(location.search), mapId, linked, 'diagram'))
+      );
+    },
+    [mapId, navigate, location.search, saveNow]
+  );
+
+  const onConvertToSubprocess = useCallback(async () => {
+    if (!mapId) return;
+    const selection = selectedIds(elements);
+    const refused = subprocessRefusal(edges, selection);
+    if (refused) {
+      setRefusal(refused);
+      return;
+    }
+
+    try {
+      // Saved first, then converted on the server: it rewrites nesting and the
+      // flow lines around the selection in one transaction, and doing it here
+      // would leave a half-converted map if the save were refused.
+      await saveNow();
+      await mapsApi.convertToSubprocess(mapId, selection);
+      await reload();
+      setRefusal(null);
+    } catch (error) {
+      setRefusal(
+        error instanceof Error ? error.message : 'That selection could not be folded up.'
+      );
+    }
+  }, [mapId, elements, edges, saveNow, reload]);
+
+  // The blueprints this one could call. Loaded when the picker opens rather
+  // than on mount: most editing sessions never link anything.
+  useEffect(() => {
+    if (!linkingId) return;
+    let cancelled = false;
+    mapsApi
+      .list()
+      .then((maps) => {
+        if (!cancelled) setLinkable(maps.filter((m) => m.id !== mapId));
+      })
+      .catch(() => {
+        if (!cancelled) setRefusal('Could not load the list of blueprints.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [linkingId, mapId]);
 
   const onResetLayout = useCallback(async () => {
     if (!mapId) return;
@@ -714,6 +832,16 @@ function MapEditorCanvas() {
               },
             },
             {
+              label: (() => {
+                const chosen = selectedIds(elements).length;
+                return chosen
+                  ? `Make these ${chosen} a subprocess`
+                  : 'Make a subprocess of the selection';
+              })(),
+              disabled: selectedIds(elements).length < 2,
+              onSelect: () => void onConvertToSubprocess(),
+            },
+            {
               label: 'Align parallel flows',
               onSelect: () => applyEdit({ nodes, edges: alignParallelFlows(edges) }),
             },
@@ -734,6 +862,47 @@ function MapEditorCanvas() {
           ]}
           onClose={() => setCanvasMenu(null)}
         />
+      )}
+
+      {/* Which blueprint this step calls. A list rather than a search box:
+          an organisation has tens of processes, not thousands, and reading
+          the names is how you recognise the one you meant. */}
+      {linkingId && (
+        <div className="link-picker" role="dialog" aria-label="Choose a process to call">
+          <div className="link-picker-head">
+            <strong>Call another process</strong>
+            <Button
+              variant="link"
+              size="sm"
+              className="p-0 ms-2"
+              aria-label="Close"
+              onClick={() => setLinkingId(null)}
+            >
+              ×
+            </Button>
+          </div>
+          {linkable.length === 0 && (
+            <p className="small text-muted mb-0">
+              There is no other blueprint to call yet.
+            </p>
+          )}
+          <ul className="link-picker-list">
+            {linkable.map((candidate) => (
+              <li key={candidate.id}>
+                <button
+                  type="button"
+                  className="link-picker-item"
+                  onClick={() => {
+                    applyEdit({ nodes: linkProcess(nodes, linkingId, candidate.id) });
+                    setLinkingId(null);
+                  }}
+                >
+                  {candidate.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {elementMenu && selectedForMenu && (

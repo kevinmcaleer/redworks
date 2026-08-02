@@ -322,6 +322,7 @@ export interface CanvasSaveNode {
   milestone_local_id?: string | null;
   parent_local_id?: string | null;
   attached_to_local_id?: string | null;
+  linked_map_id?: string | null;
   data?: Record<string, unknown>;
 }
 
@@ -447,7 +448,30 @@ export const mapsApi = {
 
   getMermaid: (id: string, view: 'diagram' | 'discovery' = 'diagram') =>
     api.get<{ mermaid: string }>(`/maps/${id}/mermaid?view=${view}`),
+
+  /**
+   * Fold a contiguous run of work into one subprocess.
+   *
+   * Server-side because it rewrites nesting and the flow lines around the
+   * selection in one transaction; doing it on the canvas and saving after
+   * would leave a half-converted map if the save were refused.
+   */
+  convertToSubprocess: (id: string, nodeIds: string[], label?: string) =>
+    api.post<MapNode>(`/maps/${id}/subprocess`, {
+      node_ids: nodeIds,
+      ...(label ? { label } : {}),
+    }),
+
+  /** Which steps in other blueprints call this one. */
+  getCallers: (id: string) => api.get<Caller[]>(`/maps/${id}/callers`),
 };
+
+export interface Caller {
+  map_id: string;
+  map_name: string;
+  node_id: string;
+  node_label: string | null;
+}
 
 // ---------------------------------------------------------------- auth
 

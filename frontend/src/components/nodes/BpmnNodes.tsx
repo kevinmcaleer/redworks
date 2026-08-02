@@ -111,8 +111,26 @@ export function SystemNode(props: NodeProps) {
   );
 }
 
+/**
+ * A subprocess: work with a level underneath it.
+ *
+ * Which level, and where it lives, is what the two markers say. The plus or
+ * minus is BPMN's own way of showing that detail is hidden or shown, and the
+ * arrow means the detail is a process of its own — one that other maps may
+ * call too, which is why it is linked rather than contained.
+ */
 export function SubprocessNode(props: NodeProps) {
   const mark = markers(props);
+  const data = props.data as {
+    collapsed?: unknown;
+    hasChildren?: unknown;
+    linkedMapId?: unknown;
+    linked_map_deleted?: unknown;
+  };
+  const collapsed = data?.collapsed === true;
+  const lostLink =
+    typeof data?.linked_map_deleted === 'string' ? data.linked_map_deleted : null;
+
   return (
     <div className="react-flow__node-subprocess">
       <Number props={props} />
@@ -120,6 +138,27 @@ export function SubprocessNode(props: NodeProps) {
       <div className="node-body">
         <span className="node-text">{label(props)}</span>
       </div>
+      {data?.hasChildren === true && (
+        <span
+          className="node-collapse"
+          title={collapsed ? 'Steps inside are hidden' : 'Steps inside are shown'}
+        >
+          {collapsed ? '＋' : '－'}
+        </span>
+      )}
+      {typeof data?.linkedMapId === 'string' && data.linkedMapId && (
+        <span className="node-link" title="Calls another process">
+          ↗
+        </span>
+      )}
+      {lostLink && (
+        <span
+          className="node-link node-link-lost"
+          title={`${lostLink} no longer exists`}
+        >
+          ⚠
+        </span>
+      )}
       {mark && <span className="node-marker">{mark}</span>}
       <Handle type="source" position={Position.Right} />
     </div>

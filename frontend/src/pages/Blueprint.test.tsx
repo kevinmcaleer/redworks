@@ -1,6 +1,13 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 // The views have their own tests; here only the shell and the switcher matter.
@@ -9,8 +16,12 @@ vi.mock('./MapEditor', () => ({ default: () => <div>Diagram view</div> }));
 vi.mock('./DocumentationView', () => ({ default: () => <div>Documentation view</div> }));
 
 const get = vi.fn();
+const list = vi.fn();
 vi.mock('../services/api', () => ({
-  mapsApi: { get: (...args: unknown[]) => get(...args) },
+  mapsApi: {
+    get: (...args: unknown[]) => get(...args),
+    list: (...args: unknown[]) => list(...args),
+  },
 }));
 
 const { default: Blueprint } = await import('./Blueprint');
@@ -28,6 +39,11 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   get.mockReset().mockResolvedValue({ id: 'map-1', name: 'Customer Onboarding' });
+  list.mockReset().mockResolvedValue([
+    { id: 'map-1', name: 'Customer Onboarding' },
+    { id: 'parent', name: 'Order to Cash' },
+    { id: 'grandparent', name: 'Trading' },
+  ]);
 });
 
 afterEach(cleanup);
@@ -97,5 +113,56 @@ describe('the blueprint shell', () => {
     await screen.findByText('Documentation view');
 
     await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  });
+});
+
+/**
+ * A linked process is called rather than contained, so "up" means whichever
+ * parent you came down from. The trail is carried in the address because the
+ * child cannot know that on its own.
+ */
+describe('the trail through linked processes', () => {
+  it('shows no trail for a blueprint opened directly', async () => {
+    renderAt('/maps/map-1/diagram');
+
+    await screen.findByText('Diagram view');
+    expect(screen.queryByLabelText('Process hierarchy')).toBeNull();
+  });
+
+  it('names each blueprint you came through, and where you are', async () => {
+    renderAt('/maps/map-1/diagram?trail=grandparent,parent');
+
+    const trail = await screen.findByLabelText('Process hierarchy');
+    expect(await within(trail).findByText('Trading')).toBeTruthy();
+    expect(within(trail).getByText('Order to Cash')).toBeTruthy();
+    expect(within(trail).getByText('Customer Onboarding')).toBeTruthy();
+  });
+
+  it('goes back up to a parent with only the trail above it', async () => {
+    renderAt('/maps/map-1/diagram?trail=grandparent,parent');
+
+    const trail = await screen.findByLabelText('Process hierarchy');
+    fireEvent.click(await within(trail).findByText('Order to Cash'));
+
+    // The shell loads whichever blueprint the address now names.
+    await waitFor(() => expect(get).toHaveBeenCalledWith('parent'));
+  });
+
+  it('still navigates when the names cannot be loaded', async () => {
+    /** The ids are what make the trail work; the names only make it readable. */
+    list.mockRejectedValue(new Error('offline'));
+    renderAt('/maps/map-1/diagram?trail=parent');
+
+    const trail = await screen.findByLabelText('Process hierarchy');
+    expect(within(trail).getByText('Blueprint')).toBeTruthy();
+  });
+
+  it('keeps the trail when switching between the views', async () => {
+    renderAt('/maps/map-1/discovery?trail=parent');
+
+    fireEvent.click(await screen.findByText('Process Diagram'));
+
+    expect(await screen.findByText('Diagram view')).toBeTruthy();
+    expect(await screen.findByLabelText('Process hierarchy')).toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
 // Redworks Database Schema
 // BPMN Process Mapping Tool
 //
-// Current as of migration 008 (numbering, annotations and docking points).
+// Current as of migration 009 (linked processes survive their target's delete).
 // All timestamps are timestamptz; every column with a default has it enforced
 // at the database level rather than only in the ORM.
 //
@@ -37,6 +37,12 @@
 // moment anything is inserted ahead of it, while still looking authoritative.
 // Annotations needed no schema change — they are a fourth `kind`, the first
 // that is an artifact rather than a flow element.
+//
+// Migration 009 adds no columns either: process hierarchy is built on
+// parent_node_id (a subprocess holds its steps in this map) and linked_map_id
+// (a linked process is another map, called rather than contained). It changes
+// nodes.linked_map_id to ON DELETE SET NULL, so deleting a process that other
+// maps call leaves a flagged reference instead of refusing the delete.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -217,6 +223,9 @@ Table nodes {
   // Where in the outline. Not the same as position_x/y: an activity is third
   // in its milestone *and* somewhere on a canvas.
   milestone_id uuid [ref: > milestones.id, note: 'ON DELETE SET NULL - activities outlive their stage']
+  // Nesting, written by Tab in the outline and by Make-a-subprocess on the
+  // canvas — one structure, two views of it. A step with steps under it is a
+  // subprocess, and the level above runs straight past it.
   parent_node_id uuid [ref: > nodes.id, note: 'ON DELETE CASCADE - a child is a step *of* its parent']
   order_index int [not null, default: 0, note: 'position within its milestone and parent']
 
@@ -238,11 +247,15 @@ Table nodes {
   // A number claimed twice is flagged, never silently resolved.
   custom_number varchar(20)
 
-  // For subprocess nodes - link to another map
-  linked_map_id uuid [ref: > process_maps.id]
+  // The process this step calls: BPMN's call activity. Referenced rather than
+  // contained, so several parents may call the same child — which is why the
+  // way back up is carried in the address rather than stored here. ON DELETE
+  // SET NULL: deleting the child leaves the caller flagged (see
+  // data.linked_map_deleted), because the work still happens.
+  linked_map_id uuid [ref: > process_maps.id, note: 'ON DELETE SET NULL - the caller survives, flagged']
 
   // Flexible metadata storage
-  data jsonb [not null, default: `'{}'::jsonb`, note: 'loop (activities), interrupting (boundary events), external_participant (message events), plus anything else element-specific']
+  data jsonb [not null, default: `'{}'::jsonb`, note: 'loop (activities), interrupting (boundary events), external_participant (message events), collapsed (subprocesses drawn shut), linked_map_deleted (the name of a linked process since deleted), plus anything else element-specific']
 
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]

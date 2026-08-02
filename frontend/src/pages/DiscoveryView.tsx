@@ -45,12 +45,15 @@ interface DiscoveryViewProps {
   /** Null until Create Diagram has run — the button says so either way. */
   diagramGeneratedAt?: string | null;
   onDiagramCreated?: () => void;
+  /** Drill into the process a step calls. Navigation is the shell's job. */
+  onOpenLinked?: (mapId: string) => void;
 }
 
 function DiscoveryView({
   mapId,
   diagramGeneratedAt = null,
   onDiagramCreated,
+  onOpenLinked,
 }: DiscoveryViewProps) {
   const { can } = useAuth();
   const readOnly = !can('editor');
@@ -200,6 +203,7 @@ function DiscoveryView({
           focusId={focusId}
           onFocusChange={setFocusId}
           readOnly={readOnly}
+          onOpenLinked={onOpenLinked}
         />
       </div>
 

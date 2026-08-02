@@ -406,3 +406,62 @@ def test_an_attachment_to_something_absent_is_skipped():
     )
 
     assert "-.-" not in generate_mermaid([orphan], [])
+
+
+# ------------------------------------------------------------- hierarchy
+
+
+def test_an_expanded_subprocess_is_drawn_as_a_box_around_its_steps():
+    """Flow lines cross into it, and a box is the only thing they can cross."""
+    parent = node("subprocess", "Fulfil")
+    child = node("task", "Pick", parent_node_id=parent.id)
+
+    source = generate_mermaid([parent, child], [])
+
+    assert 'subgraph n1["Fulfil"]' in source
+    assert 'n2["Pick"]' in source
+    assert "\n  end" in source
+
+
+def test_a_collapsed_subprocess_hides_what_is_inside_it():
+    """Collapsing says "read this as one step", and the export should agree."""
+    parent = node("subprocess", "Fulfil", data={node_kinds.COLLAPSED: True})
+    child = node("task", "Pick", parent_node_id=parent.id)
+
+    source = generate_mermaid([parent, child], [])
+
+    assert "Fulfil" in source
+    assert "Pick" not in source
+    assert "subgraph" not in source
+
+
+def test_a_line_into_a_hidden_step_is_left_out_rather_than_dangling():
+    parent = node("subprocess", "Fulfil", data={node_kinds.COLLAPSED: True})
+    child = node("task", "Pick", parent_node_id=parent.id)
+    outside = node("task", "Invoice")
+
+    source = generate_mermaid([parent, child, outside], [edge(outside, child)])
+
+    assert "-->" not in source
+
+
+def test_a_linked_process_says_so_on_its_label():
+    """Drawn as an ordinary task it would claim the detail lives here."""
+    calling = node("subprocess", "Check credit", linked_map_id=uuid.uuid4())
+
+    assert "Check credit \u2197" in generate_mermaid([calling], [])
+
+
+def test_a_link_whose_target_is_gone_is_marked_broken():
+    lost = node(
+        "subprocess", "Check credit", data={node_kinds.LINK_LOST: "Credit check"}
+    )
+
+    assert "Check credit \u26a0" in generate_mermaid([lost], [])
+
+
+def test_work_nested_under_something_off_this_map_is_still_drawn():
+    """A fragment left behind by an edit elsewhere should not vanish."""
+    orphan = node("task", "Pick", parent_node_id=uuid.uuid4())
+
+    assert 'n1["Pick"]' in generate_mermaid([orphan], [])

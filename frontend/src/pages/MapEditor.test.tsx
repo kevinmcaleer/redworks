@@ -43,6 +43,7 @@ const flowHandlers: {
   onNodeClick?: (e: unknown, node: FlowNode) => void;
   onNodeDoubleClick?: (e: unknown, node: FlowNode) => void;
   onNodeContextMenu?: (e: unknown, node: FlowNode) => void;
+  onNodesChange?: (changes: { id: string; type: string; selected?: boolean }[]) => void;
   onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
   onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
   onPaneContextMenu?: (e: unknown) => void;
@@ -60,6 +61,7 @@ vi.mock('@xyflow/react', () => ({
     onNodeClick,
     onNodeDoubleClick,
     onNodeContextMenu,
+    onNodesChange,
     onEdgeContextMenu,
     onEdgeDoubleClick,
     onPaneContextMenu,
@@ -74,6 +76,7 @@ vi.mock('@xyflow/react', () => ({
     onNodeClick?: (e: unknown, node: FlowNode) => void;
     onNodeDoubleClick?: (e: unknown, node: FlowNode) => void;
     onNodeContextMenu?: (e: unknown, node: FlowNode) => void;
+    onNodesChange?: (changes: { id: string; type: string; selected?: boolean }[]) => void;
     onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
     onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
     onPaneContextMenu?: (e: unknown) => void;
@@ -84,6 +87,7 @@ vi.mock('@xyflow/react', () => ({
     flowHandlers.onNodeClick = onNodeClick;
     flowHandlers.onNodeDoubleClick = onNodeDoubleClick;
     flowHandlers.onNodeContextMenu = onNodeContextMenu;
+    flowHandlers.onNodesChange = onNodesChange;
     flowHandlers.onEdgeContextMenu = onEdgeContextMenu;
     flowHandlers.onEdgeDoubleClick = onEdgeDoubleClick;
     flowHandlers.onPaneContextMenu = onPaneContextMenu;
@@ -112,7 +116,17 @@ vi.mock('@xyflow/react', () => ({
   Handle: () => null,
   Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' },
   BackgroundVariant: { Dots: 'dots' },
-  applyNodeChanges: (_c: unknown, nodes: unknown) => nodes,
+  // Only selection is modelled: it is the one change these tests make through
+  // React Flow rather than through a handler of ours, and Make-a-subprocess
+  // reads it.
+  applyNodeChanges: (
+    changes: { id: string; type: string; selected?: boolean }[],
+    nodes: FlowNode[]
+  ) =>
+    nodes.map((node) => {
+      const change = changes.find((c) => c.id === node.id && c.type === 'select');
+      return change ? { ...node, selected: change.selected } : node;
+    }),
   applyEdgeChanges: (_c: unknown, edges: unknown) => edges,
   addEdge: (_c: unknown, edges: unknown) => edges,
 }));
@@ -141,6 +155,8 @@ class FakeApiError extends Error {
 
 const resetLayout = vi.fn();
 const updateMap = vi.fn();
+const convertToSubprocess = vi.fn();
+const listMaps = vi.fn();
 
 vi.mock('../services/api', () => ({
   ApiError: FakeApiError,
@@ -150,6 +166,8 @@ vi.mock('../services/api', () => ({
     saveCanvas: (...a: unknown[]) => saveCanvas(...a),
     resetLayout: (...a: unknown[]) => resetLayout(...a),
     update: (...a: unknown[]) => updateMap(...a),
+    convertToSubprocess: (...a: unknown[]) => convertToSubprocess(...a),
+    list: (...a: unknown[]) => listMaps(...a),
   },
 }));
 
@@ -270,6 +288,11 @@ beforeEach(() => {
   });
   resetLayout.mockReset().mockResolvedValue(theMap);
   updateMap.mockReset().mockResolvedValue(theMap);
+  convertToSubprocess.mockReset().mockResolvedValue({ id: 'sub' });
+  listMaps.mockReset().mockResolvedValue([
+    theMap,
+    { ...theMap, id: 'm2', name: 'Credit check' },
+  ]);
   sessionStorage.clear();
 });
 
@@ -1244,5 +1267,176 @@ describe('power editing', () => {
     expect(
       await screen.findByRole('menuitem', { name: /resize all item names/i })
     ).toHaveProperty('disabled', true);
+  });
+});
+
+describe('process hierarchy', () => {
+  const nested = () =>
+    canvas({
+      nodes: [
+        apiNode('p', { label: 'Fulfil', subtype: 'subprocess' }),
+        apiNode('c', { label: 'Pick', parent_node_id: 'p' }),
+        apiNode('after', { label: 'Invoice', position_x: 400 }),
+      ],
+    });
+
+  function openElementMenu(nodeId: string) {
+    flowHandlers.onNodeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: nodeId }
+    );
+  }
+
+  function openCanvasMenu() {
+    flowHandlers.onPaneContextMenu!({ preventDefault: () => {}, clientX: 40, clientY: 40 });
+  }
+
+  it('hides the steps inside a subprocess when it is drawn shut', async () => {
+    getCanvas.mockResolvedValue(nested());
+    await renderLoaded();
+    expect(screen.getByText('Pick')).toBeTruthy();
+
+    openElementMenu('p');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /hide the steps inside/i }));
+
+    await waitFor(() => expect(screen.queryByText('Pick')).toBeNull());
+    expect(screen.getByText('Fulfil')).toBeTruthy();
+  });
+
+  it('shows them again', async () => {
+    getCanvas.mockResolvedValue(nested());
+    await renderLoaded();
+    openElementMenu('p');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /hide the steps inside/i }));
+    await waitFor(() => expect(screen.queryByText('Pick')).toBeNull());
+
+    openElementMenu('p');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /show the steps inside/i }));
+
+    expect(await screen.findByText('Pick')).toBeTruthy();
+  });
+
+  it('offers nothing to collapse on a step with nothing inside it', async () => {
+    getCanvas.mockResolvedValue(nested());
+    await renderLoaded();
+
+    openElementMenu('after');
+
+    expect(screen.queryByRole('menuitem', { name: /steps inside/i })).toBeNull();
+  });
+
+  const twoElements = (edges: unknown[] = []) =>
+    canvas({
+      nodes: [
+        apiNode('a', { label: 'A' }),
+        apiNode('b', { label: 'B', position_x: 400 }),
+      ],
+      edges,
+    });
+
+  const line = {
+    id: 'a-b',
+    map_id: 'm1',
+    source_node_id: 'a',
+    target_node_id: 'b',
+    label: null,
+    edge_type: 'flow',
+    waypoints: [],
+    source_handle: null,
+    target_handle: null,
+    created_at: '',
+    updated_at: '',
+  };
+
+  function select(...ids: string[]) {
+    flowHandlers.onNodesChange!(
+      ids.map((id) => ({ id, type: 'select', selected: true }))
+    );
+  }
+
+  it('keeps the fold-up out of reach until two elements are selected', async () => {
+    getCanvas.mockResolvedValue(twoElements([line]));
+    await renderLoaded();
+
+    openCanvasMenu();
+
+    expect(
+      await screen.findByRole('menuitem', { name: /make a subprocess of the selection/i })
+    ).toHaveProperty('disabled', true);
+  });
+
+  it('folds a connected selection into a subprocess on the server', async () => {
+    /** Server-side because it rewrites nesting and flow in one transaction. */
+    getCanvas.mockResolvedValue(twoElements([line]));
+    await renderLoaded();
+    select('a', 'b');
+
+    openCanvasMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /make these 2 a subprocess/i }));
+
+    await waitFor(() => expect(convertToSubprocess).toHaveBeenCalled());
+    expect(convertToSubprocess.mock.calls[0][1].sort()).toEqual(['a', 'b']);
+  });
+
+  it('refuses a selection that is not joined up, and says why', async () => {
+    getCanvas.mockResolvedValue(twoElements());
+    await renderLoaded();
+    select('a', 'b');
+
+    openCanvasMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /make these 2 a subprocess/i }));
+
+    expect(await screen.findByText(/not joined up/i)).toBeTruthy();
+    expect(convertToSubprocess).not.toHaveBeenCalled();
+  });
+
+  it('drills into the process a step calls', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({
+        nodes: [
+          apiNode('l', { label: 'Check credit', subtype: 'subprocess', linked_map_id: 'm2' }),
+        ],
+      })
+    );
+    await renderLoaded();
+
+    openElementMenu('l');
+
+    expect(
+      await screen.findByRole('menuitem', { name: /open the process this calls/i })
+    ).toBeTruthy();
+  });
+
+  it('offers to call another process from a step that calls none', async () => {
+    getCanvas.mockResolvedValue(canvas({ nodes: [apiNode('a', { label: 'Review' })] }));
+    await renderLoaded();
+
+    openElementMenu('a');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /call another process/i }));
+
+    // The picker lists the other blueprints, not this one.
+    expect(await screen.findByRole('button', { name: 'Credit check' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Order Fulfilment' })).toBeNull();
+  });
+
+  it('names the process whose target was deleted rather than hiding the loss', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({
+        nodes: [
+          apiNode('a', {
+            label: 'Check them',
+            subtype: 'subprocess',
+            data: { linked_map_deleted: 'Credit check' },
+          }),
+        ],
+      })
+    );
+    await renderLoaded();
+
+    openElementMenu('a');
+
+    expect(
+      await screen.findByRole('menuitem', { name: /credit check is gone/i })
+    ).toBeTruthy();
   });
 });

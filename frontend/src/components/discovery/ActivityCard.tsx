@@ -18,6 +18,8 @@ export interface ActivityKeys {
 interface ActivityCardProps extends ActivityKeys {
   activity: DiscoveryActivity;
   depth: number;
+  /** Drill into the process this step calls. */
+  onOpenLinked?: (mapId: string) => void;
   focused: boolean;
   readOnly: boolean;
   onRename: (label: string) => void;
@@ -40,6 +42,7 @@ interface ActivityCardProps extends ActivityKeys {
 function ActivityCard({
   activity,
   depth,
+  onOpenLinked,
   focused,
   readOnly,
   onRename,
@@ -115,6 +118,25 @@ function ActivityCard({
       onContextMenu={onContextMenu}
       data-testid={`activity-${activity.local_id}`}
     >
+      {/* What this step is, when it is not simply a step. Outline nesting is
+          subprocess structure — pressing Tab says the work happens inside the
+          step above — and a link says the detail is a process of its own. */}
+      {activity.children.length > 0 && !activity.linked_map_id && (
+        <span className="discovery-activity-badge" title="Has steps inside it">
+          ⊞
+        </span>
+      )}
+      {activity.linked_map_id && (
+        <button
+          type="button"
+          className="discovery-activity-link"
+          title="Open the process this calls"
+          aria-label={`Open the process called by ${activity.label || 'untitled'}`}
+          onClick={() => onOpenLinked?.(activity.linked_map_id!)}
+        >
+          ↗
+        </button>
+      )}
       <input
         ref={inputRef}
         className="discovery-activity-input"

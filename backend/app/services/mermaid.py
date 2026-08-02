@@ -8,6 +8,7 @@ they drift, the tests are what should catch it.
 import re
 
 from app.models import Edge, Milestone, Node, node_kinds
+from app.services import hierarchy
 
 _NEWLINES = re.compile(r"\s*[\r\n]+\s*")
 
@@ -61,6 +62,15 @@ def _decorated_label(node: Node) -> str:
     marker = data.get(node_kinds.LOOP_MARKER)
     suffix = _LOOP_SUFFIX.get(marker, "") if node.kind == node_kinds.ACTIVITY else ""
 
+    # A step that calls another process, and one whose target has been
+    # deleted. Mermaid has no shape for either, so the fact rides on the label
+    # rather than being dropped — a linked process drawn as an ordinary task
+    # would claim the detail lives here when it does not.
+    if node.linked_map_id is not None:
+        suffix += " ↗"
+    elif data.get(node_kinds.LINK_LOST):
+        suffix += " ⚠"
+
     party = data.get(node_kinds.EXTERNAL_PARTICIPANT)
     if node_kinds.carries_message(node.kind, node.subtype) and isinstance(party, str):
         cleaned = escape_label(party)
@@ -113,13 +123,53 @@ def _attachment_definition(node: Node, aliases: dict) -> str:
     return f"  {aliases[node.attached_to_node_id]} -.- {aliases[node.id]}"
 
 
+def _diagram_lines(
+    parent_id, nodes: list[Node], aliases: dict, indent: str
+) -> list[str]:
+    """Nodes at one level, with an expanded subprocess drawn as a subgraph.
+
+    A subgraph here and indentation in the discovery map is not an
+    inconsistency: the outline shows one level of indent for a step that has
+    steps, while the diagram has to show flow lines crossing into and out of
+    the subprocess, and a box is the only thing in Mermaid that they can cross.
+    """
+    lines = []
+    for node in nodes:
+        if node.parent_node_id != parent_id:
+            continue
+        alias = aliases[node.id]
+        children = [c for c in nodes if c.parent_node_id == node.id]
+        if children:
+            lines.append(f'{indent}subgraph {alias}["{_decorated_label(node)}"]')
+            lines += _diagram_lines(node.id, nodes, aliases, indent + "  ")
+            lines.append(f"{indent}end")
+        else:
+            lines.append(_node_definition(node, alias, indent))
+    return lines
+
+
 def generate_mermaid(nodes: list[Node], edges: list[Edge]) -> str:
     """Render a flowchart. Node ids become short aliases so the output stays
-    readable — raw UUIDs are valid Mermaid but unreadable in a diff."""
-    aliases = {node.id: f"n{index}" for index, node in enumerate(nodes, start=1)}
+    readable — raw UUIDs are valid Mermaid but unreadable in a diff.
+
+    What is inside a collapsed subprocess is left out entirely: collapsing is
+    how a map says "read this as one step", and an export that ignored that
+    would not be the diagram the modeller arranged.
+    """
+    shown = hierarchy.visible(nodes)
+    aliases = {node.id: f"n{index}" for index, node in enumerate(shown, start=1)}
 
     lines = ["flowchart LR"]
-    lines += [_node_definition(node, aliases[node.id]) for node in nodes]
+    lines += _diagram_lines(None, shown, aliases, "  ")
+    # Work nested under something not on this map — a fragment left behind by
+    # an edit elsewhere — still gets drawn, at the top level, rather than
+    # silently disappearing from the export.
+    parents = {node.id for node in shown}
+    lines += [
+        _node_definition(node, aliases[node.id])
+        for node in shown
+        if node.parent_node_id is not None and node.parent_node_id not in parents
+    ]
     lines.append("")
     lines += [
         _edge_definition(edge, aliases)
@@ -128,7 +178,7 @@ def generate_mermaid(nodes: list[Node], edges: list[Edge]) -> str:
     ]
     lines += [
         _attachment_definition(node, aliases)
-        for node in nodes
+        for node in shown
         if node.attached_to_node_id in aliases
     ]
     return "\n".join(lines)

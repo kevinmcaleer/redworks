@@ -453,3 +453,97 @@ html, body, #root {
 .node-number-clash {
   background: #dc3545;
 }
+
+/* --------------------------------------------------------- hierarchy */
+
+/* BPMN's own marker for a level of detail that is hidden or shown. Bottom
+   centre, where the specification puts it, so it reads as a subprocess marker
+   rather than as decoration. */
+.node-collapse {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 16px;
+  border: 1px solid #adb5bd;
+  border-radius: 2px;
+  background: #fff;
+  color: #495057;
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* A step whose detail is a process of its own. */
+.node-link {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #0d6efd;
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* The process it called has been deleted. Amber rather than red: the step is
+   still real work, it is the reference that is broken. */
+.node-link-lost {
+  background: #fd7e14;
+}
+
+.link-picker {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  z-index: 20;
+  width: 260px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.link-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.link-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.link-picker-item {
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+}
+
+.link-picker-item:hover {
+  background: #e7f1ff;
+}
+
+/* The trail of blueprints you came through to get here. */
+.blueprint-trail {
+  font-size: 13px;
+}
+
+.blueprint-trail .breadcrumb-item:not(.active) {
+  color: #0d6efd;
+  cursor: pointer;
+}

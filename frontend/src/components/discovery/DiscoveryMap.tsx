@@ -52,6 +52,8 @@ interface DiscoveryMapProps {
   focusId: string | null;
   onFocusChange: (localId: string | null) => void;
   readOnly?: boolean;
+  /** Drill into the process a step calls. */
+  onOpenLinked?: (mapId: string) => void;
 }
 
 const MILESTONE_ROW = 'milestone-row';
@@ -69,6 +71,7 @@ function DiscoveryMap({
   focusId,
   onFocusChange,
   readOnly = false,
+  onOpenLinked,
 }: DiscoveryMapProps) {
   const setFocusId = onFocusChange;
   const [menu, setMenu] = useState<{ localId: string; at: MenuPosition } | null>(null);
@@ -233,6 +236,7 @@ function DiscoveryMap({
         key={activity.local_id}
         activity={activity}
         depth={depth}
+        onOpenLinked={onOpenLinked}
         focused={focusId === activity.local_id}
         readOnly={readOnly}
         onRename={(label) => onChange(renameActivity(outline, activity.local_id, label))}

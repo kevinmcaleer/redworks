@@ -176,6 +176,13 @@ docker compose exec backend alembic upgrade head
 Take a backup first when the release includes a migration. Every migration so
 far has a tested `downgrade`, but restoring a dump is the faster way back.
 
+No release so far needs a step beyond those three. Migration 009 is the only
+one that takes a table lock worth knowing about: it drops and recreates the
+foreign key on `nodes.linked_map_id`, which locks `nodes` for the moment that
+takes. On a map-sized table that is milliseconds, but it is a write lock, so
+run it in the same quiet window as the rest of the deploy rather than against
+a busy instance.
+
 ## Operating notes
 
 **Logs** — `docker compose logs -f backend`.

@@ -232,3 +232,88 @@ describe('generateDiscoveryMermaid', () => {
     expect(output).toContain("The 'urgent' path");
   });
 });
+
+/**
+ * The same cases as `test_hierarchy` in `backend/tests/test_mermaid.py`. If the
+ * two generators drift, one of these pairs is what should catch it.
+ */
+describe('hierarchy', () => {
+  function nested(id: string, parentId: string, label: string): Node {
+    return {
+      id,
+      type: 'activity/normal',
+      position: { x: 0, y: 0 },
+      data: { label, parentNodeId: parentId },
+    };
+  }
+
+  it('draws an expanded subprocess as a box around its steps', () => {
+    const parent = node('p', 'activity/subprocess', 'Fulfil');
+
+    const output = generateMermaid([parent, nested('c', 'p', 'Pick')], []);
+
+    expect(output).toContain('subgraph n1["Fulfil"]');
+    expect(output).toContain('n2["Pick"]');
+    expect(output).toContain('\n  end');
+  });
+
+  it('hides what is inside a collapsed subprocess', () => {
+    const parent: Node = {
+      id: 'p',
+      type: 'activity/subprocess',
+      position: { x: 0, y: 0 },
+      data: { label: 'Fulfil', collapsed: true },
+    };
+
+    const output = generateMermaid([parent, nested('c', 'p', 'Pick')], []);
+
+    expect(output).toContain('Fulfil');
+    expect(output).not.toContain('Pick');
+    expect(output).not.toContain('subgraph');
+  });
+
+  it('leaves out a line into a hidden step rather than dangling it', () => {
+    const parent: Node = {
+      id: 'p',
+      type: 'activity/subprocess',
+      position: { x: 0, y: 0 },
+      data: { label: 'Fulfil', collapsed: true },
+    };
+    const outside = node('o', 'activity/normal', 'Invoice');
+
+    const output = generateMermaid(
+      [parent, nested('c', 'p', 'Pick'), outside],
+      [edge('o', 'c')]
+    );
+
+    expect(output).not.toContain('-->');
+  });
+
+  it('says on the label that a step calls another process', () => {
+    const calling: Node = {
+      id: 'l',
+      type: 'activity/subprocess',
+      position: { x: 0, y: 0 },
+      data: { label: 'Check credit', linkedMapId: 'other-map' },
+    };
+
+    expect(generateMermaid([calling], [])).toContain('Check credit ↗');
+  });
+
+  it('marks a link whose target is gone as broken', () => {
+    const lost: Node = {
+      id: 'l',
+      type: 'activity/subprocess',
+      position: { x: 0, y: 0 },
+      data: { label: 'Check credit', linked_map_deleted: 'Credit check' },
+    };
+
+    expect(generateMermaid([lost], [])).toContain('Check credit ⚠');
+  });
+
+  it('still draws work nested under something off this map', () => {
+    const orphan = nested('c', 'gone', 'Pick');
+
+    expect(generateMermaid([orphan], [])).toContain('n1["Pick"]');
+  });
+});

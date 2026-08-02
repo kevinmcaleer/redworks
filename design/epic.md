@@ -542,6 +542,70 @@ Two tidy-ups sit on the canvas menu:
   elements to their text would make the grid ragged, and the grid is what keeps
   a large diagram legible.
 
+## Process hierarchy
+
+Roadmap 09 (#29). Real process landscapes are levels — a value chain at the top,
+task detail at the bottom — so a tool that only draws one canvas makes you
+choose between a map nobody can read and one that leaves things out. There are
+two ways down a level, and they are not the same promise.
+
+### A subprocess holds its detail here
+
+Steps nested under an activity through `parent_node_id`. That is the same
+nesting the discovery map writes when you press Tab: one structure, two views
+of it. An activity with steps under it *is* a subprocess and is drawn as one —
+generation promotes a plain task to the subprocess shape, and leaves a
+deliberate type alone, because someone who said "User task" and then broke it
+down meant both things.
+
+Nesting is structure, not sequence. Before #29 a nested step was spliced into
+the main flow; now the level above runs straight past the subprocess and the
+steps inside run in their own chain. That is what makes collapsing coherent: a
+subprocess drawn shut hides its steps and the line through the diagram still
+joins up.
+
+Collapsing is stored on the map (`data.collapsed`), not per browser. Someone
+who collapses a subprocess is saying which level this map should be read at —
+that is a statement about the process, not about their screen. The Mermaid
+export agrees: what is inside a collapsed subprocess is left out entirely, and
+an expanded one is drawn as a subgraph, because flow lines have to cross into
+and out of it and a box is the only thing in Mermaid they can cross.
+
+**Make a subprocess of the selection** folds a contiguous run into one. It is
+refused unless the selection is one connected run with a single way in and a
+single way out — those are the conditions under which "this piece of process"
+is a thing that can be a level of its own — and the refusal names which
+condition failed, because the person who made the selection is the only one who
+can fix it. A run that loops back on itself is fine: looping back is a fact
+about the process, not a reason to refuse.
+
+The conversion happens on the server, in one transaction. It re-parents the
+selected steps (they keep their ids, positions and everything pointing at
+them — it is the same work, with a level added above it) and moves the lines
+crossing the boundary onto the new subprocess, leaving the lines inside
+untouched, since those are the child process now.
+
+### A linked process is somewhere else
+
+`linked_map_id` points at another blueprint: BPMN's call activity. The child is
+a process in its own right, so it can be called from several parents — which is
+exactly why it is referenced rather than contained.
+
+That has a consequence for navigation: a linked process has no single parent,
+so "up" means whichever parent you came down from, and the child cannot know
+that. The trail is therefore carried in the address (`?trail=a,b`) rather than
+in memory — it belongs to the visit, not to the process. The back button, a
+reload and a pasted link then all behave the same way, and a process that calls
+back into one already on the trail truncates it rather than growing it forever.
+`GET /maps/{id}/callers` lists every step that calls a blueprint, which is how
+you find the parents you did not come from.
+
+**Deleting a linked process does not delete the step that called it.** The work
+still happens; it is the reference that is broken. So the caller keeps the lost
+process's *name* (`data.linked_map_deleted`), draws an amber warning, and offers
+to link again — see `design/migrations/009_linked_map_on_delete_set_null.md`
+for why the name is captured before the delete rather than after.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

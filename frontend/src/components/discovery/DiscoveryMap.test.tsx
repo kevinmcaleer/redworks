@@ -15,10 +15,12 @@ function Harness({
   initial = EMPTY_OUTLINE,
   readOnly = false,
   onOutline,
+  onOpenLinked,
 }: {
   initial?: Outline;
   readOnly?: boolean;
   onOutline?: (outline: Outline) => void;
+  onOpenLinked?: (mapId: string) => void;
 }) {
   const [outline, setOutline] = useState(initial);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -33,6 +35,7 @@ function Harness({
       focusId={focusId}
       onFocusChange={setFocusId}
       readOnly={readOnly}
+      onOpenLinked={onOpenLinked}
     />
   );
 }
@@ -393,5 +396,74 @@ describe('unassigned activities', () => {
 
     const column = screen.getByTestId('column-__unassigned__');
     expect(within(column).getByDisplayValue('Drawn on the canvas')).toBeTruthy();
+  });
+});
+
+/**
+ * Outline nesting is subprocess structure — pressing Tab says the work happens
+ * inside the step above — so the outline says which steps have a level under
+ * them, and where that level lives.
+ */
+describe('hierarchy in the outline', () => {
+  const withNesting = (over: Record<string, unknown> = {}): Outline => ({
+    ...EMPTY_OUTLINE,
+    milestones: [
+      {
+        local_id: 'm1',
+        name: 'Capture',
+        color: null,
+        activities: [
+          {
+            local_id: 'parent',
+            label: 'Pack',
+            children: [{ local_id: 'child', label: 'Print label', children: [] }],
+            ...over,
+          },
+        ],
+      },
+    ],
+  });
+
+  it('marks a step that has steps inside it', () => {
+    render(<Harness initial={withNesting()} />);
+
+    expect(screen.getByTitle('Has steps inside it')).toBeTruthy();
+  });
+
+  it('marks nothing on a step with nothing inside it', () => {
+    const flat: Outline = {
+      ...EMPTY_OUTLINE,
+      milestones: [
+        {
+          local_id: 'm1',
+          name: 'Capture',
+          color: null,
+          activities: [{ local_id: 'a', label: 'Ship', children: [] }],
+        },
+      ],
+    };
+
+    render(<Harness initial={flat} />);
+
+    expect(screen.queryByTitle('Has steps inside it')).toBeNull();
+  });
+
+  it('offers to open the process a step calls, instead of the nesting mark', () => {
+    /** A link says the detail is a blueprint of its own, not held here. */
+    render(<Harness initial={withNesting({ linked_map_id: 'other' })} />);
+
+    expect(screen.getByTitle('Open the process this calls')).toBeTruthy();
+    expect(screen.queryByTitle('Has steps inside it')).toBeNull();
+  });
+
+  it('drills into the process when that is clicked', () => {
+    const opened = vi.fn();
+    render(
+      <Harness initial={withNesting({ linked_map_id: 'other' })} onOpenLinked={opened} />
+    );
+
+    fireEvent.click(screen.getByTitle('Open the process this calls'));
+
+    expect(opened).toHaveBeenCalledWith('other');
   });
 });

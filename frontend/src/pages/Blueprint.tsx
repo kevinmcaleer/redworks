@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Alert, Nav, Spinner } from 'react-bootstrap';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Breadcrumb, Nav, Spinner } from 'react-bootstrap';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { mapsApi, type MapView, type ProcessMap } from '../services/api';
+import { crumbPath, drillPath, parseTrail } from '../utils/breadcrumbs';
 import DiscoveryView from './DiscoveryView';
 import MapEditor from './MapEditor';
 import DocumentationView from './DocumentationView';
@@ -35,7 +36,14 @@ interface Loaded {
 function Blueprint() {
   const { mapId, view } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // Names for the trail. One list call rather than one fetch per crumb: the
+  // trail is short, but it changes on every drill-down and a fetch each would
+  // make going down a level slower the deeper you were.
+  const [names, setNames] = useState<Record<string, string>>({});
+
+  const trail = useMemo(() => parseTrail(location.search), [location.search]);
 
   // Derived rather than stored: "loading" is exactly "what we have is not this
   // blueprint", which is also true for the moment after the address changes to
@@ -68,6 +76,23 @@ function Blueprint() {
     };
   }, [mapId]);
 
+  useEffect(() => {
+    if (!trail.length) return;
+    let cancelled = false;
+    mapsApi
+      .list()
+      .then((maps) => {
+        if (cancelled) return;
+        setNames(Object.fromEntries(maps.map((m) => [m.id, m.name])));
+      })
+      // A trail that cannot be named still navigates: the ids are what make it
+      // work, and the names are only there to make it readable.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [trail.length]);
+
   const map = loaded?.map ?? null;
   const error = loaded?.error ?? null;
   const active: MapView = isView(view) ? view : 'discovery';
@@ -91,6 +116,22 @@ function Blueprint() {
 
   return (
     <div className="blueprint">
+      {/* How you got here. Shown only when you came through another process,
+          because a blueprint opened directly has no path to retrace. */}
+      {trail.length > 0 && (
+        <Breadcrumb className="blueprint-trail px-3 pt-2 mb-0" aria-label="Process hierarchy">
+          {trail.map((id, index) => (
+            <Breadcrumb.Item
+              key={id}
+              onClick={() => navigate(crumbPath(trail, index, active))}
+            >
+              {names[id] ?? 'Blueprint'}
+            </Breadcrumb.Item>
+          ))}
+          <Breadcrumb.Item active>{map?.name ?? 'Here'}</Breadcrumb.Item>
+        </Breadcrumb>
+      )}
+
       <div className="blueprint-header d-flex align-items-center gap-3 px-3 pt-2 border-bottom">
         <strong className="me-2">{map?.name ?? 'Untitled blueprint'}</strong>
         {/* Explicitly a tablist: these switch what is shown rather than
@@ -106,7 +147,7 @@ function Blueprint() {
             <Nav.Item key={entry.key}>
               <Nav.Link
                 eventKey={entry.key}
-                onClick={() => navigate(`/maps/${mapId}/${entry.key}`)}
+                onClick={() => navigate(`/maps/${mapId}/${entry.key}${location.search}`)}
               >
                 {entry.label}
               </Nav.Link>
@@ -120,7 +161,10 @@ function Blueprint() {
           <DiscoveryView
             mapId={mapId}
             diagramGeneratedAt={map?.diagram_generated_at ?? null}
-            onDiagramCreated={() => navigate(`/maps/${mapId}/diagram`)}
+            onDiagramCreated={() => navigate(`/maps/${mapId}/diagram${location.search}`)}
+            onOpenLinked={(linked) =>
+              mapId && navigate(drillPath(trail, mapId, linked, 'discovery'))
+            }
           />
         )}
         {active === 'diagram' && <MapEditor />}

@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,19 +15,23 @@ from app.database import get_db
 from app.models import Edge, Milestone, Node, ProcessMap, User
 from app.models.membership import OrganizationMember
 from app.schemas import (
+    CallerRead,
     CanvasRead,
     CanvasSave,
     CanvasSaveResult,
     DiscoveryRead,
     DiscoverySave,
     DiscoverySaveResult,
+    NodeRead,
     ProcessMapCreate,
     ProcessMapRead,
     ProcessMapUpdate,
+    SubprocessCreate,
 )
 from app.services import canvas as canvas_service
 from app.services import discovery as discovery_service
 from app.services import generation as generation_service
+from app.services import hierarchy as hierarchy_service
 from app.services import mermaid as mermaid_service
 from app.services import numbering as numbering_service
 
@@ -89,6 +93,19 @@ async def delete_map(
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
+    # Steps in *other* maps that called this one survive the delete, flagged.
+    # Doing this first is the point: after the delete the name is gone, and the
+    # name is the useful half of the flag.
+    callers = await db.scalars(
+        select(Node).where(Node.linked_map_id == process_map.id)
+    )
+    for caller in callers:
+        caller.data = hierarchy_service.flag_lost_link(caller, process_map.name)
+        # Cleared here rather than left to ON DELETE SET NULL: the constraint
+        # is a backstop for rows deleted by other routes, but a session holding
+        # this node would go on reporting a target that no longer exists.
+        caller.linked_map_id = None
+
     await canvas_service.clear_canvas(db, process_map.id)
     await canvas_service.delete_improvement_areas(db, process_map.id)
     await db.flush()
@@ -166,6 +183,78 @@ async def reset_layout(
     await generation_service.reset_layout(db, process_map)
     await db.refresh(process_map)
     return process_map
+
+
+@router.post(
+    "/{map_id}/subprocess",
+    response_model=NodeRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def convert_to_subprocess(
+    payload: SubprocessCreate,
+    process_map: ProcessMap = Depends(get_writable_map),
+    db: AsyncSession = Depends(get_db),
+) -> Node:
+    """Fold a contiguous run of work into one subprocess.
+
+    Refused with 422 and an explanation when the selection is not one connected
+    run with a single way in and a single way out: those are the conditions
+    under which "this piece of process" is a thing that can be a level of its
+    own. The person who made the selection is the only one who can fix it, so
+    the refusal says which of the conditions failed.
+    """
+    nodes = list(
+        await db.scalars(
+            select(Node)
+            .where(Node.map_id == process_map.id)
+            .order_by(Node.order_index, Node.created_at, Node.id)
+        )
+    )
+    edges = list(
+        await db.scalars(
+            select(Edge).where(Edge.map_id == process_map.id).order_by(Edge.created_at, Edge.id)
+        )
+    )
+
+    selection = list(payload.node_ids)
+    if refusal := hierarchy_service.contiguity_refusal(nodes, edges, selection):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refusal.reason
+        )
+
+    return await hierarchy_service.make_subprocess(
+        db, process_map, nodes, edges, selection, payload.label
+    )
+
+
+@router.get("/{map_id}/callers", response_model=list[CallerRead])
+async def get_callers(
+    process_map: ProcessMap = Depends(get_owned_map),
+    db: AsyncSession = Depends(get_db),
+) -> list[CallerRead]:
+    """Which maps call this one, and from which step.
+
+    A linked process is referenced rather than contained, so it may be called
+    from several parents — that is the point of linking rather than nesting.
+    Drilling down from one of them has to be able to come back to *that* one,
+    and a child cannot know which parent you arrived from, so the breadcrumb is
+    built from the caller the client names and this is the list it chooses from.
+    """
+    rows = await db.execute(
+        select(Node, ProcessMap.name)
+        .join(ProcessMap, ProcessMap.id == Node.map_id)
+        .where(Node.linked_map_id == process_map.id)
+        .order_by(ProcessMap.name, Node.order_index, Node.id)
+    )
+    return [
+        CallerRead(
+            map_id=node.map_id,
+            map_name=map_name,
+            node_id=node.id,
+            node_label=node.label,
+        )
+        for node, map_name in rows
+    ]
 
 
 @router.get("/{map_id}/numbering")

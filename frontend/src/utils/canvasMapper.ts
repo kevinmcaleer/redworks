@@ -152,6 +152,10 @@ function apiNodeToFlow(node: MapNode): Node {
       // The activity a boundary event sits on. Carried in data because React
       // Flow has no notion of one node belonging to another.
       attachedToNodeId: node.attached_to_node_id,
+      // The process this step calls. Carried — and sent back — because the
+      // canvas save replaces the whole map: a link left out of the payload
+      // would be cleared by the act of saving anything else.
+      linkedMapId: node.linked_map_id,
     },
     ...(node.width != null && node.height != null
       ? { width: node.width, height: node.height }
@@ -268,6 +272,7 @@ export function toSavePayload(
         swimlaneId: _swimlaneId,
         pinned,
         attachedToNodeId,
+        linkedMapId,
         ...rest
       } = node.data as {
         label?: unknown;
@@ -281,6 +286,7 @@ export function toSavePayload(
         swimlaneId?: unknown;
         pinned?: unknown;
         attachedToNodeId?: unknown;
+        linkedMapId?: unknown;
       };
       const laneIndex = laneIndexForY(
         node.position.y,
@@ -323,6 +329,7 @@ export function toSavePayload(
         milestone_local_id: milestoneRef,
         parent_local_id: parentRef,
         attached_to_local_id: attachedRef,
+        linked_map_id: typeof linkedMapId === 'string' ? linkedMapId : null,
         data: rest as Record<string, unknown>,
       };
     }),
