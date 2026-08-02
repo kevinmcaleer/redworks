@@ -44,10 +44,10 @@ async def test_update_current_user_rejects_overlong_name(client):
 def _deferred_routes() -> list[tuple[str, str]]:
     """Every route belonging to a router that is not implemented yet.
 
-    Auth left this list in Roadmap 03 (#23); organizations and teams follow in
-    Roadmap 04 (#24).
+    Auth left this list in Roadmap 03 (#23) and organizations in Roadmap 04
+    (#24); teams follow with spaces in Roadmap 14 (#34).
     """
-    prefixes = ("/api/organizations", "/api/teams")
+    prefixes = ("/api/teams",)
     routes = []
     for route in app.routes:
         if not hasattr(route, "methods"):
@@ -60,19 +60,15 @@ def _deferred_routes() -> list[tuple[str, str]]:
 
 def test_deferred_routers_are_all_declared():
     """Guard the count so a future chunk cannot silently drop endpoints."""
-    assert len(_deferred_routes()) == 16
+    assert len(_deferred_routes()) == 8
 
 
-def test_auth_routes_are_no_longer_deferred():
-    """Auth was implemented in #23; nothing under /api/auth may return 501."""
-    auth_paths = [
-        route.path
-        for route in app.routes
-        if hasattr(route, "methods") and route.path.startswith("/api/auth")
-    ]
+def test_implemented_routers_are_no_longer_deferred():
+    """Auth landed in #23 and organizations in #24; neither may return 501."""
+    deferred = {path for _, path in _deferred_routes()}
 
-    assert len(auth_paths) >= 9
-    assert not any(path.startswith("/api/auth") for _, path in _deferred_routes())
+    assert not any(path.startswith("/api/auth") for path in deferred)
+    assert not any(path.startswith("/api/organizations") for path in deferred)
 
 
 @requires_db

@@ -15,6 +15,10 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
+# Kept here rather than imported from app.services.organizations, which imports
+# this module — the constant is small enough not to warrant the cycle.
+INVITATION_EXPIRY_DAYS = 7
+
 
 def _deliver(message: EmailMessage) -> None:
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
@@ -63,6 +67,20 @@ def send_verification_email(to: str, token: str) -> bool:
         f"Confirm this address to finish setting up your account:\n{link}\n\n"
         f"The link expires in {settings.email_verification_expiry_hours} hours. "
         "If you did not create an account you can ignore this message.\n",
+    )
+
+
+def send_invitation_email(
+    to: str, token: str, organization_name: str, inviter: str
+) -> bool:
+    link = f"{settings.frontend_base_url}/accept-invite?token={token}"
+    return send_email(
+        to,
+        f"{inviter} invited you to {organization_name} on Redworks",
+        f"{inviter} has invited you to join {organization_name} on Redworks.\n\n"
+        f"Accept the invitation here:\n{link}\n\n"
+        "If you do not already have an account you will be asked to create one "
+        f"with this address. The link expires in {INVITATION_EXPIRY_DAYS} days.\n",
     )
 
 

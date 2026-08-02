@@ -41,14 +41,19 @@ async def get_current_user(
     checked here rather than in middleware so it applies exactly to the routes
     that require a user, and cannot be forgotten on a new endpoint.
     """
+    token = request.cookies.get(settings.session_cookie_name)
+    if not token:
+        raise CREDENTIALS_ERROR
+
+    # Checked after establishing that there *is* a session. A forged
+    # cross-origin request always carries one — the browser attaches cookies
+    # automatically, which is the whole basis of CSRF — so it still lands here
+    # and is rejected. Checking first only meant an unauthenticated caller got
+    # a confusing CSRF error instead of "not authenticated".
     if request.method not in SAFE_METHODS and not csrf_token_matches(request):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Missing or invalid CSRF token"
         )
-
-    token = request.cookies.get(settings.session_cookie_name)
-    if not token:
-        raise CREDENTIALS_ERROR
 
     claims = security.decode_access_token(token)
     if claims is None:
