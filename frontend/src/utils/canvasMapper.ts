@@ -156,6 +156,10 @@ function apiNodeToFlow(node: MapNode): Node {
       // canvas save replaces the whole map: a link left out of the payload
       // would be cleared by the act of saving anything else.
       linkedMapId: node.linked_map_id,
+      // How many problems are recorded against it, so the element can be
+      // marked. Read-only: the count is the server's, derived from the
+      // problems themselves, and is never sent back.
+      problemCount: node.problem_count ?? 0,
     },
     ...(node.width != null && node.height != null
       ? { width: node.width, height: node.height }
@@ -273,6 +277,7 @@ export function toSavePayload(
         pinned,
         attachedToNodeId,
         linkedMapId,
+        problemCount: _problemCount,
         ...rest
       } = node.data as {
         label?: unknown;
@@ -287,6 +292,7 @@ export function toSavePayload(
         pinned?: unknown;
         attachedToNodeId?: unknown;
         linkedMapId?: unknown;
+        problemCount?: unknown;
       };
       const laneIndex = laneIndexForY(
         node.position.y,

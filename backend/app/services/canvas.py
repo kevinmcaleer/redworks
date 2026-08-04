@@ -21,7 +21,8 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Edge, ImprovementArea, Milestone, Node, ProcessMap, Swimlane
-from app.schemas.canvas import CanvasRead, CanvasSave, CanvasSaveResult, GridGeometry
+from app.schemas.canvas import CanvasRead, CanvasSave, CanvasSaveResult, GridGeometry, NodeRead
+from app.services import details as details_service
 from app.services import layout as layout_service
 from app.services import vocabulary
 
@@ -49,6 +50,11 @@ async def load_canvas(db: AsyncSession, process_map: ProcessMap) -> CanvasRead:
     nodes_list = list(nodes)
     edges_list = list(edges)
 
+    # Which elements carry a problem, so the diagram can mark them. One query
+    # for the map rather than one per node: a marker that cost a request each
+    # would be a marker nobody switched on.
+    counts = await details_service.problem_counts(db, process_map.id)
+
     return CanvasRead(
         map_id=process_map.id,
         version=process_map.version,
@@ -66,7 +72,12 @@ async def load_canvas(db: AsyncSession, process_map: ProcessMap) -> CanvasRead:
         ),
         swimlanes=swimlanes_list,
         milestones=milestones_list,
-        nodes=nodes_list,
+        nodes=[
+            NodeRead.model_validate(node).model_copy(
+                update={"problem_count": counts.get(node.id, 0)}
+            )
+            for node in nodes_list
+        ],
         edges=edges_list,
     )
 

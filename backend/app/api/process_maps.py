@@ -219,7 +219,7 @@ async def convert_to_subprocess(
     selection = list(payload.node_ids)
     if refusal := hierarchy_service.contiguity_refusal(nodes, edges, selection):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refusal.reason
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=refusal.reason
         )
 
     return await hierarchy_service.make_subprocess(

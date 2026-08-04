@@ -547,3 +547,84 @@ html, body, #root {
   color: #0d6efd;
   cursor: pointer;
 }
+
+/* --------------------------------------------------------- element details */
+
+/* What goes wrong here. Amber rather than red: a problem is something to look
+   at, not something broken. */
+.node-problems {
+  position: absolute;
+  top: -8px;
+  right: 14px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #fd7e14;
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.documentation-panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  min-height: 260px;
+}
+
+.documentation-text {
+  height: 100%;
+  min-height: 260px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
+.documentation-preview {
+  overflow-y: auto;
+  max-height: 420px;
+  padding: 8px 12px;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 14px;
+}
+
+.documentation-preview img {
+  max-width: 100%;
+}
+
+.documentation-preview h1,
+.documentation-preview h2,
+.documentation-preview h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .documentation-panes {
+    grid-template-columns: 1fr;
+  }
+}
+
+.problem-list,
+.attachment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.problem-row,
+.attachment-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f3f5;
+}
+
+.details-properties section h6 {
+  letter-spacing: 0.04em;
+}

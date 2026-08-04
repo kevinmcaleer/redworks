@@ -606,6 +606,104 @@ process's *name* (`data.linked_map_deleted`), draws an amber warning, and offers
 to link again — see `design/migrations/009_linked_map_on_delete_set_null.md`
 for why the name is captured before the delete rather than after.
 
+## Element details
+
+Roadmap 10 (#30). The point at which Redworks stops being a diagrammer: every
+activity, milestone and process carries the business documentation that the
+glossary, the analysis views and the exports all read from. One dialog, four
+tabs — Details, Problems, Documentation, Attachments — and the same shape for
+all three kinds of element.
+
+### One model, three carriers
+
+`element_property_values`, `attachments` and problems all use a polymorphic
+target: `target_kind` plus `target_id`, covering nodes, milestones and maps
+equally. A milestone is a documentation carrier in its own right — "the
+Ordering stage takes three days and everything stalls there" is a fact about
+the process, and a model that only documented activities would leave it
+nowhere to live. Three nullable foreign keys would have been three code paths
+for one idea, and the next carrier a fourth column.
+
+### The questions, and their answers
+
+`property_definitions` holds what the Details tab asks — Participants, Business
+Owners, Experts, Inputs, Outputs, Systems, Suppliers, Customers, Due Date, Work
+Time, Wait Time, Cost, Risk, Value Add — seeded from
+`app/models/properties.py`, so the migration, the API and the tests cannot
+describe a property differently. It is a table rather than an enum because
+Roadmap 11 lets an organisation add its own, and the dialog renders whatever
+the server returns rather than a list of its own, so those will appear without
+the client changing.
+
+Answers are typed: `value_text`, `value_number`, `value_date`. A due date that
+sorts and a cycle time that adds up are what the later chunks need; a table of
+strings would make every one of them parse text back into meaning. Something
+unparseable is kept as text rather than dropped, because what somebody typed is
+evidence that they answered.
+
+**Cycle Time is two properties.** Work Time and Wait Time, both in minutes,
+asked separately because the gap between them is the finding: a step that takes
+ten minutes and then sits in a queue for two days is not a slow step, it is a
+waiting problem, and one number hides that entirely. The total is computed on
+read and never stored — a stored total is a third number able to disagree with
+the two it came from.
+
+### Participant stays where the lanes read it
+
+Participants is a documented property like the rest, but its store is still
+`nodes.participant`. The lane coupling from Roadmap 06 reads it for every node
+on every render, and routing that through a polymorphic value table would put a
+join and a type-dispatch in front of the most-travelled read in the application
+to gain nothing. So `app/services/properties.py` reads and writes the column
+when asked about Participants on an activity — one place, which is what single
+source of truth means — and migration 010 copies the existing values across so
+the property is populated for work documented before it existed. Editing
+Participants in the dialog still moves the activity between lanes.
+
+### Problems have a severity *and* a frequency
+
+Two questions, because they have two answers: a daily annoyance and a rare
+catastrophe are both worth fixing, for different reasons, and one priority
+cannot say which this is. An unrecognised value is dropped rather than stored —
+a severity of "quite bad" would sort and group as its own category forever —
+while the problem itself is still recorded, which is the part that matters. An
+element carrying problems is marked on the canvas with the count, loaded with
+the canvas rather than per node.
+
+### Documentation is Markdown, deliberately
+
+The issue asks for a rich-text editor with embedded images. This stores
+Markdown, and the reason is safety rather than taste: a contenteditable
+produces arbitrary HTML, documentation is written by one person and read by
+everyone else in the organisation, and storing what one browser produced and
+replaying it into another's is the shape of a stored cross-site scripting hole.
+Sanitising HTML properly is a library and a standing obligation; Markdown with
+a renderer that never emits raw HTML has neither, and gives the same capability
+— headings, bold, italic, lists, links, images — with a toolbar and a live
+preview. `frontend/src/utils/richText.ts` renders it, and its tests include the
+attacks it exists to prevent.
+
+An image dropped or pasted into the editor is uploaded as an attachment and
+referenced by URL. So it appears on the Attachments tab as well, which is the
+double-recording the issue asks for, and image bytes never live inside a text
+column.
+
+### Attachments, and the disk
+
+Files and named hyperlinks, because process documentation lives in two places:
+some of it is a file someone has, and most of it is already in SharePoint or a
+wiki, where copying it in would create a second copy to go stale.
+
+The database holds only the row describing a file, so three rules apply. The
+name on disk is never the uploaded name — an uploaded filename can be anything,
+including a path. There is a per-organisation quota and a per-file limit, since
+disk is the one resource a documentation tool will happily fill; a refusal says
+how much room is left and how big the file was, because "no room" is not
+something a person can act on. And rows and files can drift apart, so
+`python -m app.cli sweep-attachments` clears rows whose element has gone and
+files nothing points at — a job rather than a cascade, because hooking every
+element delete would put file IO inside every canvas save.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

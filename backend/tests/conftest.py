@@ -43,6 +43,7 @@ from app.models import (  # noqa: E402
     roles,
 )
 from app.services import auth as auth_service  # noqa: E402
+from app.services import properties as properties_service  # noqa: E402
 from app.services import security  # noqa: E402
 
 settings = get_settings()
@@ -131,6 +132,9 @@ async def test_engine():
             is_admin=True,
         )
     )
+    # The predefined property definitions, which migration 010 seeds into a
+    # database that is upgraded rather than created from the models.
+    await properties_service.ensure_definitions(seed)
     await seed.commit()
     await seed.close()
 

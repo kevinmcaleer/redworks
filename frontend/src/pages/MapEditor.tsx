@@ -18,6 +18,7 @@ import Toolbar from '../components/Toolbar';
 import MermaidPane from '../components/MermaidPane';
 import ContextMenu, { type MenuPosition } from '../components/discovery/ContextMenu';
 import ParticipantPanel from '../components/diagram/ParticipantPanel';
+import DetailsDialog from '../components/details/DetailsDialog';
 import {
   alternativesFor,
   carriesMessage,
@@ -98,6 +99,11 @@ function MapEditorCanvas() {
   // Which element is being pointed at another blueprint, while the list of
   // blueprints to choose from is open.
   const [linkingId, setLinkingId] = useState<string | null>(null);
+  // Which element's Details dialog is open. A milestone and the process itself
+  // document exactly as an activity does, so this carries the kind too.
+  const [detailsOf, setDetailsOf] = useState<
+    { kind: 'node' | 'milestone' | 'map'; id: string } | null
+  >(null);
   const [linkable, setLinkable] = useState<ProcessMap[]>([]);
   const { screenToFlowPosition } = useReactFlow();
   const [mermaidCollapsed, setMermaidCollapsed] = useState(false);
@@ -369,6 +375,11 @@ function MapEditorCanvas() {
         }
       );
     }
+
+    actions.push({
+      label: 'Edit details…',
+      onSelect: () => setDetailsOf({ kind: 'node', id: node.id }),
+    });
 
     // Nesting and linking. Both are "there is a level under this", and the
     // menu keeps them apart because they are not the same promise: a
@@ -707,17 +718,27 @@ function MapEditorCanvas() {
             onNodeDragStop={onNodeDragStop}
             onNodeClick={(_, node) => setSelectedId(node.id)}
             onNodeDoubleClick={(_, node) => {
-              // What the empty note itself tells you to do. Only notes: every
-              // other element carries its name from the discovery map, where
-              // renaming it also renames the activity it came from.
-              if (!isAnnotation(node)) return;
-              const next = window.prompt(
-                'Write the note',
-                String((node.data as { label?: unknown } | undefined)?.label ?? '')
-              );
-              if (next === null) return;
-              setNodes((nds) => writeNote(nds, node.id, next));
-              markDirty();
+              // A note says to double-click it, and does its own thing. A
+              // milestone column and any element open their details, which is
+              // where double-click goes in every tool of this kind.
+              if (isAnnotation(node)) {
+                const next = window.prompt(
+                  'Write the note',
+                  String((node.data as { label?: unknown } | undefined)?.label ?? '')
+                );
+                if (next === null) return;
+                setNodes((nds) => writeNote(nds, node.id, next));
+                markDirty();
+                return;
+              }
+
+              if (node.type === 'milestone-column') {
+                const milestoneId = node.id.replace(/^column:/, '');
+                setDetailsOf({ kind: 'milestone', id: milestoneId });
+                return;
+              }
+              if (isGridNode(node)) return;
+              setDetailsOf({ kind: 'node', id: node.id });
             }}
             onNodeContextMenu={(event, node) => {
               event.preventDefault();
@@ -815,6 +836,10 @@ function MapEditorCanvas() {
           at={canvasMenu}
           actions={[
             {
+              label: 'Details of this process…',
+              onSelect: () => mapId && setDetailsOf({ kind: 'map', id: mapId }),
+            },
+            {
               label: resetting ? 'Resetting…' : 'Reset layout',
               disabled: resetting,
               onSelect: () => void onResetLayout(),
@@ -903,6 +928,19 @@ function MapEditorCanvas() {
             ))}
           </ul>
         </div>
+      )}
+
+      {detailsOf && mapId && (
+        <DetailsDialog
+          mapId={mapId}
+          targetKind={detailsOf.kind}
+          targetId={detailsOf.id}
+          onClose={() => setDetailsOf(null)}
+          // Saving details can change what the canvas draws — a participant
+          // moves an activity between lanes, a problem marks it — so the
+          // canvas is reloaded rather than left showing the old answer.
+          onSaved={() => void reload()}
+        />
       )}
 
       {elementMenu && selectedForMenu && (

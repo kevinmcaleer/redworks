@@ -74,6 +74,13 @@ services:
       OAUTH_GOOGLE_CLIENT_SECRET: ${OAUTH_GOOGLE_CLIENT_SECRET:-}
       OAUTH_MICROSOFT_CLIENT_ID: ${OAUTH_MICROSOFT_CLIENT_ID:-}
       OAUTH_MICROSOFT_CLIENT_SECRET: ${OAUTH_MICROSOFT_CLIENT_SECRET:-}
+      # Uploaded files. The database holds only the row describing a file, so
+      # this volume is part of the backup set — see deployment_tasks.md.
+      ATTACHMENTS_PATH: /var/lib/redworks/attachments
+      ATTACHMENTS_QUOTA_MB: ${ATTACHMENTS_QUOTA_MB:-512}
+      ATTACHMENTS_MAX_FILE_MB: ${ATTACHMENTS_MAX_FILE_MB:-25}
+    volumes:
+      - attachments_data:/var/lib/redworks/attachments
     depends_on:
       db:
         condition: service_healthy
@@ -114,5 +121,6 @@ services:
 
 volumes:
   db_data:
+  attachments_data:
   caddy_data:
   caddy_config:

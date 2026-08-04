@@ -1,7 +1,7 @@
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint, text
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,6 +43,13 @@ class Milestone(Base, UUIDMixin, TimestampMixin):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+
+    #: A milestone documents exactly as an activity does — Blueworks treats a
+    #: stage as a first-class documentation carrier, and "the Ordering stage
+    #: takes three days" is a fact about the process worth recording somewhere
+    #: other than in a note on one of its steps.
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    documentation: Mapped[str | None] = mapped_column(Text, nullable=True)
     order_index: Mapped[int] = mapped_column(
         Integer, default=0, server_default=text("0"), nullable=False
     )

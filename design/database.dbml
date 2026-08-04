@@ -1,7 +1,7 @@
 // Redworks Database Schema
 // BPMN Process Mapping Tool
 //
-// Current as of migration 009 (linked processes survive their target's delete).
+// Current as of migration 010 (element details: properties, attachments, docs).
 // All timestamps are timestamptz; every column with a default has it enforced
 // at the database level rather than only in the ORM.
 //
@@ -43,6 +43,13 @@
 // (a linked process is another map, called rather than contained). It changes
 // nodes.linked_map_id to ON DELETE SET NULL, so deleting a process that other
 // maps call leaves a flagged reference instead of refusing the delete.
+//
+// Migration 010 adds the documentation layer: property_definitions (seeded),
+// element_property_values, attachments, documentation columns on the three
+// carriers, and severity/frequency on improvement_areas. The target of a
+// property value, an attachment and a problem is polymorphic — an activity, a
+// milestone and a process are all documentation carriers, and three nullable
+// foreign keys would be three code paths for one idea.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -149,6 +156,9 @@ Table process_maps {
   // same thing.
   show_numbering boolean [not null, default: false]
 
+  // The process's own Documentation tab (migration 010). Markdown.
+  documentation text
+
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
@@ -189,6 +199,12 @@ Table milestones {
 
   name varchar(255) [not null]
   color varchar(7) [note: 'hex color code']
+
+  // A milestone documents exactly as an activity does (migration 010): a stage
+  // is a first-class documentation carrier, and "the Ordering stage takes three
+  // days" is a fact about the process worth recording.
+  description text
+  documentation text
   order_index int [not null, default: 0]
 
   created_at timestamptz [not null, default: `now()`]
@@ -215,9 +231,22 @@ Table nodes {
   label varchar(500)
   description text
 
+  // Migration 010. Separate from description: a one-line summary and a page of
+  // "how this actually works" are different things, and folding them together
+  // would mean the list view showing a page or the documentation being a
+  // sentence. Markdown, not HTML — see design/migrations/010_element_details.md
+  // for why that is a safety decision rather than a taste one.
+  documentation text
+
   // Who does the work. A column rather than a data key because the lane
   // coupling pivots on it: generation groups by it, dragging into a lane
   // rewrites it, and typing a new one creates a lane.
+  //
+  // Migration 010 makes Participants a documented property like the rest, and
+  // deliberately leaves this column as the store: the lane coupling reads it
+  // for every node on every render, and a join plus a type-dispatch in front of
+  // that would buy nothing. app/services/properties.py reads and writes one
+  // place, which is what single source of truth means.
   participant varchar(255)
 
   // Where in the outline. Not the same as position_x/y: an activity is third
@@ -308,10 +337,22 @@ Table improvement_areas {
   map_id uuid [ref: > process_maps.id, not null]
   node_id uuid [ref: > nodes.id, note: 'optional - can be map-wide']
 
+  // Migration 010: a problem can be recorded against a milestone or the
+  // process itself, not only an activity. node_id stays, so rows written
+  // before 010 and rows written after it read the same way.
+  target_kind varchar(20) [note: 'node, milestone, map']
+  target_id uuid [note: 'no FK: polymorphic, swept by app/services/attachments.sweep']
+
   title varchar(255) [not null]
   description text
   priority varchar(50) [not null, default: 'medium', note: 'low, medium, high, critical']
   status varchar(50) [not null, default: 'identified', note: 'identified, in_progress, resolved']
+
+  // Two questions, not one: a daily annoyance and a rare catastrophe are both
+  // worth fixing, for different reasons, and a single priority cannot say
+  // which this is. priority predates them and stays as the triage answer.
+  severity varchar(20) [note: 'low, medium, high, critical']
+  frequency varchar(20) [note: 'rare, occasional, frequent, constant']
 
   created_by uuid [ref: > users.id, not null]
   created_at timestamptz [not null, default: `now()`]
@@ -320,6 +361,97 @@ Table improvement_areas {
   indexes {
     map_id
     status
+  }
+}
+
+// ============================================
+// ELEMENT DETAILS (migration 010)
+// ============================================
+
+// The questions the Details tab asks. A table rather than an enum because
+// Roadmap 11 lets an organisation define its own; the predefined set has a null
+// organization_id and is seeded from app/models/properties.py, so the
+// migration, the API and the tests cannot disagree about what a property means.
+Table property_definitions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  key varchar(50) [unique, not null, note: 'participants, work_time, wait_time, cost, risk, …']
+  label varchar(100) [not null]
+  value_type varchar(20) [not null, note: 'text, text_list, number, duration (minutes), date, choice']
+  group_name varchar(50) [not null, note: 'which section of the tab it appears under']
+  help_text text
+  order_index int [not null, default: 0]
+  organization_id uuid [ref: > organizations.id, note: 'null for the predefined set; ON DELETE CASCADE']
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    organization_id
+  }
+}
+
+// What one element answered to one question.
+//
+// Typed columns rather than one text column: a due date that sorts and a cycle
+// time that adds up are what later chunks — analysis, exports, the glossary —
+// need without parsing text back into meaning. Exactly one is filled, chosen by
+// the definition's value_type. Something unparseable is kept as text rather
+// than dropped, because what somebody typed is evidence that they answered.
+//
+// Cycle Time is two properties, work_time and wait_time. The gap between them
+// is the finding; the total is computed on read and never stored.
+Table element_property_values {
+  id uuid [pk, default: `gen_random_uuid()`]
+  target_kind varchar(20) [not null, note: 'node, milestone, map']
+  target_id uuid [not null, note: 'no FK: polymorphic']
+  definition_id uuid [ref: > property_definitions.id, not null, note: 'ON DELETE CASCADE']
+  position int [not null, default: 0, note: 'which entry, for a list property; 0 otherwise']
+
+  value_text text
+  value_number float
+  value_date date
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (target_kind, target_id)
+    definition_id
+    (target_kind, target_id, definition_id, position) [unique]
+  }
+}
+
+// A file or a named hyperlink. Both, because some documentation is a file
+// someone has and most of it already lives somewhere else — copying that in
+// would create a second copy to go stale.
+//
+// organization_id is stored rather than derived through the target so the quota
+// can be counted in one query; walking node → map → team on every upload to
+// answer "whose disk is this" would be several joins per file.
+Table attachments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null, note: 'ON DELETE CASCADE']
+  target_kind varchar(20) [not null, note: 'node, milestone, map']
+  target_id uuid [not null, note: 'no FK: polymorphic']
+
+  kind varchar(20) [not null, note: 'file or link']
+  name varchar(255) [not null]
+  url text [note: 'links only']
+
+  // Never the uploaded filename: that can be anything at all, including a
+  // path, so what reaches the disk is a uuid plus a capped extension.
+  stored_name varchar(100) [note: 'files only - uuid + extension']
+  content_type varchar(100)
+  size_bytes bigint [note: 'counted against the per-organisation quota']
+  embedded boolean [not null, default: false, note: 'pasted into the documentation editor']
+
+  uploaded_by uuid [ref: > users.id, note: 'ON DELETE SET NULL']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (target_kind, target_id)
+    organization_id
   }
 }
 

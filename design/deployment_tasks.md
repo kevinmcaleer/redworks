@@ -165,6 +165,41 @@ the database protects against mistakes, not against losing the machine:
 17 3 * * * cd /srv/redworks && ./deploy/backup.sh >> /var/log/redworks-backup.log 2>&1
 ```
 
+### Attachments are not in the dump
+
+From Roadmap 10 (#30) uploaded files live on the `attachments_data` volume, and
+the database holds **only the row describing each one**. A database-only backup
+therefore restores a documentation set whose files are all missing, which is
+worse than obvious — the rows are there, so nothing looks broken until someone
+clicks one.
+
+Back the volume up alongside the dump:
+
+```bash
+docker run --rm -v redworks_attachments_data:/data -v "$PWD/backups":/backup \
+  alpine tar czf /backup/attachments-$(date +%Y%m%d).tar.gz -C /data .
+```
+
+Restore is the same in reverse, with the backend stopped. Sizing: the default
+quota is 512MB per organisation (`ATTACHMENTS_QUOTA_MB`), and 25MB per file
+(`ATTACHMENTS_MAX_FILE_MB`), so the volume's worst case is the quota times the
+number of organisations.
+
+### Clearing what nothing points at
+
+Rows whose element has been deleted, and files no row points at, are cleared by
+a job rather than as a side effect of editing — hooking every element delete
+would put file IO inside every canvas save:
+
+```bash
+docker compose exec backend python -m app.cli sweep-attachments --dry-run
+docker compose exec backend python -m app.cli sweep-attachments
+```
+
+Run the dry run first: it says how much would go, which is how you find out
+whether the answer is "three files" or "everything" before it happens. Monthly
+is plenty.
+
 ## 10. Upgrades
 
 ```bash
@@ -176,10 +211,12 @@ docker compose exec backend alembic upgrade head
 Take a backup first when the release includes a migration. Every migration so
 far has a tested `downgrade`, but restoring a dump is the faster way back.
 
-No release so far needs a step beyond those three. Migration 009 is the only
-one that takes a table lock worth knowing about: it drops and recreates the
-foreign key on `nodes.linked_map_id`, which locks `nodes` for the moment that
-takes. On a map-sized table that is milliseconds, but it is a write lock, so
+No release so far needs a step beyond those three, but two are worth knowing
+about. Migration 010 adds three tables and seeds the property definitions; it
+is additive and safe to run while the app is up, though the seed means a
+downgrade past it discards any custom property values. Migration 009 drops and
+recreates the foreign key on `nodes.linked_map_id`, which locks `nodes` for the
+moment that takes. On a map-sized table that is milliseconds, but it is a write lock, so
 run it in the same quiet window as the rest of the deploy rather than against
 a busy instance.
 

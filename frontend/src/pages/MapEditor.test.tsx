@@ -131,6 +131,13 @@ vi.mock('@xyflow/react', () => ({
   addEdge: (_c: unknown, edges: unknown) => edges,
 }));
 
+// The dialog has its own tests; here only which target it is opened for matters.
+vi.mock('../components/details/DetailsDialog', () => ({
+  default: ({ targetKind, targetId }: { targetKind: string; targetId: string }) => (
+    <div data-testid="details-dialog">{`${targetKind}:${targetId}`}</div>
+  ),
+}));
+
 vi.mock('mermaid', () => ({
   default: { initialize: vi.fn(), render: vi.fn().mockResolvedValue({ svg: '<svg></svg>' }) },
 }));
@@ -1438,5 +1445,86 @@ describe('process hierarchy', () => {
     expect(
       await screen.findByRole('menuitem', { name: /credit check is gone/i })
     ).toBeTruthy();
+  });
+});
+
+/**
+ * The Details dialog is opened from three places, because all three carry
+ * documentation: an element, a milestone column, and the process itself.
+ */
+describe('opening element details', () => {
+  function openCanvasMenu() {
+    flowHandlers.onPaneContextMenu!({ preventDefault: () => {}, clientX: 40, clientY: 40 });
+  }
+
+  it('double-clicking an element opens its details', async () => {
+    getCanvas.mockResolvedValue(canvas({ nodes: [apiNode('a', { label: 'Review' })] }));
+    await renderLoaded();
+
+    flowHandlers.onNodeDoubleClick!({}, { id: 'a', type: 'activity/normal' });
+
+    const dialog = await screen.findByTestId('details-dialog');
+    expect(dialog.textContent).toContain('node:a');
+  });
+
+  it('double-clicking a milestone column opens the milestone’s details', async () => {
+    /** A stage documents exactly as an activity does. */
+    getCanvas.mockResolvedValue(
+      canvas({
+        milestones: [
+          {
+            id: 'ms1',
+            map_id: 'm1',
+            name: 'Ordering',
+            color: null,
+            order_index: 0,
+            created_at: '',
+            updated_at: '',
+          },
+        ],
+      })
+    );
+    await renderLoaded();
+
+    flowHandlers.onNodeDoubleClick!({}, { id: 'column:ms1', type: 'milestone-column' });
+
+    expect((await screen.findByTestId('details-dialog')).textContent).toContain(
+      'milestone:ms1'
+    );
+  });
+
+  it('the canvas menu opens the details of the process itself', async () => {
+    getCanvas.mockResolvedValue(canvas());
+    await renderLoaded();
+
+    openCanvasMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /details of this process/i }));
+
+    expect((await screen.findByTestId('details-dialog')).textContent).toContain('map:m1');
+  });
+
+  it('an element’s menu offers its details', async () => {
+    getCanvas.mockResolvedValue(canvas({ nodes: [apiNode('a', { label: 'Review' })] }));
+    await renderLoaded();
+
+    flowHandlers.onNodeContextMenu!(
+      { preventDefault: () => {}, clientX: 10, clientY: 10 },
+      { id: 'a' }
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name: /edit details/i }));
+
+    expect((await screen.findByTestId('details-dialog')).textContent).toContain('node:a');
+  });
+
+  it('a note is written rather than documented', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({ nodes: [apiNode('n1', { kind: 'annotation', subtype: 'text', label: '' })] })
+    );
+    await renderLoaded();
+    vi.spyOn(window, 'prompt').mockReturnValue('A note');
+
+    flowHandlers.onNodeDoubleClick!({}, { id: 'n1', type: 'annotation/text' });
+
+    expect(screen.queryByTestId('details-dialog')).toBeNull();
   });
 });

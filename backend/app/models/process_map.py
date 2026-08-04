@@ -50,6 +50,14 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    #: The Documentation tab: the long-form explanation of this element, in
+    #: Markdown. Separate from ``description`` — a one-line summary and a
+    #: page of "how this actually works, and what to watch for" are different
+    #: things, and folding them together would mean the list view showing a
+    #: page or the documentation being a sentence.
+    documentation: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     version: Mapped[int] = mapped_column(
         Integer, default=1, server_default=text("1"), nullable=False
     )

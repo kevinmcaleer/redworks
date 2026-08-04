@@ -27,6 +27,12 @@ RUN apt-get update && \
 # Never run as root: a container escape should not start from uid 0.
 RUN useradd --create-home --uid 10001 redworks
 
+# Uploaded attachments. Created here, owned by the app user, because Docker
+# initialises an empty named volume from the image — including the ownership.
+# Without this the mount arrives owned by root and every upload is a 500.
+RUN mkdir -p /var/lib/redworks/attachments \
+    && chown -R redworks:redworks /var/lib/redworks
+
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH" \

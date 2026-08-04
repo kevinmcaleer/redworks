@@ -92,7 +92,10 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const method = (options.method ?? 'GET').toUpperCase();
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    // A multipart body carries its own content type, including a boundary the
+    // browser generates — setting it here would produce a body the server
+    // cannot parse.
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> | undefined),
   };
 
@@ -141,6 +144,10 @@ export const api = {
     request<T>(endpoint, { method: 'PUT', body: JSON.stringify(data) }),
 
   delete: <T>(endpoint: string) => request<T>(endpoint, { method: 'DELETE' }),
+
+  /** A file, as multipart. Everything else about a request is unchanged. */
+  upload: <T>(endpoint: string, form: FormData) =>
+    request<T>(endpoint, { method: 'POST', body: form }),
 };
 
 // ------------------------------------------------------------------- types
@@ -204,6 +211,9 @@ export interface MapNode {
   /** The activity a boundary event sits on. */
   attached_to_node_id: string | null;
   linked_map_id: string | null;
+  /** How many problems are recorded against it, so the canvas can mark it. */
+  problem_count?: number;
+  documentation?: string | null;
   kind: NodeKind;
   subtype: string;
   label: string | null;
@@ -426,6 +436,82 @@ export interface DiscoverySaveResult extends Discovery {
 
 export type MapView = 'discovery' | 'diagram' | 'documentation';
 
+/**
+ * What can be documented. All three answer the same questions, which is why
+ * the dialog does not care which it has.
+ */
+export type TargetKind = 'node' | 'milestone' | 'map';
+
+export interface PropertyDefinition {
+  id: string;
+  key: string;
+  label: string;
+  /** text | text_list | number | duration | date | choice */
+  value_type: string;
+  group_name: string;
+  help_text: string | null;
+  order_index: number;
+}
+
+export interface Problem {
+  id: string;
+  title: string;
+  description: string | null;
+  /** How bad it is when it happens. */
+  severity: string | null;
+  /** How often it happens. Two questions, because they have two answers. */
+  frequency: string | null;
+  priority: string;
+  status: string;
+}
+
+export interface ProblemCreate {
+  title: string;
+  description?: string | null;
+  severity?: string | null;
+  frequency?: string | null;
+}
+
+export interface AttachmentSummary {
+  id: string;
+  kind: 'file' | 'link';
+  name: string;
+  url: string | null;
+  content_type: string | null;
+  size_bytes: number | null;
+  /** True when it arrived by being pasted into the documentation editor. */
+  embedded: boolean;
+}
+
+export interface LinkCreate {
+  name: string;
+  url: string;
+}
+
+export interface ElementDetails {
+  target_kind: TargetKind;
+  target_id: string;
+  name: string;
+  /** Keyed by property key; a list property holds a list. */
+  properties: Record<string, unknown>;
+  /** Work plus wait, in minutes. Derived by the server, never stored. */
+  cycle_time: number | null;
+  documentation: string | null;
+  problems: Problem[];
+  attachments: AttachmentSummary[];
+}
+
+export interface DetailsUpdate {
+  properties?: Record<string, unknown>;
+  documentation?: string | null;
+}
+
+export interface AttachmentQuota {
+  used_bytes: number;
+  limit_bytes: number;
+  remaining_bytes: number;
+}
+
 export const mapsApi = {
   list: () => api.get<ProcessMap[]>('/maps'),
   get: (id: string) => api.get<ProcessMap>(`/maps/${id}`),
@@ -448,6 +534,55 @@ export const mapsApi = {
 
   getMermaid: (id: string, view: 'diagram' | 'discovery' = 'diagram') =>
     api.get<{ mermaid: string }>(`/maps/${id}/mermaid?view=${view}`),
+
+  // ------------------------------------------------------------- details
+  // An activity, a milestone and a process are asked the same questions, so
+  // every call here takes the target kind rather than there being three sets.
+
+  getDetails: (mapId: string, kind: TargetKind, targetId: string) =>
+    api.get<ElementDetails>(`/maps/${mapId}/details/${kind}/${targetId}`),
+
+  saveDetails: (mapId: string, kind: TargetKind, targetId: string, data: DetailsUpdate) =>
+    api.put<ElementDetails>(`/maps/${mapId}/details/${kind}/${targetId}`, data),
+
+  addProblem: (mapId: string, kind: TargetKind, targetId: string, data: ProblemCreate) =>
+    api.post<Problem>(`/maps/${mapId}/details/${kind}/${targetId}/problems`, data),
+
+  updateProblem: (mapId: string, problemId: string, data: Partial<Problem>) =>
+    api.put<Problem>(`/maps/${mapId}/problems/${problemId}`, data),
+
+  deleteProblem: (mapId: string, problemId: string) =>
+    api.delete<void>(`/maps/${mapId}/problems/${problemId}`),
+
+  addLink: (mapId: string, kind: TargetKind, targetId: string, data: LinkCreate) =>
+    api.post<AttachmentSummary>(`/maps/${mapId}/details/${kind}/${targetId}/links`, data),
+
+  uploadAttachment: (
+    mapId: string,
+    kind: TargetKind,
+    targetId: string,
+    file: File,
+    embedded = false
+  ) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('embedded', String(embedded));
+    return api.upload<AttachmentSummary>(
+      `/maps/${mapId}/details/${kind}/${targetId}/attachments`,
+      form
+    );
+  },
+
+  deleteAttachment: (mapId: string, attachmentId: string) =>
+    api.delete<void>(`/maps/${mapId}/attachments/${attachmentId}`),
+
+  /** Where an uploaded file is served from — used by <img> as well as links. */
+  attachmentUrl: (mapId: string, attachmentId: string) =>
+    `${API_BASE_URL}/maps/${mapId}/attachments/${attachmentId}/content`,
+
+  getQuota: (mapId: string) => api.get<AttachmentQuota>(`/maps/${mapId}/attachments/quota`),
+
+  propertyDefinitions: () => api.get<PropertyDefinition[]>('/property-definitions'),
 
   /**
    * Fold a contiguous run of work into one subprocess.

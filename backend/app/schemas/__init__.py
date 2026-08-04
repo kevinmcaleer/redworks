@@ -1,5 +1,16 @@
 """Pydantic request and response models for the API."""
 
+from app.schemas.details import (
+    AttachmentRead,
+    DetailsRead,
+    DetailsUpdate,
+    LinkCreate,
+    ProblemCreate,
+    ProblemRead,
+    ProblemUpdate,
+    PropertyDefinitionRead,
+    QuotaRead,
+)
 from app.schemas.canvas import (
     CanvasEdge,
     CanvasMilestone,
@@ -40,6 +51,15 @@ from app.schemas.process_map import (
 )
 
 __all__ = [
+    "AttachmentRead",
+    "DetailsRead",
+    "DetailsUpdate",
+    "LinkCreate",
+    "ProblemCreate",
+    "ProblemRead",
+    "ProblemUpdate",
+    "PropertyDefinitionRead",
+    "QuotaRead",
     "CanvasEdge",
     "CanvasMilestone",
     "CanvasNode",

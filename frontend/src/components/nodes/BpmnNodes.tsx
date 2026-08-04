@@ -54,12 +54,35 @@ function Number({ props }: { props: NodeProps }) {
   );
 }
 
+/**
+ * What goes wrong here, if anything does.
+ *
+ * A count rather than a dot: "three problems" and "a problem" are different
+ * things to a reader deciding where to look first.
+ */
+function Problems({ props }: { props: NodeProps }) {
+  // `Number` is the badge component above, so the global is out of reach here.
+  const raw = (props.data as { problemCount?: unknown })?.problemCount;
+  const count = typeof raw === 'number' ? raw : 0;
+  if (count < 1) return null;
+
+  return (
+    <span
+      className="node-problems"
+      title={count === 1 ? '1 problem recorded here' : `${count} problems recorded here`}
+    >
+      {count}
+    </span>
+  );
+}
+
 /** Every activity type: one box, one icon, one optional loop marker. */
 function Activity({ props, icon }: { props: NodeProps; icon?: string }) {
   const mark = markers(props);
   return (
     <div className="react-flow__node-task">
       <Number props={props} />
+      <Problems props={props} />
       <Handle type="target" position={Position.Left} />
       <div className="node-body">
         {icon && (
@@ -99,6 +122,7 @@ export function SystemNode(props: NodeProps) {
   return (
     <div className="react-flow__node-system">
       <Number props={props} />
+      <Problems props={props} />
       <Handle type="target" position={Position.Left} />
       <div className="node-body">
         <span className="node-icon" aria-hidden="true">
@@ -134,6 +158,7 @@ export function SubprocessNode(props: NodeProps) {
   return (
     <div className="react-flow__node-subprocess">
       <Number props={props} />
+      <Problems props={props} />
       <Handle type="target" position={Position.Left} />
       <div className="node-body">
         <span className="node-text">{label(props)}</span>

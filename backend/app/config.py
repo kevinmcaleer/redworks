@@ -66,6 +66,17 @@ class Settings(BaseSettings):
     signup_max_per_ip: int = 10
     reset_max_per_ip: int = 5
 
+    # Attachments. The path is where uploaded files live; it has to be on
+    # persistent storage and in the backup set, because the database holds only
+    # the row describing a file, never the file itself. See
+    # design/deployment_tasks.md.
+    attachments_path: str = "/var/lib/redworks/attachments"
+    #: Per organisation, in megabytes. A quota rather than none at all because
+    #: disk is the one resource a documentation tool will happily fill.
+    attachments_quota_mb: int = 512
+    #: Per file. Well under the quota, so a single upload cannot exhaust it.
+    attachments_max_file_mb: int = 25
+
     app_env: str = "development"
     log_level: str = "INFO"
     cors_origins: str = "http://localhost:3000,http://localhost:5173"

@@ -158,6 +158,11 @@ class NodeRead(ORMModel):
     order_index: int
     pinned: bool
     data: dict
+    #: How many problems are recorded against this element, so the canvas can
+    #: mark it. Counted on load rather than stored: a stored count is a second
+    #: answer that goes stale the moment a problem is added or resolved.
+    problem_count: int = 0
+    documentation: str | None = None
     created_at: datetime
     updated_at: datetime
 
