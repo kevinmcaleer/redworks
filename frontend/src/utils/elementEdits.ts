@@ -59,6 +59,27 @@ export function changeType(nodes: Node[], nodeId: string, type: string): EditRes
 }
 
 /**
+ * Paint (or unpaint) elements with a classification colour.
+ *
+ * Several at once, because colouring is how a claim like "these five are the
+ * expensive ones" gets made — one element at a time would make the common
+ * case the tedious one. The legend is what explains the colour; this only
+ * applies it.
+ */
+export function setColor(
+  nodes: Node[],
+  nodeIds: string[],
+  color: string | null
+): Node[] {
+  const wanted = new Set(nodeIds);
+  return nodes.map((node) =>
+    wanted.has(node.id)
+      ? { ...node, data: { ...node.data, color } }
+      : node
+  );
+}
+
+/**
  * Set or clear a loop marker.
  *
  * Only activities loop. A gateway that repeated would be a loop in the flow,

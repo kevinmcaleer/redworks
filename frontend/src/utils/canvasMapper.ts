@@ -147,6 +147,8 @@ function apiNodeToFlow(node: MapNode): Node {
       // derived from its participant, and a pin survives Reset Layout.
       participant: node.participant ?? '',
       customNumber: node.custom_number ?? '',
+      // The analysis colour the legend explains (Roadmap 13).
+      color: node.color ?? null,
       swimlaneId: node.swimlane_id,
       pinned: node.pinned,
       // The activity a boundary event sits on. Carried in data because React
@@ -267,9 +269,13 @@ export function toSavePayload(
         orderIndex,
         participant,
         customNumber,
+        color,
         // Numbers computed for display are derived, so they are never sent back.
         number: _number,
         numberClash: _numberClash,
+        // Analyze overlays are lenses, not content.
+        analyzeRatio: _analyzeRatio,
+        analyzeDisplay: _analyzeDisplay,
         // Pulled out but not sent: the lane is derived from the node's
         // position, so writing the remembered id into `data` as well would
         // leave two answers to one question.
@@ -286,8 +292,11 @@ export function toSavePayload(
         orderIndex?: unknown;
         participant?: unknown;
         customNumber?: unknown;
+        color?: unknown;
         number?: unknown;
         numberClash?: unknown;
+        analyzeRatio?: unknown;
+        analyzeDisplay?: unknown;
         swimlaneId?: unknown;
         pinned?: unknown;
         attachedToNodeId?: unknown;
@@ -329,6 +338,7 @@ export function toSavePayload(
           typeof customNumber === 'string' && customNumber.trim()
             ? customNumber.trim()
             : null,
+        color: typeof color === 'string' && color ? color : null,
         // The lane a node sits in still wins over the one it remembers: a
         // dragged node has physically moved, and the two must not disagree.
         swimlane_local_id: laneIndex >= 0 ? laneLocalIds[laneIndex] : null,

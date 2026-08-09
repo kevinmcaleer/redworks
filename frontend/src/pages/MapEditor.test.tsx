@@ -176,6 +176,10 @@ vi.mock('../services/api', () => ({
     convertToSubprocess: (...a: unknown[]) => convertToSubprocess(...a),
     list: (...a: unknown[]) => listMaps(...a),
   },
+  // The editor reads the legend so its palette can say what colours mean.
+  legendsApi: {
+    forMap: () => Promise.resolve(null),
+  },
 }));
 
 const { default: MapEditor } = await import('./MapEditor');

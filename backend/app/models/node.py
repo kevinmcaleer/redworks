@@ -85,6 +85,11 @@ class Node(Base, UUIDMixin, TimestampMixin):
     # people actually use.
     custom_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
+    # The analysis colour (Roadmap 13). A column rather than a corner of
+    # ``data`` because a colour is a classification the legend explains, the
+    # snapshot preserves and Analyze reads — not renderer state.
+    color: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
     # Position within its milestone and parent, for the discovery map and the
     # outline. Distinct from position_x/y, which are diagram coordinates: the
     # same activity is third in its milestone *and* somewhere on a canvas.

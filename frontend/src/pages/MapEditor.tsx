@@ -49,6 +49,7 @@ import {
   changeType,
   insertOnEdge,
   relabelEdge,
+  setColor,
   setExternalParticipant,
   setLoopMarker,
   toggleInterrupting,
@@ -90,7 +91,17 @@ import {
   togglePin,
 } from '../utils/diagramEdits';
 import { useCanvas } from '../hooks/useCanvas';
-import { mapsApi, type ProcessMap } from '../services/api';
+import { legendsApi, mapsApi, type LegendEntry, type ProcessMap } from '../services/api';
+
+/** The classification palette. Muted fills, so labels stay readable on them. */
+const ANALYSIS_COLORS: { value: string; name: string }[] = [
+  { value: '#fecaca', name: 'Red' },
+  { value: '#fed7aa', name: 'Orange' },
+  { value: '#fef08a', name: 'Yellow' },
+  { value: '#bbf7d0', name: 'Green' },
+  { value: '#bfdbfe', name: 'Blue' },
+  { value: '#e9d5ff', name: 'Purple' },
+];
 
 function MapEditorCanvas() {
   const { mapId } = useParams();
@@ -120,6 +131,22 @@ function MapEditorCanvas() {
   const [resetting, setResetting] = useState(false);
   const [clipboard, setClipboard] = useState<Clipboard | null>(() => readClipboard());
   const [numbering, setNumbering] = useState(false);
+  // The blueprint's legend entries, so the palette can say what a colour means.
+  const [legendEntries, setLegendEntries] = useState<LegendEntry[]>([]);
+
+  useEffect(() => {
+    if (!mapId) return;
+    let cancelled = false;
+    legendsApi
+      .forMap(mapId)
+      .then((legend) => {
+        if (!cancelled) setLegendEntries(legend?.entries ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mapId]);
   // Where the dragged node started. React Flow moves a node as you drag it, so
   // refusing a drop means putting it back — there is nothing to "not apply".
   const dragOrigin = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -374,6 +401,37 @@ function MapEditorCanvas() {
             }),
         }
       );
+    }
+
+    // Classification colours, for activities, gateways and events alike. The
+    // legend's meaning rides in the label, so the palette explains itself.
+    if (!isAnnotation(node)) {
+      const paintTargets = [
+        ...new Set([
+          node.id,
+          ...elements
+            .filter((n) => n.selected && !isAnnotation(n))
+            .map((n) => n.id),
+        ]),
+      ];
+      const plural =
+        paintTargets.length > 1 ? ` (${paintTargets.length} selected)` : '';
+      for (const swatch of ANALYSIS_COLORS) {
+        const meaning = legendEntries.find(
+          (entry) => entry.color === swatch.value
+        )?.label;
+        actions.push({
+          label: `Colour: ${swatch.name}${meaning ? ` — ${meaning}` : ''}${plural}`,
+          onSelect: () =>
+            applyEdit({ nodes: setColor(nodes, paintTargets, swatch.value) }),
+        });
+      }
+      if ((node.data as { color?: unknown }).color) {
+        actions.push({
+          label: `Clear colour${plural}`,
+          onSelect: () => applyEdit({ nodes: setColor(nodes, paintTargets, null) }),
+        });
+      }
     }
 
     actions.push({

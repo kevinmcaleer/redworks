@@ -857,6 +857,58 @@ well as referenced, so the trail keeps its "who" even if the account goes.
 Viewers never see the history: the working copy's past is itself
 work-in-progress.
 
+## Analysis: colours, legends, Analyze mode & playbacks
+
+Roadmap 13 (#33). Blueprints become analysis and storytelling tools: spot the
+cost bottleneck visually, then walk the CFO through the happy path click by
+click.
+
+### Colours and legends
+
+`nodes.color` is the classification — applied from the element context menu
+(activities, gateways and events; multi-select paints them all), rendered as
+the element's fill, carried through canvas saves and snapshots. The legend is
+what stops a colour being a private code: each blueprint carries one
+(`color_legends.map_id` set), the organisation administers house templates
+centrally (`map_id` null, admin-only CRUD under `/api/legends`), and adopting
+a template is a copy, not a reference — a blueprint's published claim must not
+change because an admin re-edited the template. The palette's menu entries
+carry the legend's meaning ("Colour: Red — Costly"), and a Show Colour Legend
+toggle floats the legend box over the diagram.
+
+### Analyze mode
+
+`GET /maps/{id}/analyze` reads the documented properties as overlays: every
+attribute with values, a per-map total where totalling means something
+(numbers, durations, and derived Cycle Time), occurrence counts where it does
+not (choices, text — a sum of "high" is nonsense; "high appears four times" is
+a finding), and per-element values with a `max` so bars are sized against the
+map's biggest value. The Analyze toggle in the blueprint header swaps the
+diagram for a read-only render with value bars on exactly the elements holding
+values, and the discovery view for an annotated outline with property-value
+filtering. Viewers analyze the published snapshot, materialised through the
+same builder.
+
+### Playbacks
+
+Up to ten authored walks per blueprint (Blueworks' own ceiling), each an
+ordered list of element ids with a name and the story in its description.
+Authoring happens on the diagram: click connected elements to walk the path,
+shift-click an end to infer the most direct route, Ctrl/Cmd-click to prune a
+step or switch an exclusive gateway's branch — the downstream path re-infers.
+The rules are pure functions in `frontend/src/utils/playbackPath.ts`, tested
+without a canvas, including the numeric guarantee that a run's accumulated
+totals equal the sum of the stepped activities exactly.
+
+Run mode dims everything off the path, steps forward and back, shows the
+current element's details and documentation in the right panel, accumulates
+numeric properties along the stepped path, and descends into subprocesses
+(basic, depth-first). A copied link (`?playback=<id>`) opens directly in run
+mode for anyone the blueprint is visible to; viewers run the published
+snapshot's playbacks. Snapshot payloads moved to schema_version 2 to carry
+colours and playbacks — the first real use of Roadmap 12's reader-migration
+machinery, with v1 payloads lifted on the way in.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

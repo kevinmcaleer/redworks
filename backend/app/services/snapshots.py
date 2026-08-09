@@ -27,6 +27,7 @@ from app.models import (
     ElementPropertyValue,
     Milestone,
     Node,
+    Playback,
     ProcessMap,
     PropertyDefinition,
     Snapshot,
@@ -43,11 +44,20 @@ from app.schemas.canvas import (
 )
 from app.services import canvas as canvas_service
 
-CURRENT_SCHEMA_VERSION: Final = 1
+CURRENT_SCHEMA_VERSION: Final = 2
+
+
+def _to_v2(payload: dict) -> dict:
+    """v2 (Roadmap 13): nodes carry colours, and the payload carries playbacks.
+
+    Colours need no touch — readers use ``.get`` — but the playback list is
+    iterated, so a v1 payload gets the empty one it implicitly had.
+    """
+    return {**payload, "schema_version": 2, "playbacks": []}
+
 
 #: version -> function lifting a payload from the previous version to it.
-#: Later chunks register theirs here; the base shape needs none.
-UPGRADES: dict[int, Callable[[dict], dict]] = {}
+UPGRADES: dict[int, Callable[[dict], dict]] = {2: _to_v2}
 
 
 class SchemaTooNew(Exception):
@@ -106,6 +116,14 @@ async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
         )
     )
 
+    playbacks = list(
+        await db.scalars(
+            select(Playback)
+            .where(Playback.map_id == process_map.id)
+            .order_by(Playback.order_index, Playback.created_at, Playback.id)
+        )
+    )
+
     target_ids = (
         {process_map.id}
         | {milestone.id for milestone in milestones}
@@ -161,6 +179,7 @@ async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
                 "description": node.description,
                 "participant": node.participant,
                 "custom_number": node.custom_number,
+                "color": node.color,
                 "position_x": node.position_x,
                 "position_y": node.position_y,
                 "width": node.width,
@@ -193,6 +212,15 @@ async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
                 "target_handle": edge.target_handle,
             }
             for edge in edges
+        ],
+        "playbacks": [
+            {
+                "name": playback.name,
+                "description": playback.description,
+                "path": playback.path or {},
+                "order_index": playback.order_index,
+            }
+            for playback in playbacks
         ],
         "properties": [
             {
@@ -292,6 +320,7 @@ async def restore(
                 description=node.get("description"),
                 participant=node.get("participant"),
                 custom_number=node.get("custom_number"),
+                color=node.get("color"),
                 position_x=node["position_x"],
                 position_y=node["position_y"],
                 width=node.get("width"),
@@ -339,7 +368,34 @@ async def restore(
         row.documentation = entry.get("documentation")
 
     await _restore_properties(db, process_map, payload, result)
+    await _restore_playbacks(db, process_map, payload, result)
     await db.flush()
+
+
+async def _restore_playbacks(db, process_map, payload: dict, result) -> None:
+    """The snapshot's playbacks replace the working set.
+
+    Step ids are mapped through the restore's ref resolution, so a playback
+    keeps pointing at its elements even where one came back under a new id.
+    """
+    await db.execute(delete(Playback).where(Playback.map_id == process_map.id))
+
+    for index, entry in enumerate(payload.get("playbacks", [])):
+        path = dict(entry.get("path") or {})
+        path["steps"] = [
+            str(result.node_ids[step])
+            for step in path.get("steps", [])
+            if step in result.node_ids
+        ]
+        db.add(
+            Playback(
+                map_id=process_map.id,
+                name=entry["name"],
+                description=entry.get("description"),
+                path=path,
+                order_index=entry.get("order_index", index),
+            )
+        )
 
 
 async def _restore_properties(db, process_map, payload: dict, result) -> None:
@@ -456,6 +512,7 @@ class Materialized:
         "nodes",
         "edges",
         "answers",
+        "playbacks",
     )
 
     def __init__(self, **parts) -> None:
@@ -509,6 +566,7 @@ def materialize(process_map: ProcessMap, snapshot: Snapshot) -> Materialized:
             description=entry.get("description"),
             participant=entry.get("participant"),
             custom_number=entry.get("custom_number"),
+            color=entry.get("color"),
             position_x=entry["position_x"],
             position_y=entry["position_y"],
             width=entry.get("width"),
@@ -552,6 +610,7 @@ def materialize(process_map: ProcessMap, snapshot: Snapshot) -> Materialized:
         nodes=nodes,
         edges=edges,
         answers=_answers_from(payload, process_map),
+        playbacks=payload.get("playbacks", []),
     )
 
 

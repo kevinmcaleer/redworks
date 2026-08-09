@@ -52,6 +52,7 @@ function apiNode(id: string, over: Partial<Canvas['nodes'][0]> = {}): Canvas['no
     order_index: 0,
     pinned: false,
     custom_number: null,
+    color: null,
     data: {},
     ...stamps,
     ...over,

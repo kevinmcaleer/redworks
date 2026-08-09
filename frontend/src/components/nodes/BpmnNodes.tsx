@@ -1,5 +1,6 @@
 import { Handle, Position } from '@xyflow/react';
 import type { NodeProps } from '@xyflow/react';
+import type { CSSProperties } from 'react';
 
 /**
  * The curated element set, one component per type.
@@ -15,6 +16,37 @@ import type { NodeProps } from '@xyflow/react';
 
 function label(props: NodeProps): string {
   return (props.data?.label as string) ?? '';
+}
+
+/** The classification colour, when one has been applied. */
+function paint(props: NodeProps): CSSProperties | undefined {
+  const color = (props.data as { color?: unknown })?.color;
+  return typeof color === 'string' && color ? { backgroundColor: color } : undefined;
+}
+
+/**
+ * The Analyze overlay: a bar sized against the map's largest value, so the
+ * expensive step is visibly the expensive step. Rendered only on elements
+ * that hold a value — a zero-width bar everywhere would say "measured,
+ * nothing found", which is not what an absent answer means.
+ */
+function AnalyzeBar({ props }: { props: NodeProps }) {
+  const data = props.data as { analyzeRatio?: unknown; analyzeDisplay?: unknown };
+  const display = typeof data?.analyzeDisplay === 'string' ? data.analyzeDisplay : null;
+  const ratio = typeof data?.analyzeRatio === 'number' ? data.analyzeRatio : null;
+  if (display === null && ratio === null) return null;
+
+  return (
+    <span className="node-analyze" title={display ?? ''}>
+      {ratio !== null && (
+        <span
+          className="node-analyze-bar"
+          style={{ width: `${Math.round(Math.min(1, Math.max(0.04, ratio)) * 100)}%` }}
+        />
+      )}
+      {display !== null && <span className="node-analyze-value">{display}</span>}
+    </span>
+  );
 }
 
 function markers(props: NodeProps): string {
@@ -80,7 +112,7 @@ function Problems({ props }: { props: NodeProps }) {
 function Activity({ props, icon }: { props: NodeProps; icon?: string }) {
   const mark = markers(props);
   return (
-    <div className="react-flow__node-task">
+    <div className="react-flow__node-task" style={paint(props)}>
       <Number props={props} />
       <Problems props={props} />
       <Handle type="target" position={Position.Left} />
@@ -97,6 +129,7 @@ function Activity({ props, icon }: { props: NodeProps; icon?: string }) {
           {mark}
         </span>
       )}
+      <AnalyzeBar props={props} />
       <Handle type="source" position={Position.Right} />
     </div>
   );
@@ -120,7 +153,7 @@ export function RobotTaskNode(props: NodeProps) {
 
 export function SystemNode(props: NodeProps) {
   return (
-    <div className="react-flow__node-system">
+    <div className="react-flow__node-system" style={paint(props)}>
       <Number props={props} />
       <Problems props={props} />
       <Handle type="target" position={Position.Left} />
@@ -156,7 +189,7 @@ export function SubprocessNode(props: NodeProps) {
     typeof data?.linked_map_deleted === 'string' ? data.linked_map_deleted : null;
 
   return (
-    <div className="react-flow__node-subprocess">
+    <div className="react-flow__node-subprocess" style={paint(props)}>
       <Number props={props} />
       <Problems props={props} />
       <Handle type="target" position={Position.Left} />
@@ -198,7 +231,7 @@ export function SubprocessNode(props: NodeProps) {
  */
 function Gateway({ props, symbol }: { props: NodeProps; symbol: string }) {
   return (
-    <div className="react-flow__node-decision" title={label(props)}>
+    <div className="react-flow__node-decision" style={paint(props)} title={label(props)}>
       <Handle type="target" position={Position.Left} style={{ left: -5 }} />
       <span className="gateway-symbol" aria-hidden="true">
         {symbol}
@@ -247,7 +280,7 @@ function Event({
   const title = external ? `${name} (${external})` : name;
 
   return (
-    <div className={`react-flow__node-event event-${variant}`} title={title}>
+    <div className={`react-flow__node-event event-${variant}`} style={paint(props)} title={title}>
       {incoming && <Handle type="target" position={Position.Left} />}
       {symbol && (
         <span className="event-symbol" aria-hidden="true">
