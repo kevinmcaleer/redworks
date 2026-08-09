@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Breadcrumb, Button, ButtonGroup, Nav, Spinner } from 'react-bootstrap';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { mapsApi, playbacksApi, type MapView, type Playback, type ProcessMap } from '../services/api';
+import {
+  followsApi,
+  mapsApi,
+  playbacksApi,
+  type MapView,
+  type Playback,
+  type ProcessMap,
+} from '../services/api';
 import { crumbPath, drillPath, parseTrail } from '../utils/breadcrumbs';
 import { useAuth } from '../hooks/useAuth';
 import DiscoveryView from './DiscoveryView';
@@ -68,7 +75,28 @@ function Blueprint() {
   const [authoring, setAuthoring] = useState<{ playback: Playback | null } | null>(
     null
   );
+  const [followingMap, setFollowingMap] = useState<boolean | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (!mapId) return;
+    let cancelled = false;
+    followsApi
+      .list()
+      .then((follows) => {
+        if (!cancelled) {
+          setFollowingMap(
+            follows.some(
+              (follow) => follow.target_kind === 'map' && follow.target_id === mapId
+            )
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mapId]);
 
   const viewing = isViewer || mode === 'view';
 
@@ -229,6 +257,23 @@ function Blueprint() {
                 View
               </Button>
             </ButtonGroup>
+          )}
+          {followingMap !== null && mapId && (
+            <Button
+              variant={followingMap ? 'secondary' : 'outline-secondary'}
+              size="sm"
+              onClick={() => {
+                const next = !followingMap;
+                setFollowingMap(next);
+                void (next
+                  ? followsApi.follow('map', mapId, mapId)
+                  : followsApi.unfollow('map', mapId)
+                ).catch(() => setFollowingMap(!next));
+              }}
+              title="Followers hear about every change to this blueprint"
+            >
+              {followingMap ? 'Following' : 'Follow'}
+            </Button>
           )}
           {active !== 'documentation' && (
             <Button

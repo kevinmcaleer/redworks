@@ -28,6 +28,7 @@ async def record(
     target_id: uuid.UUID | None = None,
     target_label: str | None = None,
     detail: str | None = None,
+    notify_followers: bool = True,
 ) -> RevisionEvent:
     event = RevisionEvent(
         map_id=map_id,
@@ -41,6 +42,16 @@ async def record(
     )
     db.add(event)
     await db.flush()
+
+    if notify_followers:
+        # Here rather than per endpoint: every mutation passes through this
+        # function, so "changes to followed items notify" is a property of
+        # the system, not a chore each new route can forget. Imported lazily
+        # because collaboration reads the trail this module writes.
+        from app.services import collaboration
+
+        await collaboration.fan_out_change(db, event, user)
+
     return event
 
 

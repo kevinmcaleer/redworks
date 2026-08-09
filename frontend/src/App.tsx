@@ -17,6 +17,7 @@ import AcceptInvite from './pages/AcceptInvite';
 import Glossary from './pages/Glossary';
 import Library from './pages/Library';
 import Search from './pages/Search';
+import ActivityStream from './pages/ActivityStream';
 import NotFound from './pages/NotFound';
 
 function App() {
@@ -47,6 +48,7 @@ function App() {
               <Route path="glossary" element={<Glossary />} />
               <Route path="library" element={<Library />} />
               <Route path="search" element={<Search />} />
+              <Route path="activity" element={<ActivityStream />} />
               <Route element={<RequireAdmin />}>
                 <Route path="admin" element={<Admin />} />
               </Route>

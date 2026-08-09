@@ -958,6 +958,40 @@ space (with or without subspaces), status, publication status. Every result
 is filtered through the caller's space access before returning, and the CSV
 export is the same results as a file.
 
+## Collaboration: comments, activity stream, following & notifications
+
+Roadmap 15 (#35). The social layer that made Blueworks a collaboration
+product: conversations happen on the process, not in email threads about it.
+
+**Comments** are threaded (one level — replying to a reply joins its thread)
+and live on elements: a Comments tab in the Details dialog for activities,
+milestones and the process itself. Unread state is a per-user watermark per
+element; opening the tab marks the conversation read, and a per-element
+unread endpoint feeds balloons. Authors edit their own (flagged as edited);
+no-delete-once-replied is enforced because a reply is a claim about what it
+answered — the admin override removes whole threads. Commenting is the
+contributor tier's whole point, so writes require contributor, not editor.
+
+**Follows** work at two granularities — a whole blueprint, or one activity —
+and notification fan-out lives inside `revisions.record`, the chokepoint
+every mutation already passes through, so "changes to followed items notify"
+is a property of the system rather than a per-endpoint chore. Following an
+activity notifies on exactly that activity's events (tested at that
+granularity); the actor never notifies themselves. The Followed Items filter
+narrows both the activity stream and the Library.
+
+**The activity stream** (`/activity`) is a read of the revision trail — every
+mutation already lands there attributed and timestamped — filtered through
+the caller's space access, with All Activity / Followed Items, by-person and
+by-space filters, and deep links to the changed blueprint (element-level ones
+land on the Documentation view's anchor). Comments appear via a
+`comment.added` revision event.
+
+**Notifications** are in-app rows behind a navbar bell: replies to your
+threads, comments on followed items, changes to followed items. Opening the
+menu shows them; closing it marks them read. Email digests are deferred until
+a scheduler exists; Roadmap 16 makes all of this push rather than poll.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

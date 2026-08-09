@@ -34,6 +34,14 @@ vi.mock('../services/api', () => ({
     get: (...args: unknown[]) => get(...args),
     list: (...args: unknown[]) => list(...args),
   },
+  followsApi: {
+    list: () => Promise.resolve([]),
+    follow: () => Promise.resolve(undefined),
+    unfollow: () => Promise.resolve(undefined),
+  },
+  playbacksApi: {
+    list: () => Promise.resolve([]),
+  },
   roleAllows: (role: string, required: string) =>
     role === 'editor' || (role === 'contributor' && required !== 'editor'),
 }));

@@ -34,6 +34,7 @@ vi.mock('../services/api', () => ({
     setTags: (...a: unknown[]) => setMapTags(...a),
   },
   tagsApi: { suggest: () => Promise.resolve([]) },
+  followsApi: { list: () => Promise.resolve([]) },
   groupsApi: { list: () => Promise.resolve([]) },
   organizationsApi: { members: () => Promise.resolve([]) },
   roleAllows: (role: string, required: string) =>

@@ -9,9 +9,11 @@ import {
 } from '../../services/api';
 import DocumentationEditor from './DocumentationEditor';
 import GlossaryField, { EnumeratedField } from './GlossaryField';
+import CommentsTab, { UnreadBadge } from './CommentsTab';
+import { commentsApi } from '../../services/api';
 import { embeddedAttachmentIds } from '../../utils/richText';
 
-const TABS = ['Details', 'Problems', 'Documentation', 'Attachments'] as const;
+const TABS = ['Details', 'Problems', 'Documentation', 'Attachments', 'Comments'] as const;
 type Tab = (typeof TABS)[number];
 
 /** The fixed sets, mirroring `app/models/properties.py`. */
@@ -71,6 +73,20 @@ function DetailsDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [unreadComments, setUnreadComments] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    commentsApi
+      .list(mapId, targetKind, targetId)
+      .then((page) => {
+        if (!cancelled) setUnreadComments(page.unread);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mapId, targetKind, targetId]);
 
   const load = useCallback(async () => {
     const [loaded, defs] = await Promise.all([
@@ -199,6 +215,7 @@ function DetailsDialog({
                         {details.attachments.length}
                       </Badge>
                     )}
+                    {entry === 'Comments' && <UnreadBadge count={unreadComments} />}
                   </Nav.Link>
                 </Nav.Item>
               ))}
@@ -335,6 +352,16 @@ function DetailsDialog({
                 embedded={embedded}
                 readOnly={readOnly}
                 onChanged={load}
+              />
+            )}
+
+            {tab === 'Comments' && (
+              <CommentsTab
+                mapId={mapId}
+                targetKind={targetKind}
+                targetId={targetId}
+                readOnly={readOnly}
+                onUnreadChanged={setUnreadComments}
               />
             )}
           </>

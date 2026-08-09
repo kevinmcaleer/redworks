@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { Alert, Button, Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
 import { authApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import NotificationsBell from './NotificationsBell';
 
 function VerificationBanner() {
   const { user, isVerified } = useAuth();
@@ -74,6 +75,9 @@ function Layout() {
               <Nav.Link as={Link} to="/search">
                 Search
               </Nav.Link>
+              <Nav.Link as={Link} to="/activity">
+                Activity
+              </Nav.Link>
               {isAdmin && (
                 <Nav.Link as={Link} to="/admin">
                   Organization
@@ -81,6 +85,7 @@ function Layout() {
               )}
             </Nav>
             <Nav>
+              <NotificationsBell />
               <NavDropdown
                 title={user?.display_name || user?.email || 'Account'}
                 id="account-dropdown"
