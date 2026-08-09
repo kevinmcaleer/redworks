@@ -111,7 +111,7 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #33 Analysis: coloring, legends, Analyze mode & playbacks
 - [x] #34 Spaces, permissions, user groups & the Library
 - [x] #35 Collaboration: comments, activity stream, following & notifications
-- [ ] #36 Real-time co-editing & presence
+- [x] #36 Real-time co-editing & presence
 - [ ] #37-#39 Interchange & decisions: Word/PDF/Excel exports, BPMN 2.0
       round-trip, decision artifacts
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, NavDropdown } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi, type Notification } from '../services/api';
+import { onMessage } from '../services/realtime';
 
 /**
  * The in-app notifications: replies to your threads and changes to what you
@@ -28,6 +29,14 @@ function NotificationsBell() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(
+    () =>
+      onMessage((message) => {
+        if (message.type === 'notification') void load();
+      }),
+    [load]
+  );
 
   const openAll = (open: boolean) => {
     if (open) {

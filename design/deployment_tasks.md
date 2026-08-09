@@ -212,7 +212,10 @@ Take a backup first when the release includes a migration. Every migration so
 far has a tested `downgrade`, but restoring a dump is the faster way back.
 
 No release so far needs a step beyond those three, but a few are worth knowing
-about. Migration 012 (snapshots, publishing, revision events) is purely
+about. Roadmap 16 adds a WebSocket at `/api/ws`: Caddy's `reverse_proxy`
+passes WebSocket upgrades through without configuration, but the realtime hub
+is in-process — run one backend replica, or put Redis pub/sub behind the Hub
+interface before scaling out. Migration 012 (snapshots, publishing, revision events) is purely
 additive — but it changes behaviour for the viewer role: viewers stop seeing
 anything until an editor publishes a snapshot, so publish the blueprints
 viewers rely on as part of rolling it out. Migration 011 adds the glossary and

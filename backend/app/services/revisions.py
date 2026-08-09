@@ -52,6 +52,22 @@ async def record(
 
         await collaboration.fan_out_change(db, event, user)
 
+    # The same chokepoint carries the live signal: watchers of the map hear
+    # what changed; the organisation's stream pages hear that something did.
+    from app.models import ProcessMap
+    from app.services import realtime
+
+    process_map = await db.get(ProcessMap, map_id)
+    if process_map is not None:
+        await realtime.publish_change(
+            process_map.organization_id,
+            map_id,
+            change_type,
+            actor_id=user.id,
+            target_kind=target_kind,
+            target_id=target_id,
+        )
+
     return event
 
 

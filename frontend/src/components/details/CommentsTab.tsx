@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Form } from 'react-bootstrap';
 import { commentsApi, followsApi, type Comment, type TargetKind } from '../../services/api';
+import { onMessage } from '../../services/realtime';
 import { useAuth } from '../../hooks/useAuth';
 
 interface CommentsTabProps {
@@ -56,6 +57,21 @@ function CommentsTab({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
+
+  // A comment posted in another browser appears here without a refresh.
+  useEffect(
+    () =>
+      onMessage((message) => {
+        if (
+          message.type === 'changed' &&
+          message.change_type === 'comment.added' &&
+          message.target_id === targetId
+        ) {
+          void load();
+        }
+      }),
+    [load, targetId]
+  );
 
   useEffect(() => {
     if (targetKind !== 'node') return;
