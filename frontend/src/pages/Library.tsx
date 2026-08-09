@@ -10,6 +10,7 @@ import {
 } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  exportsApi,
   followsApi,
   mapFilingApi,
   mapsApi,
@@ -349,6 +350,11 @@ function Library() {
                   }
                 >
                   Copy…
+                </Dropdown.Item>
+                <Dropdown.Item
+                  onClick={() => window.open(exportsApi.spaceUrl(selected.id), '_blank')}
+                >
+                  Export inventory (.xlsx)
                 </Dropdown.Item>
                 {selected.can_manage && (
                   <>

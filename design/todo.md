@@ -112,8 +112,9 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #34 Spaces, permissions, user groups & the Library
 - [x] #35 Collaboration: comments, activity stream, following & notifications
 - [x] #36 Real-time co-editing & presence
-- [ ] #37-#39 Interchange & decisions: Word/PDF/Excel exports, BPMN 2.0
-      round-trip, decision artifacts
+- [x] #37 Documentation exports: Word, PDF, Excel & print
+- [ ] #38 BPMN 2.0 interchange: export with DI & normalizing import
+- [ ] #39 Decision artifacts: diagrams, decision tables & task linkage
 
 Post-parity backlog (Visio import, policies, Where Used, approval workflow,
 AI features, etc.) is recorded in epic #1 with deferral reasons.

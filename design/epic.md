@@ -1041,6 +1041,45 @@ elements other editors have selected. Comments, notifications and the
 activity stream update live through the same signals — a comment posted in
 one browser appears in the other's open dialog without a refresh.
 
+## Documentation exports: Word, PDF, Excel & print
+
+Roadmap 17 (#37). Process documentation that leaves the tool in the formats
+stakeholders actually consume.
+
+Every builder feeds from the same read model the Documentation view renders
+(`app.services.documentation.read`), so **the export matching the view is a
+property of the code path**, not a copying chore — and every builder is pure
+Python (python-docx, openpyxl, fpdf2, Pillow): no browser engine, no system
+libraries, nothing for the deploy to grow.
+
+- **Word** (`…/export/word`): the blueprint as a document — milestones,
+  activities in numbered order with property tables, documentation,
+  annotations as quotes, the glossary as a closing section; options to embed
+  a rendered diagram image and to append linked processes.
+- **PDF** (`…/export/pdf`): the same sections, built programmatically. A
+  deliberate deviation from "rendered from the HTML": content parity is what
+  the export promises, and a headless browser would be the deploy's heaviest
+  dependency by far.
+- **Excel** (`…/export/excel`): the same answers pivoted — an Elements sheet,
+  one worksheet per property that holds values (numbers kept numeric), the
+  glossary, the annotations.
+- **Print PDF** (`…/export/print`): the diagram drawn from stored geometry
+  by the shared Pillow renderer and tiled across pages. `pages_wide` (1–4) is
+  the scale-across-pages slider; A4/A3/Letter; numbering toggle; linked
+  processes appended. Tiling covers the whole rendered image, so
+  no-clipped-elements is arithmetic, not hope.
+- **Space export** (`/api/spaces/{id}/export`): the whole-space artifact
+  inventory with subspace rollup — spaces and blueprints with status,
+  publication, activity counts, tags, dates. Permission-aware: the subtree
+  exported is the subtree the caller can see.
+- **Glossary export** (`/api/glossary/export`): every term with category,
+  description, visibility and usage.
+- **Mermaid** stays as Redworks' lightweight text interchange (the diagram's
+  source pane) — a deliberate differentiator Blueworks does not have.
+
+Deferred, per the issue: PowerPoint (lowest-value cell of the matrix),
+user-group export. BPMN 2.0 XML is Roadmap 18's whole subject.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

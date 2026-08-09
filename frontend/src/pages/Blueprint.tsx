@@ -18,6 +18,7 @@ import PublishedDiagram from '../components/published/PublishedDiagram';
 import PublishedOutline from '../components/published/PublishedOutline';
 import SnapshotsPanel from '../components/versions/SnapshotsPanel';
 import HistoryPanel from '../components/versions/HistoryPanel';
+import ExportMenu from '../components/exports/ExportMenu';
 import { AnalyzeDiagram, AnalyzeOutline } from '../components/analysis/AnalyzeMode';
 import { LegendOverlay, LegendPanel } from '../components/analysis/LegendControls';
 import PlaybacksPanel from '../components/playbacks/PlaybacksPanel';
@@ -301,6 +302,7 @@ function Blueprint() {
           >
             Playbacks
           </Button>
+          {mapId && <ExportMenu mapId={mapId} />}
           {can('editor') && (
             <Button
               variant="outline-secondary"

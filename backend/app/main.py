@@ -10,6 +10,7 @@ from app.api import (
     auth,
     collaboration,
     details,
+    exports,
     realtime,
     elements,
     glossary,
@@ -82,6 +83,9 @@ app.include_router(
 )
 app.include_router(collaboration.stream_router, prefix="/api/stream", tags=["collaboration"])
 app.include_router(realtime.router, tags=["realtime"])
+app.include_router(exports.maps_router, prefix="/api/maps", tags=["exports"])
+app.include_router(exports.spaces_router, prefix="/api/spaces", tags=["exports"])
+app.include_router(exports.glossary_router, prefix="/api/glossary", tags=["exports"])
 app.include_router(
     details.definitions_router, prefix="/api/property-definitions", tags=["element_details"]
 )
