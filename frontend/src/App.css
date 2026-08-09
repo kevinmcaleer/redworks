@@ -10,6 +10,28 @@ html, body, #root {
   height: 100vh;
 }
 
+/* The blueprint shell sits between the page layout and a view, so it has to
+ * pass the available height through rather than absorb it. Without the flex
+ * chain below, the diagram's React Flow canvas resolves to zero height and
+ * renders nothing at all — no nodes, not even its background grid. */
+.blueprint {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.blueprint-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.blueprint-body > * {
+  flex: 1;
+  min-width: 0;
+}
+
 .main-content {
   flex: 1;
   display: flex;
@@ -62,17 +84,18 @@ html, body, #root {
 
 .node-palette {
   display: flex;
-  gap: 0.5rem;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .node-palette-item {
-  padding: 0.5rem 1rem;
+  padding: 0.3rem 0.6rem;
   border: 1px solid #dee2e6;
   border-radius: 4px;
   cursor: grab;
   background: #fff;
-  font-size: 0.875rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .node-palette-item:hover {
@@ -154,11 +177,454 @@ html, body, #root {
   background: rgba(0, 123, 255, 0.05);
   border: 1px dashed #007bff;
   border-radius: 4px;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.swimlane-selected {
+  background: rgba(0, 123, 255, 0.12);
+  border-style: solid;
 }
 
 .swimlane-header {
   background: #007bff;
   color: white;
-  padding: 0.5rem;
+  padding: 0.35rem 0.75rem;
   font-weight: bold;
+  font-size: 0.85rem;
+  display: inline-block;
+  border-bottom-right-radius: 4px;
+}
+
+.swimlane-role {
+  font-weight: normal;
+  opacity: 0.85;
+}
+
+.mermaid-diagram {
+  display: flex;
+  justify-content: center;
+}
+
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* The diagram grid: lane rows behind, milestone columns behind those.
+ * Together they turn the canvas into a grid — a node's column says when it
+ * happens and its row says who does it. */
+.milestone-column {
+  width: 100%;
+  height: 100%;
+  border-left: 1px dashed #ced4da;
+  pointer-events: none;
+}
+
+.milestone-column-alt {
+  background: rgba(13, 110, 253, 0.03);
+}
+
+.milestone-column-header {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6c757d;
+  padding: 4px 8px;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* Drawn where a stacking drop would land. Only appears for a legal one, so
+ * seeing it *is* the confirmation that the drop will be accepted. */
+.positioning-bar {
+  position: absolute;
+  height: 3px;
+  background: #0d6efd;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* A pinned element is held against Reset Layout, so it has to look different
+ * from one that merely happens to be where it is. */
+.react-flow__node.is-pinned::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 2px solid #fd7e14;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+/* Properties of the selected element, beside the canvas. */
+.participant-panel {
+  width: 260px;
+  flex: 0 0 260px;
+  border-left: 1px solid #dee2e6;
+  padding: 12px;
+  background: #fff;
+  overflow-y: auto;
+}
+
+.participant-panel-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+/* ---------------------------------------------- the curated element set */
+
+/* Every activity type is the same box with a different icon: they are all
+ * "work that gets done" and differ only in who or what does it. Different
+ * shapes would suggest a difference in kind that is not there. */
+.node-body {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  width: 100%;
+}
+
+.node-icon {
+  font-size: 13px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.node-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Loop markers, in BPMN's own corner of the shape. */
+.node-marker {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: #6c757d;
+  line-height: 1;
+}
+
+.gateway-symbol {
+  position: absolute;
+  font-size: 15px;
+  font-weight: 700;
+  color: #856404;
+  line-height: 1;
+}
+
+/* Events: the ring says when in the process, the symbol says what happened.
+ * Thin for a start, thick for an end, doubled for something in between —
+ * BPMN's own convention, and the part people recognise. */
+.react-flow__node-event {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  background: #fff;
+}
+
+.event-start {
+  border: 2px solid #1e7e34;
+  background: #d4edda;
+}
+
+.event-end {
+  border: 4px solid #bd2130;
+  background: #f8d7da;
+}
+
+.event-intermediate {
+  border: 2px double #6c757d;
+  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #6c757d;
+  background: #fff;
+}
+
+/* A dashed ring is BPMN's way of saying "this does not stop the work", so the
+ * interrupting flag is visible rather than buried in a properties panel. */
+.event-boundary {
+  width: 30px;
+  height: 30px;
+  border: 2px solid #856404;
+  background: #fff3cd;
+}
+
+.event-non-interrupting {
+  border-style: dashed;
+}
+
+.event-symbol {
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* Who a message event exchanges with, outside the process. Blueworks has no
+ * multiple pools, so the counterparty is named on the event itself. */
+.event-party {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 2px;
+  font-size: 9px;
+  white-space: nowrap;
+  color: #0d6efd;
+  background: #fff;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+/* Twenty flat entries is a wall rather than a palette, so it is grouped. */
+.node-palette-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.node-palette-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #adb5bd;
+  margin-right: 2px;
+}
+
+/* A note on the diagram. BPMN draws annotations as an open bracket — three
+ * sides of a box — precisely so they do not read as something the process
+ * passes through. Worth keeping. */
+.annotation {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #adb5bd;
+  border-right: none;
+  border-radius: 3px 0 0 3px;
+  background: #fffdf5;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #495057;
+  overflow: auto;
+  white-space: pre-wrap;
+  text-align: left;
+}
+
+.annotation-selected {
+  border-color: #0d6efd;
+  box-shadow: 0 0 0 1px #0d6efd;
+}
+
+/* Attached notes get a leader line back to their activity. */
+.annotation-attached {
+  border-left-style: dashed;
+}
+
+.annotation-placeholder {
+  color: #adb5bd;
+  font-style: italic;
+}
+
+/* Activity numbers. Something short to say in a room. */
+.node-number {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #495057;
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* A clash is flagged, never resolved: which number to keep is the modeller's
+ * decision, and renumbering silently would make it for them. */
+.node-number-clash {
+  background: #dc3545;
+}
+
+/* --------------------------------------------------------- hierarchy */
+
+/* BPMN's own marker for a level of detail that is hidden or shown. Bottom
+   centre, where the specification puts it, so it reads as a subprocess marker
+   rather than as decoration. */
+.node-collapse {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 16px;
+  border: 1px solid #adb5bd;
+  border-radius: 2px;
+  background: #fff;
+  color: #495057;
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* A step whose detail is a process of its own. */
+.node-link {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #0d6efd;
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* The process it called has been deleted. Amber rather than red: the step is
+   still real work, it is the reference that is broken. */
+.node-link-lost {
+  background: #fd7e14;
+}
+
+.link-picker {
+  position: absolute;
+  top: 64px;
+  right: 16px;
+  z-index: 20;
+  width: 260px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.link-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.link-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.link-picker-item {
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+}
+
+.link-picker-item:hover {
+  background: #e7f1ff;
+}
+
+/* The trail of blueprints you came through to get here. */
+.blueprint-trail {
+  font-size: 13px;
+}
+
+.blueprint-trail .breadcrumb-item:not(.active) {
+  color: #0d6efd;
+  cursor: pointer;
+}
+
+/* --------------------------------------------------------- element details */
+
+/* What goes wrong here. Amber rather than red: a problem is something to look
+   at, not something broken. */
+.node-problems {
+  position: absolute;
+  top: -8px;
+  right: 14px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #fd7e14;
+  color: #fff;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.documentation-panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  min-height: 260px;
+}
+
+.documentation-text {
+  height: 100%;
+  min-height: 260px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
+.documentation-preview {
+  overflow-y: auto;
+  max-height: 420px;
+  padding: 8px 12px;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 14px;
+}
+
+.documentation-preview img {
+  max-width: 100%;
+}
+
+.documentation-preview h1,
+.documentation-preview h2,
+.documentation-preview h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .documentation-panes {
+    grid-template-columns: 1fr;
+  }
+}
+
+.problem-list,
+.attachment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.problem-row,
+.attachment-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f3f5;
+}
+
+.details-properties section h6 {
+  letter-spacing: 0.04em;
 }

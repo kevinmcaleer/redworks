@@ -1,0 +1,330 @@
+"""The discovery map: reading and saving a process as an outline.
+
+The discovery map and the process diagram are two views of one set of
+activities, not two documents. So a save here reconciles by identity rather
+than replacing: an activity that already exists keeps its id, and with it the
+diagram position, the edges attached to it and anything else that references
+it. Only what the outline actually governs — label, milestone, parent, order —
+is written.
+
+Two rules are worth stating because they are what stop this view quietly
+destroying the other one:
+
+* **Only activities are governed.** Gateways and events never appear in the
+  outline, so an outline save may not delete them.
+* **Nothing is deleted for being invisible.** Activities with no milestone are
+  read back under ``unassigned`` and expected to be sent again. An activity is
+  deleted only when the client had it and left it out.
+"""
+import uuid
+
+from fastapi import HTTPException, status
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Edge, ImprovementArea, Milestone, Node, ProcessMap, node_kinds
+from app.schemas.discovery import (
+    DiscoveryActivity,
+    DiscoveryMilestone,
+    DiscoveryRead,
+    DiscoverySave,
+    DiscoverySaveResult,
+)
+
+# Where a newly captured activity lands on the diagram. The discovery map has
+# no coordinates of its own, but position_x/y are not nullable and stacking
+# every new activity at the origin would make the diagram view look broken.
+# Roadmap 06 (#26) replaces this with real auto-layout.
+COLUMN_WIDTH = 260
+ROW_HEIGHT = 120
+INDENT_WIDTH = 40
+
+
+async def _activities(db: AsyncSession, map_id: uuid.UUID) -> list[Node]:
+    rows = await db.scalars(
+        select(Node)
+        .where(Node.map_id == map_id, Node.kind == node_kinds.ACTIVITY)
+        .order_by(Node.order_index, Node.created_at, Node.id)
+    )
+    return list(rows)
+
+
+async def _milestones(db: AsyncSession, map_id: uuid.UUID) -> list[Milestone]:
+    rows = await db.scalars(
+        select(Milestone)
+        .where(Milestone.map_id == map_id)
+        .order_by(Milestone.order_index, Milestone.created_at, Milestone.id)
+    )
+    return list(rows)
+
+
+def _to_activity(node: Node, by_parent: dict) -> DiscoveryActivity:
+    return DiscoveryActivity(
+        id=node.id,
+        label=node.label or "",
+        description=node.description,
+        participant=node.participant,
+        subtype=node.subtype,
+        linked_map_id=node.linked_map_id,
+        data=node.data,
+        children=[_to_activity(child, by_parent) for child in by_parent.get(node.id, [])],
+    )
+
+
+def _group_by_parent(nodes: list[Node]) -> dict:
+    grouped: dict = {}
+    for node in nodes:
+        grouped.setdefault(node.parent_node_id, []).append(node)
+    return grouped
+
+
+async def load_discovery(db: AsyncSession, process_map: ProcessMap) -> DiscoveryRead:
+    """Read the outline: milestones in order, each with its activity tree."""
+    milestones = await _milestones(db, process_map.id)
+    activities = await _activities(db, process_map.id)
+    by_parent = _group_by_parent(activities)
+
+    def roots_in(milestone_id: uuid.UUID | None) -> list[DiscoveryActivity]:
+        return [
+            _to_activity(node, by_parent)
+            for node in by_parent.get(None, [])
+            if node.milestone_id == milestone_id
+        ]
+
+    return DiscoveryRead(
+        map_id=process_map.id,
+        version=process_map.version,
+        milestones=[
+            DiscoveryMilestone(
+                id=milestone.id,
+                name=milestone.name,
+                color=milestone.color,
+                activities=roots_in(milestone.id),
+            )
+            for milestone in milestones
+        ],
+        unassigned=roots_in(None),
+        updated_at=process_map.updated_at,
+    )
+
+
+# ------------------------------------------------------------------- saving
+
+
+class _Outline:
+    """One save in progress: what existed, and what the payload kept.
+
+    Deleting is decided by subtraction at the end — anything that existed and
+    was not claimed by the payload. Doing it that way rather than by comparing
+    lists means a client that forgets to send something loses it, which is the
+    contract, and that nothing else can be lost by accident.
+    """
+
+    def __init__(self, existing_nodes: list[Node], existing_milestones: list[Milestone]):
+        self.nodes = {node.id: node for node in existing_nodes}
+        self.milestones = {m.id: m for m in existing_milestones}
+        self.kept_nodes: set[uuid.UUID] = set()
+        self.kept_milestones: set[uuid.UUID] = set()
+
+    def claim_node(self, node_id: uuid.UUID | None) -> Node | None:
+        """The stored node an id refers to, or None if it is new to us.
+
+        An id naming a node on another map is refused rather than ignored: it
+        is a client bug, and silently creating a duplicate would hide it.
+        """
+        if node_id is None:
+            return None
+        node = self.nodes.get(node_id)
+        if node is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"Activity {node_id} is not on this map",
+            )
+        self.kept_nodes.add(node_id)
+        return node
+
+    def claim_milestone(self, milestone_id: uuid.UUID | None) -> Milestone | None:
+        if milestone_id is None:
+            return None
+        milestone = self.milestones.get(milestone_id)
+        if milestone is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"Milestone {milestone_id} is not on this map",
+            )
+        self.kept_milestones.add(milestone_id)
+        return milestone
+
+
+def _placement(milestone_index: int, row: int, depth: int) -> tuple[float, float]:
+    """Somewhere sensible on the diagram for an activity captured as text."""
+    return (
+        milestone_index * COLUMN_WIDTH + depth * INDENT_WIDTH,
+        row * ROW_HEIGHT,
+    )
+
+
+class _Writer:
+    """Walks the payload, writing nodes and remembering how far down it is."""
+
+    def __init__(self, db: AsyncSession, map_id: uuid.UUID, outline: _Outline):
+        self.db = db
+        self.map_id = map_id
+        self.outline = outline
+        self.row = 0
+        self.activity_ids: dict[str, uuid.UUID] = {}
+        # Where activities already sit. A new one is placed by its position in
+        # the outline, but existing ones keep the coordinates they were given
+        # when *they* were new — so inserting in the middle shifts every row
+        # below it and would drop the new activity exactly on top of one that
+        # has not moved.
+        self.taken = {
+            (node.position_x, node.position_y) for node in outline.nodes.values()
+        }
+
+    def _free_spot(self, milestone_index: int, depth: int) -> tuple[float, float]:
+        x, y = _placement(milestone_index, self.row, depth)
+        while (x, y) in self.taken:
+            y += ROW_HEIGHT
+        self.taken.add((x, y))
+        return x, y
+
+    def write_tree(
+        self,
+        activities: list[DiscoveryActivity],
+        milestone_id: uuid.UUID | None,
+        milestone_index: int,
+        parent_id: uuid.UUID | None = None,
+        depth: int = 0,
+    ) -> None:
+        for order_index, activity in enumerate(activities):
+            node = self.outline.claim_node(activity.id)
+            if node is None:
+                x, y = self._free_spot(milestone_index, depth)
+                node = Node(
+                    id=uuid.uuid4(),
+                    map_id=self.map_id,
+                    kind=node_kinds.ACTIVITY,
+                    subtype=activity.subtype,
+                    position_x=x,
+                    position_y=y,
+                )
+                self.db.add(node)
+
+            node.label = activity.label
+            node.description = activity.description
+            node.participant = activity.participant
+            node.subtype = activity.subtype
+            node.linked_map_id = activity.linked_map_id
+            node.data = activity.data
+            # A child belongs to whatever milestone its parent does. Letting
+            # the two differ would put a step in one stage and the work it is
+            # part of in another, which the outline has no way to show.
+            node.milestone_id = milestone_id
+            node.parent_node_id = parent_id
+            node.order_index = order_index
+
+            if activity.local_id is not None:
+                self.activity_ids[activity.local_id] = node.id
+
+            self.row += 1
+            self.write_tree(
+                activity.children, milestone_id, milestone_index, node.id, depth + 1
+            )
+
+
+async def _lock_and_check_version(
+    db: AsyncSession, map_id: uuid.UUID, expected_version: int
+) -> ProcessMap:
+    process_map = await db.scalar(
+        select(ProcessMap).where(ProcessMap.id == map_id).with_for_update()
+    )
+    if process_map is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Process map not found")
+    if process_map.version != expected_version:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Stale outline: map is at version {process_map.version}, "
+            f"save carried version {expected_version}. Reload and reapply.",
+        )
+    return process_map
+
+
+async def _delete_dropped(db: AsyncSession, outline: _Outline) -> None:
+    """Remove the activities and milestones the payload left out.
+
+    Edges attached to a deleted activity go with it — an edge with one end
+    missing is not a diagram, it is a crash. Improvement areas fall back to map
+    level instead, because a flagged problem is worth more than its anchor.
+    """
+    dropped_nodes = [nid for nid in outline.nodes if nid not in outline.kept_nodes]
+    if dropped_nodes:
+        await db.execute(
+            delete(Edge).where(
+                Edge.source_node_id.in_(dropped_nodes)
+                | Edge.target_node_id.in_(dropped_nodes)
+            )
+        )
+        await db.execute(
+            update(ImprovementArea)
+            .where(ImprovementArea.node_id.in_(dropped_nodes))
+            .values(node_id=None)
+        )
+        # Children first: the FK cascades, but a cascade would also take
+        # children the payload kept, and those have already been re-parented.
+        await db.execute(delete(Node).where(Node.id.in_(dropped_nodes)))
+
+    dropped_milestones = [
+        mid for mid in outline.milestones if mid not in outline.kept_milestones
+    ]
+    if dropped_milestones:
+        await db.execute(delete(Milestone).where(Milestone.id.in_(dropped_milestones)))
+    await db.flush()
+
+
+async def save_discovery(
+    db: AsyncSession, map_id: uuid.UUID, payload: DiscoverySave
+) -> DiscoverySaveResult:
+    """Make the outline match the payload, atomically, bumping the version.
+
+    Returns the stored outline in full — it is small, and a client that has
+    stopped typing can simply adopt it — together with the ids assigned to
+    whatever the payload had only a ``local_id`` for, which is what a client
+    that is still typing uses instead.
+    """
+    process_map = await _lock_and_check_version(db, map_id, payload.version)
+
+    outline = _Outline(
+        await _activities(db, map_id), await _milestones(db, map_id)
+    )
+    writer = _Writer(db, map_id, outline)
+    milestone_ids: dict[str, uuid.UUID] = {}
+
+    for index, milestone_payload in enumerate(payload.milestones):
+        milestone = outline.claim_milestone(milestone_payload.id)
+        if milestone is None:
+            milestone = Milestone(id=uuid.uuid4(), map_id=map_id, name=milestone_payload.name)
+            db.add(milestone)
+        milestone.name = milestone_payload.name
+        milestone.color = milestone_payload.color
+        milestone.order_index = index
+        if milestone_payload.local_id is not None:
+            milestone_ids[milestone_payload.local_id] = milestone.id
+
+        writer.write_tree(milestone_payload.activities, milestone.id, index)
+
+    writer.write_tree(payload.unassigned, None, len(payload.milestones))
+
+    await db.flush()
+    await _delete_dropped(db, outline)
+
+    process_map.version += 1
+    await db.flush()
+    await db.refresh(process_map)
+
+    stored = await load_discovery(db, process_map)
+    return DiscoverySaveResult(
+        **stored.model_dump(),
+        milestone_ids=milestone_ids,
+        activity_ids=writer.activity_ids,
+    )

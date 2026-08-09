@@ -7,15 +7,19 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "sqlalchemy>=2.0.0",
+    "greenlet>=3.0.0",  # required by SQLAlchemy's async bridge
     "asyncpg>=0.30.0",
     "psycopg2-binary>=2.9.0",
     "alembic>=1.14.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
     "python-jose[cryptography]>=3.3.0",
-    "passlib[bcrypt]>=1.7.4",
+    "bcrypt>=4.1.0",  # used directly; passlib is unmaintained and breaks on bcrypt>=4.1
     "httpx>=0.28.0",
     "authlib>=1.4.0",
+    "itsdangerous>=2.0.0",  # OAuth state via Starlette SessionMiddleware
+    "email-validator>=2.0.0",
+    "python-multipart>=0.0.32",
 ]
 
 [project.optional-dependencies]
@@ -24,6 +28,7 @@ dev = [
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=6.0.0",
     "httpx>=0.28.0",
+    "python-dotenv>=1.0.0",  # tests load .env before importing app.config
 ]
 
 [build-system]
@@ -35,11 +40,20 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# The test database engine is session-scoped, so its connections must live on
+# the same event loop the tests run on.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
 
 [tool.coverage.run]
 source = ["app"]
 branch = true
+# SQLAlchemy's async bridge runs sync code inside greenlets. Without this,
+# coverage's tracer does not follow the switch and reports lines that plainly
+# executed as missed — which understated the total by about ten points and
+# would eventually have someone writing tests for code already covered.
+concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
 fail_under = 80

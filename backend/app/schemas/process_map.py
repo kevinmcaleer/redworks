@@ -1,0 +1,48 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.schemas.common import ORMModel
+
+MapStatus = Literal["draft", "published", "archived"]
+
+
+class ProcessMapCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+    team_id: uuid.UUID | None = None
+    parent_map_id: uuid.UUID | None = None
+
+
+class ProcessMapUpdate(BaseModel):
+    """Every field optional — only what is supplied is changed."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = None
+    status: MapStatus | None = None
+    show_numbering: bool | None = None
+    team_id: uuid.UUID | None = None
+    parent_map_id: uuid.UUID | None = None
+
+
+class ProcessMapRead(ORMModel):
+    id: uuid.UUID
+    organization_id: uuid.UUID
+    team_id: uuid.UUID | None
+    parent_map_id: uuid.UUID | None
+    created_by: uuid.UUID
+    name: str
+    description: str | None
+    version: int
+    status: str
+    # Null until Create Diagram has run. The Discovery Map view checks it
+    # before offering the button, and it marks the point after which outline
+    # edits stop propagating on their own.
+    diagram_generated_at: datetime | None
+    # Whether activity numbers are drawn. Per blueprint, not per user: two
+    # people discussing "step 4" need to be looking at the same thing.
+    show_numbering: bool
+    created_at: datetime
+    updated_at: datetime

@@ -1,32 +1,100 @@
-import { Outlet } from 'react-router-dom';
-import { Container, Navbar, Nav, NavDropdown } from 'react-bootstrap';
+import { useState } from 'react';
+import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Alert, Button, Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
+import { authApi } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
+
+function VerificationBanner() {
+  const { user, isVerified } = useAuth();
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+
+  if (!user || isVerified) return null;
+
+  const resend = async () => {
+    setState('sending');
+    try {
+      await authApi.resendVerification();
+      setState('sent');
+    } catch {
+      setState('failed');
+    }
+  };
+
+  return (
+    <Alert variant="warning" className="mb-0 rounded-0 d-flex align-items-center gap-3">
+      <div className="flex-grow-1">
+        <strong>Confirm your email address.</strong> We sent a link to{' '}
+        {user.email}. Until you confirm it you can look around but not make
+        changes.
+      </div>
+      {state === 'sent' ? (
+        <span className="text-success fw-bold">Link sent</span>
+      ) : (
+        <Button
+          variant="warning"
+          size="sm"
+          onClick={() => void resend()}
+          disabled={state === 'sending'}
+        >
+          {state === 'failed' ? 'Try again' : 'Resend link'}
+        </Button>
+      )}
+    </Alert>
+  );
+}
 
 function Layout() {
+  const navigate = useNavigate();
+  const { user, isAdmin, signOut } = useAuth();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/login', { replace: true });
+  };
+
   return (
     <div className="layout">
       <Navbar bg="dark" variant="dark" expand="lg">
         <Container fluid>
-          <Navbar.Brand href="/">Redworks</Navbar.Brand>
+          <Navbar.Brand as={Link} to="/">
+            Redworks
+          </Navbar.Brand>
           <Navbar.Toggle aria-controls="main-navbar" />
           <Navbar.Collapse id="main-navbar">
             <Nav className="me-auto">
-              <Nav.Link href="/">Home</Nav.Link>
-              <NavDropdown title="Maps" id="maps-dropdown">
-                <NavDropdown.Item href="/maps/new">New Map</NavDropdown.Item>
-                <NavDropdown.Divider />
-                <NavDropdown.Item href="/">All Maps</NavDropdown.Item>
-              </NavDropdown>
+              <Nav.Link as={Link} to="/">
+                Home
+              </Nav.Link>
+              {isAdmin && (
+                <Nav.Link as={Link} to="/admin">
+                  Organization
+                </Nav.Link>
+              )}
             </Nav>
             <Nav>
-              <NavDropdown title="Account" id="account-dropdown" align="end">
-                <NavDropdown.Item href="/settings">Settings</NavDropdown.Item>
+              <NavDropdown
+                title={user?.display_name || user?.email || 'Account'}
+                id="account-dropdown"
+                align="end"
+              >
+                <NavDropdown.ItemText className="text-muted small">
+                  {user?.email}
+                  {user?.organization_name && (
+                    <div>
+                      {user.organization_name} · {user.role}
+                    </div>
+                  )}
+                </NavDropdown.ItemText>
                 <NavDropdown.Divider />
-                <NavDropdown.Item href="/login">Logout</NavDropdown.Item>
+                <NavDropdown.Item onClick={() => void handleSignOut()}>
+                  Sign out
+                </NavDropdown.Item>
               </NavDropdown>
             </Nav>
           </Navbar.Collapse>
         </Container>
       </Navbar>
+      <VerificationBanner />
       <Outlet />
     </div>
   );

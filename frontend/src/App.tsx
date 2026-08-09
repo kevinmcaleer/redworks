@@ -1,21 +1,55 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './App.css';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from './hooks/AuthProvider';
 import Layout from './components/Layout';
+import RequireAuth from './components/RequireAuth';
+import RequireAdmin from './components/RequireAdmin';
 import Home from './pages/Home';
-import MapEditor from './pages/MapEditor';
+import Blueprint from './pages/Blueprint';
 import Login from './pages/Login';
+import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
+import VerifyEmail from './pages/VerifyEmail';
+import Admin from './pages/Admin';
+import AcceptInvite from './pages/AcceptInvite';
+import NotFound from './pages/NotFound';
 
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/" element={<Layout />}>
-          <Route index element={<Home />} />
-          <Route path="maps/:mapId" element={<MapEditor />} />
-        </Route>
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          {/* Reachable without a session. */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          {/* Verification is opened from an email, possibly while signed out. */}
+          <Route path="/verify-email" element={<VerifyEmail />} />
+          {/* Opened from an invitation email, possibly before signing up. */}
+          <Route path="/accept-invite" element={<AcceptInvite />} />
+
+          <Route element={<RequireAuth />}>
+            <Route path="/" element={<Layout />}>
+              <Route index element={<Home />} />
+              {/* A blueprint is three views of one process. Without a view in
+                  the address the Discovery Map opens, because capture comes
+                  before drawing. */}
+              <Route path="maps/:mapId" element={<Blueprint />} />
+              <Route path="maps/:mapId/:view" element={<Blueprint />} />
+              <Route element={<RequireAdmin />}>
+                <Route path="admin" element={<Admin />} />
+              </Route>
+            </Route>
+          </Route>
+
+          {/* Outside RequireAuth: a wrong address is not a reason to demand a
+              session first. */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

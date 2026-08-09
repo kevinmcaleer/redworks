@@ -1,0 +1,116 @@
+# Redworks - Task Plan
+
+## Phase 1: Project Foundation
+- [x] Set up project structure (frontend/backend directories)
+- [x] Initialize FastAPI backend with uv virtual environment
+- [x] Initialize React frontend with React Flow
+- [x] Set up Alembic for database migrations
+- [x] Create initial database schema (users, orgs, teams, process_maps)
+- [x] Configure environment variables (.env template)
+- [x] Set up logging configuration
+
+## Phase 2: Authentication & Authorization
+- [x] Implement JWT authentication (httpOnly cookies + CSRF, rotating refresh)
+- [x] Implement OAuth integration (Google/Microsoft)
+- [x] Create user registration/login endpoints
+- [x] Email verification, password reset, brute-force lockout
+- [x] Create organization management, invitations and the admin page
+- [ ] Team management — Roadmap 14 (#34), alongside spaces
+- [x] Implement role-based access control (editor / contributor / viewer + admin)
+- [x] Write auth tests (80%+ coverage) — 207 backend tests, 96%
+
+## Phase 3: Process Map Core
+- [x] Create process_maps CRUD endpoints
+- [x] Create nodes CRUD endpoints
+- [x] Create edges CRUD endpoints
+- [x] Create swimlanes CRUD endpoints
+- [x] Bulk canvas save with optimistic concurrency (409 on stale version)
+- [x] Server-side Mermaid export endpoint
+- [x] Implement map hierarchy (parent/child linking) — #29
+- [x] Write API tests (80%+ coverage) — 123 tests, 99% backend coverage
+
+## Phase 4: Frontend - Canvas Editor
+- [x] Set up React Flow canvas component
+- [x] Create BPMN node types (the full curated set — five tasks, three
+      gateways, the limited event subset with boundary events)
+- [x] Implement swimlane rendering (bands; full grid in #26)
+- [x] Implement drag-drop node creation
+- [x] Implement edge connections
+- [x] Save/load map state to API (debounced, with 409 conflict recovery)
+- [x] Implement subprocess linking (drill-down navigation) — #29
+
+## Phase 5: Frontend - Mermaid Pane
+- [x] Create collapsible code editor panel
+- [x] Implement canvas-to-mermaid conversion
+- [x] Live sync on canvas changes
+- [x] Render the diagram, not just the source (toggle between the two)
+- [x] Copy-to-clipboard functionality
+
+## Phase 6: Frontend - UI/UX
+- [x] Set up Bootstrap (React-Bootstrap)
+- [x] Create layout (navbar, sidebar, main canvas)
+- [x] User login/registration pages (real, plus reset and verification)
+- [x] Organization management UI (admin page)
+- [x] Process map listing and navigation
+- [ ] Map hierarchy visualization
+
+## Phase 7: Testing & Deployment
+- [x] Set up backend test suite (pytest, hermetic settings via tests/conftest.py)
+- [x] Set up frontend test suite (vitest + testing-library, jsdom)
+- [x] Ensure 80%+ code coverage — backend 99%, frontend 89% (issue #4)
+- [ ] Set up CI/CD pipeline
+- [x] Document deployment steps in deployment_tasks.md (issue #19)
+- [x] Production environment configuration (docker compose, Caddy TLS, backups)
+
+## Code review fixes (2026-08-02)
+
+Full findings tracked as GitHub issues #2-#20, indexed by epic #1.
+
+- [x] #2 Fix `AmbiguousForeignKeysError` on `ProcessMap.nodes`
+- [x] #6 Keep custom labels on start/end nodes in Mermaid export
+- [x] #7 Escape pipes, quotes and newlines in Mermaid labels
+- [x] #8 Use `screenToFlowPosition` for drag-drop placement
+- [x] #3 Replace `pass` stubs with real endpoints
+- [x] #9 Use `server_default` in migrations (migration 002)
+- [x] #10 Move timestamps to `timestamptz` (migration 002)
+- [x] #11 `get_db` transaction management
+- [x] #12 Pydantic v2 `SettingsConfigDict`
+- [x] #13 Populate `models/__init__.py`
+- [x] #14 Model imports under `TYPE_CHECKING`
+- [x] #15 No trailing-slash 307s (`redirect_slashes=False`)
+- [x] #20 `.sql` file convention (`backend/app/sql/`)
+- [x] #4 80% coverage — backend 99%, frontend 89%
+- [x] #5 Wire the frontend to the API
+- [x] #17 eslint clean, and lint now runs as part of `npm test`
+- [x] #18 Mermaid pane renders a diagram with a source toggle
+- [x] #16 JWT storage decision — httpOnly cookies + double-submit CSRF
+- [x] #19 deployment_tasks documentation, with containerisation and backups
+
+## Blueworks-parity roadmap (2026-08-02)
+
+North star: feature parity with IBM Blueworks Live. The full roadmap lives as
+19 sequenced sub-issues of epic #1 (issues #21-#39), built from a sourced
+98-feature survey of Blueworks Live and adversarially reviewed for
+completeness and deliverability. Issues #2-#20 are nested under the chunk
+that absorbs them (#21: backend, #22: frontend, #23: auth, #24: orgs/deploy).
+
+Phases (each issue carries full scope, schema changes and acceptance criteria):
+
+- [x] #21 Real backend: API, hygiene & tests
+- [x] #22 Wired frontend: persistent canvas end-to-end
+- [x] #23 Auth: accounts, sessions, OAuth & recovery
+- [x] #24 Organizations, roles, admin & deployment
+- [x] #25 Discovery Map & the three-view blueprint shell
+- [x] #26 Create Diagram: generation, constrained auto-layout & undo
+- [x] #27 Full BPMN vocabulary: task types, gateways, events, loop markers
+- [x] #28 Power editing: numbering, notes, copy/paste, docking, tidy-ups
+- [x] #29 Process hierarchy: subprocesses, linked processes and drill-down
+- [x] #30 Element details: properties, problems, documentation, attachments
+- [ ] #31-#33 Documentation & lifecycle: glossary, versioning/publishing,
+      analysis & playbacks
+- [ ] #34-#36 Scale & multiplayer: spaces/Library, collaboration, real-time
+- [ ] #37-#39 Interchange & decisions: Word/PDF/Excel exports, BPMN 2.0
+      round-trip, decision artifacts
+
+Post-parity backlog (Visio import, policies, Where Used, approval workflow,
+AI features, etc.) is recorded in epic #1 with deferral reasons.

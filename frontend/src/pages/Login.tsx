@@ -1,21 +1,39 @@
 import { useState } from 'react';
-import { Container, Row, Col, Card, Form, Button } from 'react-bootstrap';
-import { useNavigate } from 'react-router-dom';
+import { Alert, Button, Card, Col, Container, Form, Row } from 'react-bootstrap';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { authApi } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
 
 function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const { signIn } = useAuth();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  // An OAuth round trip reports failure by sending the browser back here.
+  const [error, setError] = useState<string | null>(searchParams.get('error'));
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    // TODO: Implement actual login
-    navigate('/');
+  const destination = (location.state as { from?: string } | null)?.from ?? '/';
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      await signIn(email, password);
+      navigate(destination, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sign in');
+      setSubmitting(false);
+    }
   };
 
-  const handleOAuthLogin = (provider: string) => {
-    // TODO: Implement OAuth login
-    console.log(`OAuth login with ${provider}`);
+  const startOAuth = (provider: 'google' | 'microsoft') => {
+    // A full navigation, not fetch: the provider renders its own consent page.
+    window.location.href = authApi.oauthUrl(provider);
   };
 
   return (
@@ -25,6 +43,13 @@ function Login() {
           <Card>
             <Card.Body>
               <h2 className="text-center mb-4">Redworks</h2>
+
+              {error && (
+                <Alert variant="danger" dismissible onClose={() => setError(null)}>
+                  {error}
+                </Alert>
+              )}
+
               <Form onSubmit={handleSubmit}>
                 <Form.Group className="mb-3" controlId="email">
                   <Form.Label>Email</Form.Label>
@@ -32,6 +57,7 @@ function Login() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="username"
                     required
                   />
                 </Form.Group>
@@ -41,33 +67,37 @@ function Login() {
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
                     required
                   />
                 </Form.Group>
-                <Button variant="primary" type="submit" className="w-100 mb-3">
-                  Sign In
+                <Button
+                  variant="primary"
+                  type="submit"
+                  className="w-100 mb-3"
+                  disabled={submitting}
+                >
+                  {submitting ? 'Signing in…' : 'Sign In'}
                 </Button>
               </Form>
+
+              <div className="text-center mb-3">
+                <Link to="/forgot-password">Forgotten your password?</Link>
+              </div>
 
               <hr />
 
               <div className="d-grid gap-2">
-                <Button
-                  variant="outline-dark"
-                  onClick={() => handleOAuthLogin('google')}
-                >
+                <Button variant="outline-dark" onClick={() => startOAuth('google')}>
                   Sign in with Google
                 </Button>
-                <Button
-                  variant="outline-dark"
-                  onClick={() => handleOAuthLogin('microsoft')}
-                >
+                <Button variant="outline-dark" onClick={() => startOAuth('microsoft')}>
                   Sign in with Microsoft
                 </Button>
               </div>
 
               <p className="text-center mt-3 mb-0">
-                <a href="/register">Create an account</a>
+                <Link to="/register">Create an account</Link>
               </p>
             </Card.Body>
           </Card>

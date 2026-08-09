@@ -1,25 +1,134 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
-async function request<T>(
-  endpoint: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const token = localStorage.getItem('token');
+/**
+ * An HTTP error carrying its status, so callers can distinguish a stale-save
+ * conflict (409) from a genuine failure without parsing the message.
+ */
+export class ApiError extends Error {
+  readonly status: number;
 
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-    ...(token && { Authorization: `Bearer ${token}` }),
-    ...options.headers,
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+
+  get isConflict(): boolean {
+    return this.status === 409;
+  }
+
+  get isNotFound(): boolean {
+    return this.status === 404;
+  }
+
+  get isUnauthenticated(): boolean {
+    return this.status === 401;
+  }
+
+  /** The session is fine, but this account may not do that (unverified, wrong org). */
+  get isForbidden(): boolean {
+    return this.status === 403;
+  }
+}
+
+const CSRF_COOKIE = 'redworks_csrf';
+const CSRF_HEADER = 'X-CSRF-Token';
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Read the CSRF cookie.
+ *
+ * Session tokens live in httpOnly cookies the browser sends automatically and
+ * JavaScript cannot read (issue #16). This one is deliberately readable — the
+ * server checks that a mutating request echoes it in a header, which a page on
+ * another origin cannot do because it cannot read our cookies.
+ */
+export function readCsrfToken(): string | null {
+  // Guarded so the client is usable outside a browser (tests, SSR).
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp(`(?:^|; )${CSRF_COOKIE}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+interface ValidationIssue {
+  loc?: (string | number)[];
+  msg?: string;
+}
+
+/**
+ * Turn an error body into something worth showing a user.
+ *
+ * FastAPI answers a validation failure with `detail` as a *list* of field
+ * issues, not a string. Interpolating that straight into a message produces
+ * "[object Object]", so each issue is rendered with the field it came from.
+ */
+export function formatErrorDetail(detail: unknown, status: number): string {
+  if (typeof detail === 'string' && detail) return detail;
+
+  if (Array.isArray(detail)) {
+    const parts = (detail as ValidationIssue[])
+      .map((issue) => {
+        const message = issue.msg ?? 'is invalid';
+        // loc is like ["body", "email"]; the field name is the last entry.
+        const field = issue.loc?.filter((p) => p !== 'body').pop();
+        return field ? `${String(field)}: ${message}` : message;
+      })
+      .filter(Boolean);
+    if (parts.length) return parts.join('; ');
+  }
+
+  return `Request failed (${status})`;
+}
+
+/** Notified when the server says the session is gone, so the app can react once. */
+type UnauthenticatedHandler = () => void;
+let onUnauthenticated: UnauthenticatedHandler | null = null;
+
+export function setUnauthenticatedHandler(handler: UnauthenticatedHandler | null): void {
+  onUnauthenticated = handler;
+}
+
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase();
+
+  const headers: Record<string, string> = {
+    // A multipart body carries its own content type, including a boundary the
+    // browser generates — setting it here would produce a body the server
+    // cannot parse.
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(options.headers as Record<string, string> | undefined),
   };
+
+  if (!SAFE_METHODS.has(method)) {
+    const csrf = readCsrfToken();
+    if (csrf) headers[CSRF_HEADER] = csrf;
+  }
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
     headers,
+    // Session cookies are httpOnly, so they only travel if the request opts in.
+    credentials: 'include',
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || 'An error occurred');
+    const body = await response.json().catch(() => ({}));
+    const error = new ApiError(
+      response.status,
+      formatErrorDetail(body.detail, response.status)
+    );
+
+    // Let the app clear its user and redirect once, rather than every caller
+    // having to recognise a dead session.
+    if (error.isUnauthenticated && !endpoint.startsWith('/auth/')) {
+      onUnauthenticated?.();
+    }
+    throw error;
+  }
+
+  // 204 No Content has no body to parse.
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return response.json();
@@ -29,96 +138,630 @@ export const api = {
   get: <T>(endpoint: string) => request<T>(endpoint),
 
   post: <T>(endpoint: string, data: unknown) =>
-    request<T>(endpoint, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+    request<T>(endpoint, { method: 'POST', body: JSON.stringify(data) }),
 
   put: <T>(endpoint: string, data: unknown) =>
-    request<T>(endpoint, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
+    request<T>(endpoint, { method: 'PUT', body: JSON.stringify(data) }),
 
-  delete: <T>(endpoint: string) =>
-    request<T>(endpoint, { method: 'DELETE' }),
+  delete: <T>(endpoint: string) => request<T>(endpoint, { method: 'DELETE' }),
+
+  /** A file, as multipart. Everything else about a request is unchanged. */
+  upload: <T>(endpoint: string, form: FormData) =>
+    request<T>(endpoint, { method: 'POST', body: form }),
 };
 
-// Auth API
-export const authApi = {
-  login: (email: string, password: string) =>
-    api.post<{ access_token: string }>('/auth/login', { email, password }),
+// ------------------------------------------------------------------- types
+// These mirror the Pydantic models in backend/app/schemas. Field names are
+// snake_case because they cross the wire unchanged.
 
-  register: (email: string, password: string, displayName: string) =>
-    api.post<{ access_token: string }>('/auth/register', {
-      email,
-      password,
-      display_name: displayName,
-    }),
+export type MapStatus = 'draft' | 'published' | 'archived';
 
-  refresh: () => api.post<{ access_token: string }>('/auth/refresh', {}),
-};
-
-// Process Maps API
-export const mapsApi = {
-  list: () => api.get<ProcessMap[]>('/maps'),
-  get: (id: string) => api.get<ProcessMapDetail>(`/maps/${id}`),
-  create: (data: CreateMapRequest) => api.post<ProcessMap>('/maps', data),
-  update: (id: string, data: UpdateMapRequest) => api.put<ProcessMap>(`/maps/${id}`, data),
-  delete: (id: string) => api.delete(`/maps/${id}`),
-};
-
-// Types
 export interface ProcessMap {
   id: string;
+  organization_id: string;
+  team_id: string | null;
+  parent_map_id: string | null;
+  created_by: string;
   name: string;
-  description?: string;
-  status: 'draft' | 'published' | 'archived';
+  description: string | null;
+  version: number;
+  status: MapStatus;
+  /** Null until Create Diagram has run. */
+  diagram_generated_at: string | null;
+  /** Whether activity numbers are drawn. Per blueprint, not per user. */
+  show_numbering: boolean;
   created_at: string;
   updated_at: string;
 }
 
-export interface ProcessMapDetail extends ProcessMap {
-  nodes: MapNode[];
-  edges: MapEdge[];
-  swimlanes: Swimlane[];
-}
+/**
+ * What a node is, in two parts.
+ *
+ * `kind` is the BPMN category — three of them, and there will not be more.
+ * `subtype` is the flavour within it and is the half that grows as the rest of
+ * the vocabulary arrives. Mirrors `backend/app/models/node_kinds.py`.
+ */
+export type NodeKind = 'activity' | 'gateway' | 'event' | 'annotation';
+
+export const NODE_SUBTYPES: Record<NodeKind, readonly string[]> = {
+  activity: ['normal', 'decision', 'user', 'service', 'robot', 'subprocess'],
+  gateway: ['exclusive', 'parallel', 'inclusive'],
+  event: [
+    'start_normal',
+    'start_message',
+    'start_timer',
+    'end_normal',
+    'end_message',
+    'end_error',
+    'intermediate_message',
+    'intermediate_timer',
+    'boundary_message',
+    'boundary_timer',
+    'boundary_error',
+  ],
+  annotation: ['text'],
+};
 
 export interface MapNode {
   id: string;
-  type: string;
-  label: string;
+  map_id: string;
+  swimlane_id: string | null;
+  milestone_id: string | null;
+  parent_node_id: string | null;
+  /** The activity a boundary event sits on. */
+  attached_to_node_id: string | null;
+  linked_map_id: string | null;
+  /** How many problems are recorded against it, so the canvas can mark it. */
+  problem_count?: number;
+  documentation?: string | null;
+  kind: NodeKind;
+  subtype: string;
+  label: string | null;
+  description: string | null;
+  /** Who does the work. Drives which lane the node belongs in. */
+  participant: string | null;
+  /** A number the modeller chose, overriding the one derived from flow order. */
+  custom_number: string | null;
   position_x: number;
   position_y: number;
-  swimlane_id?: string;
+  width: number | null;
+  height: number | null;
+  order_index: number;
+  /** Held where the user put it; Reset Layout leaves it alone. */
+  pinned: boolean;
   data: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Milestone {
+  id: string;
+  map_id: string;
+  name: string;
+  color: string | null;
+  order_index: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface MapEdge {
   id: string;
+  map_id: string;
   source_node_id: string;
   target_node_id: string;
-  label?: string;
+  label: string | null;
   edge_type: string;
+  waypoints: unknown[];
+  /** Which point on each element the line docks to. */
+  source_handle: string | null;
+  target_handle: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Swimlane {
   id: string;
+  map_id: string;
   name: string;
-  role?: string;
-  color?: string;
+  role: string | null;
+  color: string | null;
   order_index: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * The dimensions auto-layout works in, sent by the server rather than
+ * duplicated here. The editor snaps to the same grid the server lays out on,
+ * and two copies of these numbers would eventually disagree by a few pixels in
+ * a way nobody would think to test.
+ */
+export interface GridGeometry {
+  column_width: number;
+  lane_height: number;
+  node_width: number;
+  node_height: number;
+  stack_spacing: number;
+  event_size: number;
+}
+
+export interface Canvas {
+  map_id: string;
+  version: number;
+  grid: GridGeometry;
+  swimlanes: Swimlane[];
+  milestones: Milestone[];
+  nodes: MapNode[];
+  edges: MapEdge[];
 }
 
 export interface CreateMapRequest {
   name: string;
-  description?: string;
-  organization_id: string;
-  team_id?: string;
+  description?: string | null;
+  team_id?: string | null;
+  parent_map_id?: string | null;
 }
 
 export interface UpdateMapRequest {
   name?: string;
-  description?: string;
-  status?: 'draft' | 'published' | 'archived';
+  description?: string | null;
+  status?: MapStatus;
+  show_numbering?: boolean;
 }
+
+// A save says what the map *is*: anything left out is deleted. Elements carry
+// their current id as `local_id` — the persisted one for anything loaded, an
+// invented string for anything just created — and the server matches on that,
+// so ids survive a save. Edges and lane assignments reference the same ids.
+
+export interface CanvasSaveNode {
+  local_id: string;
+  kind: NodeKind;
+  subtype: string;
+  label?: string | null;
+  description?: string | null;
+  participant?: string | null;
+  custom_number?: string | null;
+  position_x: number;
+  position_y: number;
+  width?: number | null;
+  height?: number | null;
+  order_index?: number;
+  pinned?: boolean;
+  swimlane_local_id?: string | null;
+  milestone_local_id?: string | null;
+  parent_local_id?: string | null;
+  attached_to_local_id?: string | null;
+  linked_map_id?: string | null;
+  data?: Record<string, unknown>;
+}
+
+export interface CanvasSaveEdge {
+  local_id: string;
+  source_local_id: string;
+  target_local_id: string;
+  label?: string | null;
+  edge_type?: string;
+  waypoints?: unknown[];
+  source_handle?: string | null;
+  target_handle?: string | null;
+}
+
+export interface CanvasSaveSwimlane {
+  local_id: string;
+  name: string;
+  role?: string | null;
+  color?: string | null;
+  order_index?: number;
+}
+
+export interface CanvasSaveMilestone {
+  local_id: string;
+  name: string;
+  color?: string | null;
+  order_index?: number;
+}
+
+export interface CanvasSaveRequest {
+  version: number;
+  swimlanes: CanvasSaveSwimlane[];
+  milestones?: CanvasSaveMilestone[];
+  nodes: CanvasSaveNode[];
+  edges: CanvasSaveEdge[];
+}
+
+export interface CanvasSaveResult {
+  map_id: string;
+  version: number;
+  swimlane_ids: Record<string, string>;
+  milestone_ids: Record<string, string>;
+  node_ids: Record<string, string>;
+  edge_ids: Record<string, string>;
+}
+
+// ----------------------------------------------------------- discovery map
+
+// The same activities the diagram holds, seen as an outline. `id` absent means
+// new; present means "this existing activity, moved and relabelled", which is
+// how a save keeps the diagram positions and edges the outline knows nothing
+// about. Order is positional — the server reads it from the array.
+
+export interface DiscoveryActivity {
+  id?: string | null;
+  /** Who does the work. Captured here, read by Create Diagram. */
+  participant?: string | null;
+  /**
+   * The editor's own handle, kept for the activity's whole life and echoed
+   * back in the save result. It is what lets a client still being typed into
+   * learn the id of something it just captured without adopting the server's
+   * whole answer — which would undo the keystroke that landed mid-save.
+   */
+  local_id: string;
+  label: string;
+  description?: string | null;
+  subtype?: string;
+  linked_map_id?: string | null;
+  data?: Record<string, unknown>;
+  children: DiscoveryActivity[];
+}
+
+export interface DiscoveryMilestone {
+  id?: string | null;
+  local_id: string;
+  name: string;
+  color?: string | null;
+  activities: DiscoveryActivity[];
+}
+
+export interface Discovery {
+  map_id: string;
+  version: number;
+  milestones: DiscoveryMilestone[];
+  /** Activities in no milestone — usually ones added on the diagram. */
+  unassigned: DiscoveryActivity[];
+}
+
+export interface DiscoverySaveRequest {
+  version: number;
+  milestones: DiscoveryMilestone[];
+  unassigned: DiscoveryActivity[];
+}
+
+export interface DiscoverySaveResult extends Discovery {
+  milestone_ids: Record<string, string>;
+  activity_ids: Record<string, string>;
+}
+
+// --------------------------------------------------------------------- api
+
+export type MapView = 'discovery' | 'diagram' | 'documentation';
+
+/**
+ * What can be documented. All three answer the same questions, which is why
+ * the dialog does not care which it has.
+ */
+export type TargetKind = 'node' | 'milestone' | 'map';
+
+export interface PropertyDefinition {
+  id: string;
+  key: string;
+  label: string;
+  /** text | text_list | number | duration | date | choice */
+  value_type: string;
+  group_name: string;
+  help_text: string | null;
+  order_index: number;
+}
+
+export interface Problem {
+  id: string;
+  title: string;
+  description: string | null;
+  /** How bad it is when it happens. */
+  severity: string | null;
+  /** How often it happens. Two questions, because they have two answers. */
+  frequency: string | null;
+  priority: string;
+  status: string;
+}
+
+export interface ProblemCreate {
+  title: string;
+  description?: string | null;
+  severity?: string | null;
+  frequency?: string | null;
+}
+
+export interface AttachmentSummary {
+  id: string;
+  kind: 'file' | 'link';
+  name: string;
+  url: string | null;
+  content_type: string | null;
+  size_bytes: number | null;
+  /** True when it arrived by being pasted into the documentation editor. */
+  embedded: boolean;
+}
+
+export interface LinkCreate {
+  name: string;
+  url: string;
+}
+
+export interface ElementDetails {
+  target_kind: TargetKind;
+  target_id: string;
+  name: string;
+  /** Keyed by property key; a list property holds a list. */
+  properties: Record<string, unknown>;
+  /** Work plus wait, in minutes. Derived by the server, never stored. */
+  cycle_time: number | null;
+  documentation: string | null;
+  problems: Problem[];
+  attachments: AttachmentSummary[];
+}
+
+export interface DetailsUpdate {
+  properties?: Record<string, unknown>;
+  documentation?: string | null;
+}
+
+export interface AttachmentQuota {
+  used_bytes: number;
+  limit_bytes: number;
+  remaining_bytes: number;
+}
+
+export const mapsApi = {
+  list: () => api.get<ProcessMap[]>('/maps'),
+  get: (id: string) => api.get<ProcessMap>(`/maps/${id}`),
+  create: (data: CreateMapRequest) => api.post<ProcessMap>('/maps', data),
+  update: (id: string, data: UpdateMapRequest) => api.put<ProcessMap>(`/maps/${id}`, data),
+  delete: (id: string) => api.delete<void>(`/maps/${id}`),
+
+  getCanvas: (id: string) => api.get<Canvas>(`/maps/${id}/canvas`),
+  saveCanvas: (id: string, data: CanvasSaveRequest) =>
+    api.put<CanvasSaveResult>(`/maps/${id}/canvas`, data),
+
+  /** Build the diagram from the outline. Deliberate: it rewrites layout. */
+  createDiagram: (id: string) => api.post<ProcessMap>(`/maps/${id}/diagram`, {}),
+  /** Put everything back where auto-layout says, except what is pinned. */
+  resetLayout: (id: string) => api.post<ProcessMap>(`/maps/${id}/layout`, {}),
+
+  getDiscovery: (id: string) => api.get<Discovery>(`/maps/${id}/discovery`),
+  saveDiscovery: (id: string, data: DiscoverySaveRequest) =>
+    api.put<DiscoverySaveResult>(`/maps/${id}/discovery`, data),
+
+  getMermaid: (id: string, view: 'diagram' | 'discovery' = 'diagram') =>
+    api.get<{ mermaid: string }>(`/maps/${id}/mermaid?view=${view}`),
+
+  // ------------------------------------------------------------- details
+  // An activity, a milestone and a process are asked the same questions, so
+  // every call here takes the target kind rather than there being three sets.
+
+  getDetails: (mapId: string, kind: TargetKind, targetId: string) =>
+    api.get<ElementDetails>(`/maps/${mapId}/details/${kind}/${targetId}`),
+
+  saveDetails: (mapId: string, kind: TargetKind, targetId: string, data: DetailsUpdate) =>
+    api.put<ElementDetails>(`/maps/${mapId}/details/${kind}/${targetId}`, data),
+
+  addProblem: (mapId: string, kind: TargetKind, targetId: string, data: ProblemCreate) =>
+    api.post<Problem>(`/maps/${mapId}/details/${kind}/${targetId}/problems`, data),
+
+  updateProblem: (mapId: string, problemId: string, data: Partial<Problem>) =>
+    api.put<Problem>(`/maps/${mapId}/problems/${problemId}`, data),
+
+  deleteProblem: (mapId: string, problemId: string) =>
+    api.delete<void>(`/maps/${mapId}/problems/${problemId}`),
+
+  addLink: (mapId: string, kind: TargetKind, targetId: string, data: LinkCreate) =>
+    api.post<AttachmentSummary>(`/maps/${mapId}/details/${kind}/${targetId}/links`, data),
+
+  uploadAttachment: (
+    mapId: string,
+    kind: TargetKind,
+    targetId: string,
+    file: File,
+    embedded = false
+  ) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('embedded', String(embedded));
+    return api.upload<AttachmentSummary>(
+      `/maps/${mapId}/details/${kind}/${targetId}/attachments`,
+      form
+    );
+  },
+
+  deleteAttachment: (mapId: string, attachmentId: string) =>
+    api.delete<void>(`/maps/${mapId}/attachments/${attachmentId}`),
+
+  /** Where an uploaded file is served from — used by <img> as well as links. */
+  attachmentUrl: (mapId: string, attachmentId: string) =>
+    `${API_BASE_URL}/maps/${mapId}/attachments/${attachmentId}/content`,
+
+  getQuota: (mapId: string) => api.get<AttachmentQuota>(`/maps/${mapId}/attachments/quota`),
+
+  propertyDefinitions: () => api.get<PropertyDefinition[]>('/property-definitions'),
+
+  /**
+   * Fold a contiguous run of work into one subprocess.
+   *
+   * Server-side because it rewrites nesting and the flow lines around the
+   * selection in one transaction; doing it on the canvas and saving after
+   * would leave a half-converted map if the save were refused.
+   */
+  convertToSubprocess: (id: string, nodeIds: string[], label?: string) =>
+    api.post<MapNode>(`/maps/${id}/subprocess`, {
+      node_ids: nodeIds,
+      ...(label ? { label } : {}),
+    }),
+
+  /** Which steps in other blueprints call this one. */
+  getCallers: (id: string) => api.get<Caller[]>(`/maps/${id}/callers`),
+};
+
+export interface Caller {
+  map_id: string;
+  map_name: string;
+  node_id: string;
+  node_label: string | null;
+}
+
+// ---------------------------------------------------------------- auth
+
+export interface CurrentUser {
+  id: string;
+  email: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_active: boolean;
+  email_verified_at: string | null;
+  created_at: string;
+  // The caller's standing in their organization, so the UI can decide what to
+  // offer rather than letting someone click into a 403.
+  organization_id: string | null;
+  organization_name: string | null;
+  role: string | null;
+  is_admin: boolean;
+}
+
+export interface AuthResponse {
+  user: CurrentUser;
+  csrf_token: string;
+  email_verified: boolean;
+}
+
+export interface MessageResponse {
+  message: string;
+}
+
+export const authApi = {
+  me: () => api.get<CurrentUser>('/auth/me'),
+
+  register: (email: string, password: string, displayName?: string) =>
+    api.post<AuthResponse>('/auth/register', {
+      email,
+      password,
+      display_name: displayName || null,
+    }),
+
+  login: (email: string, password: string) =>
+    api.post<AuthResponse>('/auth/login', { email, password }),
+
+  logout: () => api.post<MessageResponse>('/auth/logout', {}),
+
+  refresh: () => api.post<AuthResponse>('/auth/refresh', {}),
+
+  verifyEmail: (token: string) =>
+    api.post<MessageResponse>('/auth/verify-email', { token }),
+
+  resendVerification: () =>
+    api.post<MessageResponse>('/auth/resend-verification', {}),
+
+  forgotPassword: (email: string) =>
+    api.post<MessageResponse>('/auth/forgot-password', { email }),
+
+  resetPassword: (token: string, password: string) =>
+    api.post<MessageResponse>('/auth/reset-password', { token, password }),
+
+  /** Full-page navigation: the provider will not render inside fetch. */
+  oauthUrl: (provider: 'google' | 'microsoft') =>
+    `${API_BASE_URL}/auth/oauth/${provider}`,
+};
+
+export const usersApi = {
+  me: () => api.get<CurrentUser>('/users/me'),
+  update: (data: { display_name?: string | null; avatar_url?: string | null }) =>
+    api.put<CurrentUser>('/users/me', data),
+};
+
+// -------------------------------------------------------- organizations
+
+export type Role = 'editor' | 'contributor' | 'viewer';
+
+/** Mirrors app/models/roles.py — least to most capable. */
+export const ROLE_RANK: Record<Role, number> = {
+  viewer: 0,
+  contributor: 1,
+  editor: 2,
+};
+
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  editor: 'Can create and change process maps',
+  contributor: 'Can comment and edit element details, but not the diagram',
+  viewer: 'Can read, but not change anything',
+};
+
+/** Whether `role` is at least as capable as `required`. Unknown roles rank lowest. */
+export function roleAllows(role: string | undefined, required: Role): boolean {
+  const rank = ROLE_RANK[role as Role];
+  return rank !== undefined && rank >= ROLE_RANK[required];
+}
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+}
+
+export interface Member {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: Role;
+  is_admin: boolean;
+  is_active: boolean;
+  email_verified: boolean;
+  joined_at: string;
+}
+
+export interface Invitation {
+  id: string;
+  email: string;
+  role: Role;
+  is_admin: boolean;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  invited_by: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface InvitationPreview {
+  organization_name: string;
+  email: string;
+  role: string;
+  valid: boolean;
+}
+
+export const organizationsApi = {
+  current: () => api.get<OrganizationSummary>('/organizations/current'),
+  rename: (name: string) =>
+    api.put<OrganizationSummary>('/organizations/current', { name }),
+
+  members: () => api.get<Member[]>('/organizations/current/members'),
+  updateMember: (
+    userId: string,
+    data: { role?: Role; is_admin?: boolean; is_active?: boolean }
+  ) => api.put<Member>(`/organizations/current/members/${userId}`, data),
+  removeMember: (userId: string) =>
+    api.delete<void>(`/organizations/current/members/${userId}`),
+
+  invitations: () => api.get<Invitation[]>('/organizations/current/invitations'),
+  invite: (email: string, role: Role, isAdmin = false) =>
+    api.post<Invitation>('/organizations/current/invitations', {
+      email,
+      role,
+      is_admin: isAdmin,
+    }),
+  revokeInvitation: (id: string) =>
+    api.delete<void>(`/organizations/current/invitations/${id}`),
+
+  previewInvitation: (token: string) =>
+    api.get<InvitationPreview>(
+      `/organizations/invitations/preview?token=${encodeURIComponent(token)}`
+    ),
+  acceptInvitation: (token: string) =>
+    api.post<MessageResponse>('/organizations/invitations/accept', { token }),
+};
