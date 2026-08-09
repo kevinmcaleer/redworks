@@ -13,6 +13,7 @@ import {
   Table,
 } from 'react-bootstrap';
 import {
+  exportsApi,
   glossaryApi,
   mapsApi,
   type GlossaryTerm,
@@ -169,13 +170,20 @@ function Glossary() {
             Type-ahead offers these back, so vocabulary stays consistent.
           </p>
         </Col>
-        <Col md={4}>
+        <Col md={4} className="d-flex gap-2">
           <Form.Control
             placeholder="Find a term…"
             aria-label="Find a term"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
+          <a
+            className="btn btn-outline-secondary"
+            href={exportsApi.glossaryUrl()}
+            download
+          >
+            Export
+          </a>
         </Col>
       </Row>
 

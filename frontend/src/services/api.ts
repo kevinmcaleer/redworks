@@ -1084,6 +1084,36 @@ export const streamApi = {
   },
 };
 
+// ------------------------------------------------------------------ exports
+
+/** Download URLs; the browser fetches with cookies, the server checks them. */
+export const exportsApi = {
+  wordUrl: (mapId: string, includeDiagram = false, includeLinked = false) =>
+    `${API_BASE_URL}/maps/${mapId}/export/word?include_diagram=${includeDiagram}&include_linked=${includeLinked}`,
+  pdfUrl: (mapId: string, includeDiagram = false, includeLinked = false) =>
+    `${API_BASE_URL}/maps/${mapId}/export/pdf?include_diagram=${includeDiagram}&include_linked=${includeLinked}`,
+  excelUrl: (mapId: string) => `${API_BASE_URL}/maps/${mapId}/export/excel`,
+  printUrl: (
+    mapId: string,
+    options: {
+      pageSize?: string;
+      pagesWide?: number;
+      numbering?: boolean;
+      includeLinked?: boolean;
+    } = {}
+  ) => {
+    const params = new URLSearchParams({
+      page_size: options.pageSize ?? 'A4',
+      pages_wide: String(options.pagesWide ?? 1),
+      numbering: String(options.numbering ?? true),
+      include_linked: String(options.includeLinked ?? false),
+    });
+    return `${API_BASE_URL}/maps/${mapId}/export/print?${params.toString()}`;
+  },
+  spaceUrl: (spaceId: string) => `${API_BASE_URL}/spaces/${spaceId}/export`,
+  glossaryUrl: () => `${API_BASE_URL}/glossary/export`,
+};
+
 export const playbacksApi = {
   list: (mapId: string, published = false) =>
     api.get<Playback[]>(`/maps/${mapId}/playbacks${publishedQuery(published)}`),
