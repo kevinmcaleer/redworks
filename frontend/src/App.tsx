@@ -14,6 +14,7 @@ import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import Admin from './pages/Admin';
 import AcceptInvite from './pages/AcceptInvite';
+import Glossary from './pages/Glossary';
 import NotFound from './pages/NotFound';
 
 function App() {
@@ -39,6 +40,9 @@ function App() {
                   before drawing. */}
               <Route path="maps/:mapId" element={<Blueprint />} />
               <Route path="maps/:mapId/:view" element={<Blueprint />} />
+              {/* Everyone reads the glossary; curating it is admin work,
+                  decided inside the page rather than by the route. */}
+              <Route path="glossary" element={<Glossary />} />
               <Route element={<RequireAdmin />}>
                 <Route path="admin" element={<Admin />} />
               </Route>

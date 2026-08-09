@@ -30,6 +30,7 @@ from app.schemas.discovery import (
     DiscoverySave,
     DiscoverySaveResult,
 )
+from app.services import glossary as glossary_service
 
 # Where a newly captured activity lands on the diagram. The discovery map has
 # no coordinates of its own, but position_x/y are not nullable and stacking
@@ -282,6 +283,19 @@ async def _delete_dropped(db: AsyncSession, outline: _Outline) -> None:
     await db.flush()
 
 
+def _spoken_participants(payload: DiscoverySave):
+    """Every participant the outline mentions, at any depth."""
+
+    def walk(activities: list[DiscoveryActivity]):
+        for activity in activities:
+            yield activity.participant
+            yield from walk(activity.children)
+
+    for milestone in payload.milestones:
+        yield from walk(milestone.activities)
+    yield from walk(payload.unassigned)
+
+
 async def save_discovery(
     db: AsyncSession, map_id: uuid.UUID, payload: DiscoverySave
 ) -> DiscoverySaveResult:
@@ -317,6 +331,10 @@ async def save_discovery(
 
     await db.flush()
     await _delete_dropped(db, outline)
+
+    await glossary_service.capture_participants(
+        db, process_map.organization_id, _spoken_participants(payload)
+    )
 
     process_map.version += 1
     await db.flush()

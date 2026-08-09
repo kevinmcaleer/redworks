@@ -11,23 +11,34 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_owned_map, get_writable_map
+from app.api.deps import (
+    get_current_organization_id,
+    get_current_user,
+    get_owned_map,
+    get_writable_map,
+    require_admin,
+)
 from app.database import get_db
-from app.models import Attachment, ProcessMap, User
+from app.models import Attachment, ProcessMap, PropertyDefinition, User
 from app.models.attachment import FILE
 from app.schemas import (
+    AdminPropertyDefinitionRead,
     AttachmentRead,
     DetailsRead,
     DetailsUpdate,
+    DocumentationRead,
     LinkCreate,
     ProblemCreate,
     ProblemRead,
     ProblemUpdate,
+    PropertyDefinitionCreate,
     PropertyDefinitionRead,
+    PropertyDefinitionUpdate,
     QuotaRead,
 )
 from app.services import attachments as attachments_service
 from app.services import details as details_service
+from app.services import documentation as documentation_service
 from app.services import properties as properties_service
 
 router = APIRouter()
@@ -41,14 +52,124 @@ definitions_router = APIRouter()
 @definitions_router.get("", response_model=list[PropertyDefinitionRead])
 async def list_property_definitions(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    organization_id=Depends(get_current_organization_id),
 ) -> list:
-    """The questions the Details tab asks, so the client need not hardcode them.
+    """The questions this organisation's Details tab asks.
 
-    Roadmap 11 lets an organisation add its own; a client reading this list
-    rather than a list of its own gets those for free.
+    The predefined set minus what has been hidden, plus the organisation's own
+    — a client reading this list rather than one of its own gets custom
+    properties for free.
     """
-    return await properties_service.definitions(db)
+    return await properties_service.definitions(db, organization_id)
+
+
+@definitions_router.get("/all", response_model=list[AdminPropertyDefinitionRead])
+async def list_all_property_definitions(
+    db: AsyncSession = Depends(get_db),
+    organization_id=Depends(get_current_organization_id),
+    _admin=Depends(require_admin),
+) -> list[AdminPropertyDefinitionRead]:
+    """Every definition including hidden ones — the admin page undoes hiding."""
+    return [
+        AdminPropertyDefinitionRead(
+            **PropertyDefinitionRead.model_validate(definition).model_dump(),
+            hidden=hidden,
+        )
+        for definition, hidden in await properties_service.admin_definitions(
+            db, organization_id
+        )
+    ]
+
+
+@definitions_router.post(
+    "", response_model=PropertyDefinitionRead, status_code=status.HTTP_201_CREATED
+)
+async def create_property_definition(
+    payload: PropertyDefinitionCreate,
+    db: AsyncSession = Depends(get_db),
+    organization_id=Depends(get_current_organization_id),
+    _admin=Depends(require_admin),
+) -> PropertyDefinition:
+    """Define a custom property for this organisation."""
+    try:
+        return await properties_service.create_custom(
+            db,
+            organization_id,
+            label=payload.label,
+            value_type=payload.value_type,
+            help_text=payload.help_text,
+            color=payload.color,
+            enumerated=payload.enumerated,
+        )
+    except ValueError as refused:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, str(refused)
+        ) from refused
+
+
+async def _visible_definition(
+    db: AsyncSession, organization_id, definition_id: uuid.UUID
+) -> PropertyDefinition:
+    definition = await db.get(PropertyDefinition, definition_id)
+    if definition is None or definition.organization_id not in (None, organization_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such property.")
+    return definition
+
+
+@definitions_router.put("/{definition_id}", response_model=AdminPropertyDefinitionRead)
+async def update_property_definition(
+    definition_id: uuid.UUID,
+    payload: PropertyDefinitionUpdate,
+    db: AsyncSession = Depends(get_db),
+    organization_id=Depends(get_current_organization_id),
+    _admin=Depends(require_admin),
+) -> AdminPropertyDefinitionRead:
+    """Change a custom definition, or hide/unhide any definition.
+
+    Hiding is the one change that applies to the predefined set — those rows
+    are shared, so everything else about them is refused.
+    """
+    definition = await _visible_definition(db, organization_id, definition_id)
+    given = payload.model_dump(exclude_unset=True)
+    hidden = given.pop("hidden", None)
+
+    if given:
+        try:
+            await properties_service.update_custom(
+                db, definition, organization_id, given
+            )
+        except properties_service.NotEditable as refused:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, str(refused)) from refused
+
+    if hidden is not None:
+        await properties_service.set_hidden(db, organization_id, definition, hidden)
+
+    listed = await properties_service.admin_definitions(db, organization_id)
+    is_hidden = next(
+        (flag for entry, flag in listed if entry.id == definition.id), False
+    )
+    return AdminPropertyDefinitionRead(
+        **PropertyDefinitionRead.model_validate(definition).model_dump(),
+        hidden=is_hidden,
+    )
+
+
+@definitions_router.delete(
+    "/{definition_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_property_definition(
+    definition_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    organization_id=Depends(get_current_organization_id),
+    _admin=Depends(require_admin),
+) -> Response:
+    """Withdraw a custom property and its answers. Predefined ones only hide."""
+    definition = await _visible_definition(db, organization_id, definition_id)
+    try:
+        await properties_service.delete_custom(db, definition, organization_id)
+    except properties_service.NotEditable as refused:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(refused)) from refused
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 async def _resolved(
@@ -87,16 +208,32 @@ async def write_details(
     await _resolved(db, process_map, target_kind, target_id)
     given = payload.model_fields_set
 
-    await details_service.write(
-        db,
-        process_map,
-        target_kind,
-        target_id,
-        answers=payload.properties,
-        documentation=payload.documentation,
-        documentation_given="documentation" in given,
-    )
+    try:
+        await details_service.write(
+            db,
+            process_map,
+            target_kind,
+            target_id,
+            answers=payload.properties,
+            documentation=payload.documentation,
+            documentation_given="documentation" in given,
+        )
+    except properties_service.NotInGlossary as refused:
+        # The dialog can show this verbatim: it names the property and says
+        # where the allowed set lives.
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, str(refused)
+        ) from refused
     return await details_service.read(db, process_map, target_kind, target_id)
+
+
+@router.get("/{map_id}/documentation", response_model=DocumentationRead)
+async def read_documentation(
+    process_map: ProcessMap = Depends(get_owned_map),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """The blueprint as an ordered document — the third view of a process."""
+    return await documentation_service.read(db, process_map)
 
 
 # ------------------------------------------------------------- problems

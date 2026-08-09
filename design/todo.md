@@ -106,8 +106,8 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #28 Power editing: numbering, notes, copy/paste, docking, tidy-ups
 - [x] #29 Process hierarchy: subprocesses, linked processes and drill-down
 - [x] #30 Element details: properties, problems, documentation, attachments
-- [ ] #31-#33 Documentation & lifecycle: glossary, versioning/publishing,
-      analysis & playbacks
+- [x] #31 Documentation view, custom properties & business glossary
+- [ ] #32-#33 Lifecycle: versioning/publishing, analysis & playbacks
 - [ ] #34-#36 Scale & multiplayer: spaces/Library, collaboration, real-time
 - [ ] #37-#39 Interchange & decisions: Word/PDF/Excel exports, BPMN 2.0
       round-trip, decision artifacts

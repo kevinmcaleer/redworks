@@ -628,3 +628,50 @@ html, body, #root {
 .details-properties section h6 {
   letter-spacing: 0.04em;
 }
+
+/* The glossary type-ahead: suggestions under the field being typed in. */
+.glossary-field {
+  position: relative;
+}
+
+.glossary-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 2px 0 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.glossary-suggestions li {
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.glossary-suggestions li.active {
+  background: #e7f1ff;
+}
+
+.glossary-preferred {
+  color: #f59f00;
+  margin-left: 0.3rem;
+}
+
+.glossary-suggestion-description {
+  font-size: 0.75rem;
+  color: #6c757d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

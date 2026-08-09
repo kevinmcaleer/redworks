@@ -10,6 +10,7 @@ const addLink = vi.fn();
 const uploadAttachment = vi.fn();
 const deleteAttachment = vi.fn();
 const propertyDefinitions = vi.fn();
+const suggest = vi.fn();
 
 vi.mock('../../services/api', () => ({
   mapsApi: {
@@ -23,6 +24,9 @@ vi.mock('../../services/api', () => ({
     propertyDefinitions: (...a: unknown[]) => propertyDefinitions(...a),
     attachmentUrl: (mapId: string, id: string) =>
       `/api/maps/${mapId}/attachments/${id}/content`,
+  },
+  glossaryApi: {
+    suggest: (...a: unknown[]) => suggest(...a),
   },
 }));
 
@@ -104,6 +108,7 @@ beforeEach(() => {
   uploadAttachment.mockReset().mockResolvedValue({ id: 'a2', name: 'shot.png' });
   deleteAttachment.mockReset().mockResolvedValue(undefined);
   propertyDefinitions.mockReset().mockResolvedValue(DEFINITIONS);
+  suggest.mockReset().mockResolvedValue([]);
 });
 
 afterEach(cleanup);
@@ -142,6 +147,48 @@ describe('the details dialog', () => {
 
     const field = (await screen.findByLabelText(/Participants/)) as HTMLInputElement;
     expect(field.value).toBe('Warehouse, Finance');
+  });
+
+  it('offers the glossary back while typing a text property', async () => {
+    suggest.mockResolvedValue([
+      { value: 'Warehouse Team', description: null, preferred: false },
+    ]);
+    renderDialog();
+
+    fireEvent.change(await screen.findByLabelText(/Participants/), {
+      target: { value: 'ware' },
+    });
+
+    expect(await screen.findByText('Warehouse Team')).toBeTruthy();
+    expect(suggest).toHaveBeenCalledWith('participants', 'ware');
+  });
+
+  it('an enumerated property is a choice among its defined set', async () => {
+    propertyDefinitions.mockResolvedValue([
+      ...DEFINITIONS,
+      {
+        id: 'd5',
+        key: 'region',
+        label: 'Region',
+        value_type: 'text',
+        group_name: 'Custom',
+        help_text: null,
+        order_index: 4,
+        color: null,
+        enumerated: true,
+        organization_id: 'org-1',
+      },
+    ]);
+    suggest.mockResolvedValue([
+      { value: 'EMEA', description: null, preferred: false },
+    ]);
+    renderDialog();
+
+    await screen.findByText('Take the order');
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'EMEA' })).toBeTruthy();
+    });
+    expect(suggest).toHaveBeenCalledWith('region', '', 100);
   });
 
   it('sends a list property as a list', async () => {

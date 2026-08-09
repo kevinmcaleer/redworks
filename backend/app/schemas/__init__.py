@@ -1,6 +1,7 @@
 """Pydantic request and response models for the API."""
 
 from app.schemas.details import (
+    AdminPropertyDefinitionRead,
     AttachmentRead,
     DetailsRead,
     DetailsUpdate,
@@ -8,8 +9,21 @@ from app.schemas.details import (
     ProblemCreate,
     ProblemRead,
     ProblemUpdate,
+    PropertyDefinitionCreate,
     PropertyDefinitionRead,
+    PropertyDefinitionUpdate,
     QuotaRead,
+)
+from app.schemas.documentation import (
+    DocumentationRead,
+    DocumentedActivity,
+    DocumentedMilestone,
+)
+from app.schemas.glossary import (
+    GlossaryValueCreate,
+    GlossaryValueRead,
+    GlossaryValueUpdate,
+    SuggestionRead,
 )
 from app.schemas.canvas import (
     CanvasEdge,
@@ -51,15 +65,25 @@ from app.schemas.process_map import (
 )
 
 __all__ = [
+    "AdminPropertyDefinitionRead",
     "AttachmentRead",
     "DetailsRead",
     "DetailsUpdate",
+    "DocumentationRead",
+    "DocumentedActivity",
+    "DocumentedMilestone",
+    "GlossaryValueCreate",
+    "GlossaryValueRead",
+    "GlossaryValueUpdate",
     "LinkCreate",
     "ProblemCreate",
     "ProblemRead",
     "ProblemUpdate",
+    "PropertyDefinitionCreate",
     "PropertyDefinitionRead",
+    "PropertyDefinitionUpdate",
     "QuotaRead",
+    "SuggestionRead",
     "CanvasEdge",
     "CanvasMilestone",
     "CanvasNode",

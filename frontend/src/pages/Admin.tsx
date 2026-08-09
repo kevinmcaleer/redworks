@@ -21,6 +21,7 @@ import {
   type Role,
 } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import PropertyAdmin from '../components/admin/PropertyAdmin';
 
 const ROLES: Role[] = ['editor', 'contributor', 'viewer'];
 
@@ -116,7 +117,9 @@ function Admin() {
       <Row className="mb-4">
         <Col>
           <h1>{organization?.name ?? 'Organization'}</h1>
-          <p className="text-muted mb-0">Members, roles and invitations</p>
+          <p className="text-muted mb-0">
+            Members, roles, invitations and details properties
+          </p>
         </Col>
       </Row>
 
@@ -289,6 +292,8 @@ function Admin() {
           </Form>
         </Card.Body>
       </Card>
+
+      <PropertyAdmin />
 
       <Card>
         <Card.Header>Invitations</Card.Header>
