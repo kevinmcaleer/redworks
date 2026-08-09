@@ -71,6 +71,12 @@
 // playbacks (authored walks, ten per blueprint). Snapshot payloads move to
 // schema_version 2 to carry colours and playbacks — no migration needed;
 // readers lift v1 payloads on the way in.
+//
+// Migration 014 adds the Library: spaces (nested, access-controlled),
+// space_members (users, groups — teams reused — and builtin groups, with
+// Blueworks' named privileges), process_maps.space_id (backfilled into a
+// per-org "General" space), tags + artifact_tags, and GIN expression indexes
+// for full-text search. Effective ability = org role ∩ space privilege.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -183,6 +189,11 @@ Table process_maps {
   // The snapshot viewers see (migration 012). Null means never published,
   // and never-published blueprints do not exist for viewers at all.
   published_snapshot_id uuid [ref: > snapshots.id, note: 'ON DELETE SET NULL']
+
+  // The shelf it lives on (migration 014). Null = unfiled, visible org-wide
+  // by role alone. SET NULL is a backstop; the service refuses non-empty
+  // space deletes.
+  space_id uuid [ref: > spaces.id, note: 'ON DELETE SET NULL']
 
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -578,6 +589,90 @@ Table revision_events {
 
   indexes {
     map_id
+  }
+}
+
+// ============================================
+// THE LIBRARY (migration 014)
+// ============================================
+
+// Nested shelves with an opinion about who may look inside. A space with no
+// effective member rows is open to the whole organisation by role; one with
+// rows is visible only to matching subjects. inherit_permissions makes a
+// child follow its parent's participants by default, overridable per child.
+Table spaces {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null, note: 'ON DELETE CASCADE']
+  parent_space_id uuid [ref: > spaces.id, note: 'ON DELETE CASCADE; service refuses non-empty deletes']
+  name varchar(255) [not null]
+  description text
+  inherit_permissions boolean [not null, default: true]
+  archived boolean [not null, default: false]
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    organization_id
+    parent_space_id
+  }
+}
+
+// One participant's standing in one space. Exactly one of user_id, team_id,
+// builtin_group names who — a person, a group (teams reused as org groups),
+// or a synthetic everyone-of-a-kind group (all_editors, all_admins).
+// Privileges follow Blueworks: Blueprint Processes, Compose Decisions
+// (reserved for Roadmap 19), Edit Space, Manage Space.
+Table space_members {
+  id uuid [pk, default: `gen_random_uuid()`]
+  space_id uuid [ref: > spaces.id, not null, note: 'ON DELETE CASCADE']
+  user_id uuid [ref: > users.id, note: 'ON DELETE CASCADE']
+  team_id uuid [ref: > teams.id, note: 'ON DELETE CASCADE']
+  builtin_group varchar(20) [note: 'all_editors | all_admins']
+  blueprint_processes boolean [not null, default: true]
+  compose_decisions boolean [not null, default: false]
+  edit_space boolean [not null, default: false]
+  manage_space boolean [not null, default: false]
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    space_id
+    (space_id, user_id) [unique]
+    (space_id, team_id) [unique]
+    (space_id, builtin_group) [unique]
+  }
+}
+
+// One label the organisation files things under. Case kept, match folded —
+// "finance" typed where "Finance" exists reuses the existing tag.
+Table tags {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null, note: 'ON DELETE CASCADE']
+  name varchar(50) [not null]
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    organization_id
+    (organization_id, name) [unique]
+  }
+}
+
+Table artifact_tags {
+  id uuid [pk, default: `gen_random_uuid()`]
+  tag_id uuid [ref: > tags.id, not null, note: 'ON DELETE CASCADE']
+  target_kind varchar(20) [not null, note: 'map or space']
+  target_id uuid [not null, note: 'no FK: polymorphic']
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    target_id
+    (tag_id, target_kind, target_id) [unique]
   }
 }
 

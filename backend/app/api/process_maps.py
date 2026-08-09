@@ -71,6 +71,16 @@ async def create_map(
     membership: OrganizationMember = Depends(require_editor),
     organization_id: uuid.UUID = Depends(get_current_organization_id),
 ) -> ProcessMap:
+    if payload.space_id is not None:
+        from app.services import spaces as spaces_service
+
+        access = await spaces_service.access_for(db, membership)
+        if not access.can_blueprint(payload.space_id):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Creating here needs the Blueprint Processes privilege on this space.",
+            )
+
     process_map = ProcessMap(
         organization_id=organization_id,
         created_by=user.id,
@@ -96,6 +106,9 @@ async def list_maps(
     Archived ones are hidden unless asked for. Viewers see only published,
     non-archived blueprints — to a viewer, the rest do not exist at all.
     """
+    from app.services import spaces as spaces_service
+    from app.services import tags as tags_service
+
     query = select(ProcessMap).where(
         ProcessMap.organization_id == membership.organization_id
     )
@@ -107,8 +120,24 @@ async def list_maps(
     elif not include_archived:
         query = query.where(ProcessMap.status != "archived")
 
-    maps = await db.scalars(query.order_by(ProcessMap.created_at.desc()))
-    return list(maps)
+    access = await spaces_service.access_for(db, membership)
+    maps = [
+        process_map
+        for process_map in await db.scalars(
+            query.order_by(ProcessMap.created_at.desc())
+        )
+        if access.can_view(process_map.space_id)
+    ]
+
+    tag_names = await tags_service.tags_for(
+        db, tags_service.MAP, [process_map.id for process_map in maps]
+    )
+    return [
+        ProcessMapRead.model_validate(process_map).model_copy(
+            update={"tags": tag_names.get(process_map.id, [])}
+        )
+        for process_map in maps
+    ]
 
 
 @router.get("/{map_id}", response_model=ProcessMapRead)

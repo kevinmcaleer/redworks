@@ -14,6 +14,7 @@ from app.api import (
     organizations,
     process_maps,
     snapshots,
+    spaces,
     teams,
     users,
 )
@@ -68,6 +69,10 @@ app.include_router(details.router, prefix="/api/maps", tags=["element_details"])
 app.include_router(snapshots.router, prefix="/api/maps", tags=["snapshots"])
 app.include_router(analysis.router, prefix="/api/maps", tags=["analysis"])
 app.include_router(analysis.templates_router, prefix="/api/legends", tags=["analysis"])
+app.include_router(spaces.router, prefix="/api/spaces", tags=["library"])
+app.include_router(spaces.maps_router, prefix="/api/maps", tags=["library"])
+app.include_router(spaces.search_router, prefix="/api/search", tags=["library"])
+app.include_router(spaces.tags_router, prefix="/api/tags", tags=["library"])
 app.include_router(
     details.definitions_router, prefix="/api/property-definitions", tags=["element_details"]
 )

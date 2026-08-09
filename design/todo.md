@@ -109,7 +109,8 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #31 Documentation view, custom properties & business glossary
 - [x] #32 Versioning & publishing: snapshots, restore, publish, revision history
 - [x] #33 Analysis: coloring, legends, Analyze mode & playbacks
-- [ ] #34-#36 Scale & multiplayer: spaces/Library, collaboration, real-time
+- [x] #34 Spaces, permissions, user groups & the Library
+- [ ] #35-#36 Multiplayer: collaboration, real-time co-editing
 - [ ] #37-#39 Interchange & decisions: Word/PDF/Excel exports, BPMN 2.0
       round-trip, decision artifacts
 

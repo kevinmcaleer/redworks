@@ -21,6 +21,7 @@ import {
   type Role,
 } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import GroupAdmin from '../components/admin/GroupAdmin';
 import PropertyAdmin from '../components/admin/PropertyAdmin';
 
 const ROLES: Role[] = ['editor', 'contributor', 'viewer'];
@@ -292,6 +293,8 @@ function Admin() {
           </Form>
         </Card.Body>
       </Card>
+
+      <GroupAdmin />
 
       <PropertyAdmin />
 

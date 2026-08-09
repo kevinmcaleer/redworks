@@ -909,6 +909,55 @@ snapshot's playbacks. Snapshot payloads moved to schema_version 2 to carry
 colours and playbacks — the first real use of Roadmap 12's reader-migration
 machinery, with v1 payloads lifted on the way in.
 
+## Spaces, permissions, user groups & the Library
+
+Roadmap 14 (#34). Redworks scales past one team: private work areas, a
+browsable process architecture, and search that reaches inside process
+documentation.
+
+### The access rule
+
+Spaces nest, and each has an opinion about who may look inside. Org admins
+see everything. A space with **no** effective participant rows is open to the
+whole organisation by role — the migration's per-org "General" space, and the
+pre-spaces world. A space **with** rows is visible only to matching subjects:
+named users, members of named groups (teams, reused as org-level groups with
+a real admin CRUD at `/api/teams`), or the builtin everyone-of-a-kind groups
+(`all_editors`, `all_admins`). Children inherit their parent's participants
+while `inherit_permissions` is on, overridable per child.
+
+Privileges follow Blueworks: Blueprint Processes (create/edit blueprints
+here), Compose Decisions (reserved until Roadmap 19), Edit Space (create
+children), Manage Space (participants and the space operations). **Effective
+ability is org role ∩ space privilege**, enforced in `get_owned_map` /
+`get_writable_map` — the two dependencies every map-scoped route resolves —
+so a blueprint in a space you cannot see 404s by URL, never appears in the
+Library or lists, and never surfaces in search.
+
+### Space operations, complete
+
+Create, rename, move (re-parents the whole subtree, cycle-checked), copy
+(deep: subtree spaces plus contained blueprints), archive/restore, delete
+(refused with 409 while anything is inside — a space is never deleted with
+work in it). Blueprint copy reuses the snapshot machinery: capture the
+payload, re-mint every internal ref, apply onto a fresh map — one copier, so
+copy and restore can never disagree about what "everything" is. Blueprint
+multi-select in the Library offers Blueworks' documented set: Move, Copy,
+Archive, Publish current version (snapshot now + publish), with per-map
+refusals rather than all-or-nothing.
+
+### Tags and search
+
+Tags reuse case-insensitively ("finance" typed where "Finance" exists is the
+same tag), apply to blueprints and spaces, and are clickable filters in the
+Library. Global search (`/api/search`) runs Postgres full-text over GIN
+expression indexes across four sources — blueprint fields, element labels and
+documentation, milestones, property values (including the participant
+column) — so results say *where* a term matched. Filters: artifact type,
+space (with or without subspaces), status, publication status. Every result
+is filtered through the caller's space access before returning, and the CSV
+export is the same results as a file.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**
