@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import SpaceMembersPanel from '../components/library/SpaceMembersPanel';
 import TagEditor from '../components/library/TagEditor';
+import ImportBpmn from '../components/exports/ImportBpmn';
 import '../styles/library.css';
 
 /**
@@ -387,20 +388,23 @@ function Library() {
           )}
 
           {(selected ? selected.can_blueprint : can('editor')) && (
-            <Button
-              size="sm"
-              onClick={() =>
-                askName('New blueprint', async (name) => {
-                  const created = await mapsApi.create({
-                    name,
-                    space_id: selectedId,
-                  });
-                  navigate(`/maps/${created.id}`);
-                })
-              }
-            >
-              New blueprint
-            </Button>
+            <>
+              <ImportBpmn spaceId={selectedId} />
+              <Button
+                size="sm"
+                onClick={() =>
+                  askName('New blueprint', async (name) => {
+                    const created = await mapsApi.create({
+                      name,
+                      space_id: selectedId,
+                    });
+                    navigate(`/maps/${created.id}`);
+                  })
+                }
+              >
+                New blueprint
+              </Button>
+            </>
           )}
         </div>
 

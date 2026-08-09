@@ -41,6 +41,9 @@ function ExportMenu({ mapId }: { mapId: string }) {
           <Dropdown.Item onClick={() => download(exportsApi.excelUrl(mapId))}>
             Excel (.xlsx)
           </Dropdown.Item>
+          <Dropdown.Item onClick={() => download(exportsApi.bpmnUrl(mapId))}>
+            BPMN 2.0 (.bpmn)
+          </Dropdown.Item>
           <Dropdown.Item onClick={() => setPrinting(true)}>
             Print diagram (PDF)…
           </Dropdown.Item>

@@ -6,14 +6,32 @@ read: what you can open is exactly what you can export, and nothing more.
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_organization_id, get_membership, get_owned_map
+from app.api.deps import (
+    get_current_organization_id,
+    get_current_user,
+    get_membership,
+    get_owned_map,
+    require_editor,
+)
 from app.database import get_db
-from app.models import ProcessMap
+from app.models import ProcessMap, User, revision_kinds
 from app.models.membership import OrganizationMember
+from app.services import bpmn as bpmn_service
 from app.services import exports as exports_service
+from app.services import revisions as revisions_service
 from app.services import spaces as spaces_service
 
 maps_router = APIRouter()
@@ -98,6 +116,54 @@ async def export_print_pdf(
     return _file(
         content, "application/pdf", _filename(f"{process_map.name} diagram", "pdf")
     )
+
+
+@maps_router.get("/{map_id}/export/bpmn")
+async def export_bpmn(
+    process_map: ProcessMap = Depends(get_owned_map),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """BPMN 2.0 with Diagram Interchange and the Redworks extension namespace."""
+    content = await bpmn_service.export_bpmn(db, process_map)
+    return _file(content, "application/xml", _filename(process_map.name, "bpmn"))
+
+
+@maps_router.post("/import/bpmn", status_code=status.HTTP_201_CREATED)
+async def import_bpmn(
+    file: UploadFile = File(...),
+    space_id: uuid.UUID | None = Form(default=None),
+    db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(require_editor),
+    user: User = Depends(get_current_user),
+) -> dict:
+    """One BPMN file becomes one new blueprint, with the normalization report."""
+    if space_id is not None:
+        access = await spaces_service.access_for(db, membership)
+        if not access.can_blueprint(space_id):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Importing here needs the Blueprint Processes privilege.",
+            )
+
+    content = await file.read()
+    try:
+        imported = await bpmn_service.import_bpmn(
+            db, membership.organization_id, user, content, space_id=space_id
+        )
+    except ValueError as broken:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, str(broken)
+        ) from broken
+
+    await revisions_service.record(
+        db, imported.process_map.id, user, revision_kinds.MAP_CREATED,
+        detail=f"Imported from BPMN: '{imported.process_map.name}'",
+    )
+    return {
+        "map_id": str(imported.process_map.id),
+        "name": imported.process_map.name,
+        "report": imported.report,
+    }
 
 
 @spaces_router.get("/{space_id}/export")

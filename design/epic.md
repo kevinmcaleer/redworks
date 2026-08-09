@@ -1080,6 +1080,39 @@ libraries, nothing for the deploy to grow.
 Deferred, per the issue: PowerPoint (lowest-value cell of the matrix),
 user-group export. BPMN 2.0 XML is Roadmap 18's whole subject.
 
+## BPMN 2.0 interchange
+
+Roadmap 18 (#38). Blueprints stop being locked in: exchange with every other
+BPM tool, including handoff toward execution engines.
+
+**Export** (`…/export/bpmn`) writes standard BPMN 2.0 — process, lane sets,
+the full vocabulary mapping (task subtypes to BPMN task types, linked
+processes to `callActivity`, boundary events with `attachedToRef`,
+annotations with associations), and Diagram Interchange coordinates straight
+from the stored layout. Everything BPMN has no word for — milestones,
+documented properties, colours, custom numbers, participants, subprocess
+nesting — rides in the documented **Redworks extension namespace**
+(`design/bpmn-extension.md`, with its XSD), inside standard
+`extensionElements` that other tools must ignore. A Redworks → Redworks round
+trip is lossless: the automated round-trip suite exports a 20-element
+blueprint and asserts elements, lanes, milestones, properties, positions,
+colours and documentation all survive reimport.
+
+**Import** (`POST /api/maps/import/bpmn`) creates a new blueprint from any
+BPMN file, normalizing the way Blueworks does: event and complex gateways,
+data objects and stores, send/receive/manual tasks, transactions, throw
+events and exotic event flavours become the nearest supported elements;
+lane-less files get an Unassigned swimlane and a single milestone;
+coordinate-less files get grid positions. **Every transformation lands in the
+per-import report**, shown to the importer — a file that imported silently
+changed would be a file that lied. Garbage is refused whole with 422, never
+half-imported.
+
+External-tool compatibility targets bpmn.io / Camunda Modeler; the manual
+open-it-elsewhere check is a release checklist item in
+`design/deployment_tasks.md`. Deferred per the issue: Visio `.vsdx`
+(strongest post-parity candidate), XPDL, DMN XML (after Roadmap 19).
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

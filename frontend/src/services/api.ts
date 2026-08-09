@@ -1112,6 +1112,17 @@ export const exportsApi = {
   },
   spaceUrl: (spaceId: string) => `${API_BASE_URL}/spaces/${spaceId}/export`,
   glossaryUrl: () => `${API_BASE_URL}/glossary/export`,
+  bpmnUrl: (mapId: string) => `${API_BASE_URL}/maps/${mapId}/export/bpmn`,
+
+  importBpmn: (file: File, spaceId: string | null = null) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (spaceId) form.append('space_id', spaceId);
+    return api.upload<{ map_id: string; name: string; report: string[] }>(
+      '/maps/import/bpmn',
+      form
+    );
+  },
 };
 
 export const playbacksApi = {

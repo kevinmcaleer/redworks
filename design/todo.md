@@ -113,7 +113,7 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 - [x] #35 Collaboration: comments, activity stream, following & notifications
 - [x] #36 Real-time co-editing & presence
 - [x] #37 Documentation exports: Word, PDF, Excel & print
-- [ ] #38 BPMN 2.0 interchange: export with DI & normalizing import
+- [x] #38 BPMN 2.0 interchange: export with DI & normalizing import
 - [ ] #39 Decision artifacts: diagrams, decision tables & task linkage
 
 Post-parity backlog (Visio import, policies, Where Used, approval workflow,

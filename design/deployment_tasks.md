@@ -233,6 +233,14 @@ takes. On a map-sized table that is milliseconds, but it is a write lock, so
 run it in the same quiet window as the rest of the deploy rather than against
 a busy instance.
 
+## Release checklist extras
+
+- **BPMN external-tool check** (Roadmap 18): after a release touching the
+  BPMN exporter, export a real blueprint and open the `.bpmn` file in
+  [bpmn.io](https://demo.bpmn.io) or Camunda Modeler — shapes, lanes and flow
+  should render; Redworks extensions are ignored by design. Record the check
+  in the release notes.
+
 ## Operating notes
 
 **Logs** — `docker compose logs -f backend`.
