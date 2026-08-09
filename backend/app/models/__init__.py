@@ -10,6 +10,8 @@ from app.models.auth_attempt import AuthAttempt
 from app.models.base import TimestampMixin, UUIDMixin
 from app.models import analysis
 from app.models.analysis import ColorLegend, Playback
+from app.models import collaboration
+from app.models.collaboration import Comment, CommentRead, Follow, Notification
 from app.models.edge import Edge
 from app.models.element_property import (
     ElementPropertyValue,
@@ -44,8 +46,13 @@ __all__ = [
     "ArtifactTag",
     "Attachment",
     "AuthAttempt",
+    "collaboration",
     "ColorLegend",
+    "Comment",
+    "CommentRead",
     "Edge",
+    "Follow",
+    "Notification",
     "Playback",
     "Space",
     "SpaceMember",

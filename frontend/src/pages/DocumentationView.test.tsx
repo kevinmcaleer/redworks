@@ -27,6 +27,13 @@ vi.mock('../services/api', () => ({
   glossaryApi: {
     suggest: (...a: unknown[]) => suggest(...a),
   },
+  commentsApi: {
+    list: () => Promise.resolve({ threads: [], unread: 0 }),
+    markRead: () => Promise.resolve(undefined),
+  },
+  followsApi: {
+    list: () => Promise.resolve([]),
+  },
 }));
 
 const { default: DocumentationView } = await import('./DocumentationView');

@@ -77,6 +77,12 @@
 // Blueworks' named privileges), process_maps.space_id (backfilled into a
 // per-org "General" space), tags + artifact_tags, and GIN expression indexes
 // for full-text search. Effective ability = org role ∩ space privilege.
+//
+// Migration 015 adds the social layer: comments (threaded, one level deep,
+// author denormalised), comment_reads (per-user unread watermarks), follows
+// (process or single-activity granularity) and notifications (the in-app
+// bell). Follower fan-out hooks revisions.record — the chokepoint every
+// mutation passes through.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -673,6 +679,94 @@ Table artifact_tags {
   indexes {
     target_id
     (tag_id, target_kind, target_id) [unique]
+  }
+}
+
+// ============================================
+// COLLABORATION (migration 015)
+// ============================================
+
+// Threaded conversations on elements, one level deep — replying to a reply
+// joins its thread. CASCADE from a root takes the whole thread (the admin
+// override); author names are denormalised so the record keeps its "who".
+Table comments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  map_id uuid [ref: > process_maps.id, not null, note: 'ON DELETE CASCADE']
+  target_kind varchar(20) [not null, note: 'map, node, milestone']
+  target_id uuid [not null, note: 'no FK: polymorphic']
+  parent_comment_id uuid [ref: > comments.id, note: 'null = thread root; ON DELETE CASCADE']
+  author_id uuid [ref: > users.id, note: 'ON DELETE SET NULL']
+  author_label varchar(255) [not null]
+  body text [not null]
+  edited boolean [not null, default: false]
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    map_id
+    target_id
+    parent_comment_id
+  }
+}
+
+// When one user last looked at one element's conversation. A watermark, not
+// a row per comment read: "anything new here?" answers in one comparison.
+Table comment_reads {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id, not null, note: 'ON DELETE CASCADE']
+  target_kind varchar(20) [not null]
+  target_id uuid [not null]
+  last_read_at timestamptz [not null]
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id
+    (user_id, target_kind, target_id) [unique]
+  }
+}
+
+// One user following one artifact — a whole process, or one activity.
+// map_id stored so fan-out and the Followed filters resolve directly.
+Table follows {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id, not null, note: 'ON DELETE CASCADE']
+  target_kind varchar(20) [not null, note: 'map or node']
+  target_id uuid [not null]
+  map_id uuid [ref: > process_maps.id, not null, note: 'ON DELETE CASCADE']
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id
+    target_id
+    map_id
+    (user_id, target_kind, target_id) [unique]
+  }
+}
+
+// The in-app bell: replies to your threads and changes to what you follow.
+// Fan-out happens inside revisions.record — the chokepoint every mutation
+// passes through — so no endpoint can forget to notify.
+Table notifications {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [ref: > users.id, not null, note: 'ON DELETE CASCADE']
+  kind varchar(20) [not null, note: 'reply, comment, followed_change']
+  map_id uuid [ref: > process_maps.id, note: 'ON DELETE CASCADE']
+  target_kind varchar(20)
+  target_id uuid
+  actor_label varchar(255) [not null]
+  detail text [not null]
+  read boolean [not null, default: false]
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    user_id
   }
 }
 

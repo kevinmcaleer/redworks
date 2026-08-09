@@ -971,6 +971,119 @@ export const searchApi = {
   csvUrl: (q: string) => `${API_BASE_URL}/search?q=${encodeURIComponent(q)}&format=csv`,
 };
 
+// ------------------------------------------------------------ collaboration
+
+export interface Comment {
+  id: string;
+  author_id: string | null;
+  author_label: string;
+  body: string;
+  edited: boolean;
+  created_at: string;
+  replies: Comment[];
+}
+
+export const commentsApi = {
+  list: (mapId: string, kind: TargetKind, targetId: string) =>
+    api.get<{ threads: Comment[]; unread: number }>(
+      `/maps/${mapId}/comments/${kind}/${targetId}`
+    ),
+  add: (
+    mapId: string,
+    kind: TargetKind,
+    targetId: string,
+    body: string,
+    parentCommentId: string | null = null
+  ) =>
+    api.post<Comment>(`/maps/${mapId}/comments/${kind}/${targetId}`, {
+      body,
+      parent_comment_id: parentCommentId,
+    }),
+  edit: (mapId: string, commentId: string, body: string) =>
+    api.put<Comment>(`/maps/${mapId}/comments/${commentId}`, { body }),
+  remove: (mapId: string, commentId: string) =>
+    api.delete<void>(`/maps/${mapId}/comments/${commentId}`),
+  markRead: (mapId: string, kind: TargetKind, targetId: string) =>
+    api.post<void>(`/maps/${mapId}/comments/${kind}/${targetId}/read`, {}),
+  /** Per-element unread counts, for the canvas balloons. */
+  unread: (mapId: string) =>
+    api.get<Record<string, number>>(`/maps/${mapId}/comments/unread`),
+};
+
+export interface Follow {
+  target_kind: 'map' | 'node';
+  target_id: string;
+  map_id: string;
+  label: string;
+}
+
+export const followsApi = {
+  list: () => api.get<Follow[]>('/follows'),
+  follow: (targetKind: 'map' | 'node', targetId: string, mapId: string) =>
+    api.post<void>('/follows', {
+      target_kind: targetKind,
+      target_id: targetId,
+      map_id: mapId,
+    }),
+  unfollow: (targetKind: 'map' | 'node', targetId: string) =>
+    api.delete<void>(`/follows/${targetKind}/${targetId}`),
+};
+
+export interface Notification {
+  id: string;
+  kind: 'reply' | 'comment' | 'followed_change';
+  map_id: string | null;
+  target_kind: string | null;
+  target_id: string | null;
+  actor_label: string;
+  detail: string;
+  read: boolean;
+  created_at: string;
+}
+
+export const notificationsApi = {
+  list: (limit = 50, offset = 0) =>
+    api.get<{ notifications: Notification[]; unread: number }>(
+      `/notifications?limit=${limit}&offset=${offset}`
+    ),
+  markRead: (ids: string[] | null = null) =>
+    api.post<void>('/notifications/read', { ids }),
+};
+
+export interface StreamEntry {
+  id: string;
+  map_id: string;
+  map_name: string;
+  actor_label: string;
+  change_type: string;
+  target_kind: string | null;
+  target_id: string | null;
+  target_label: string | null;
+  detail: string | null;
+  created_at: string;
+}
+
+export const streamApi = {
+  list: (
+    filters: {
+      followed?: boolean;
+      actor?: string;
+      spaceId?: string;
+      limit?: number;
+      offset?: number;
+    } = {}
+  ) => {
+    const params = new URLSearchParams();
+    if (filters.followed) params.set('followed', 'true');
+    if (filters.actor) params.set('actor', filters.actor);
+    if (filters.spaceId) params.set('space_id', filters.spaceId);
+    if (filters.limit) params.set('limit', String(filters.limit));
+    if (filters.offset) params.set('offset', String(filters.offset));
+    const query = params.toString();
+    return api.get<{ entries: StreamEntry[] }>(`/stream${query ? `?${query}` : ''}`);
+  },
+};
+
 export const playbacksApi = {
   list: (mapId: string, published = false) =>
     api.get<Playback[]>(`/maps/${mapId}/playbacks${publishedQuery(published)}`),

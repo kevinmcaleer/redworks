@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.api import (
     analysis,
     auth,
+    collaboration,
     details,
     elements,
     glossary,
@@ -73,6 +74,12 @@ app.include_router(spaces.router, prefix="/api/spaces", tags=["library"])
 app.include_router(spaces.maps_router, prefix="/api/maps", tags=["library"])
 app.include_router(spaces.search_router, prefix="/api/search", tags=["library"])
 app.include_router(spaces.tags_router, prefix="/api/tags", tags=["library"])
+app.include_router(collaboration.router, prefix="/api/maps", tags=["collaboration"])
+app.include_router(collaboration.follows_router, prefix="/api/follows", tags=["collaboration"])
+app.include_router(
+    collaboration.notifications_router, prefix="/api/notifications", tags=["collaboration"]
+)
+app.include_router(collaboration.stream_router, prefix="/api/stream", tags=["collaboration"])
 app.include_router(
     details.definitions_router, prefix="/api/property-definitions", tags=["element_details"]
 )

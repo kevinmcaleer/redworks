@@ -13,6 +13,11 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 const resendVerification = vi.fn();
 vi.mock('../services/api', () => ({
   authApi: { resendVerification: (...a: unknown[]) => resendVerification(...a) },
+  // The navbar bell loads its own slice; empty is enough here.
+  notificationsApi: {
+    list: () => Promise.resolve({ notifications: [], unread: 0 }),
+    markRead: () => Promise.resolve(undefined),
+  },
 }));
 
 const { default: Layout } = await import('./Layout');

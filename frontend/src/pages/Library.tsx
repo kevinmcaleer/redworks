@@ -10,6 +10,7 @@ import {
 } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  followsApi,
   mapFilingApi,
   mapsApi,
   spacesApi,
@@ -37,6 +38,8 @@ function Library() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [followedOnly, setFollowedOnly] = useState(false);
+  const [followedMapIds, setFollowedMapIds] = useState<Set<string>>(new Set());
 
   /** null = the unfiled top level. */
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -74,6 +77,13 @@ function Library() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    followsApi
+      .list()
+      .then((follows) => setFollowedMapIds(new Set(follows.map((f) => f.map_id))))
+      .catch(() => undefined);
+  }, []);
+
   const apply = async (action: () => Promise<unknown>, success?: string) => {
     setError(null);
     setNotice(null);
@@ -105,9 +115,10 @@ function Library() {
         (map) =>
           map.space_id === selectedId &&
           (!tagFilter || map.tags.includes(tagFilter)) &&
+          (!followedOnly || followedMapIds.has(map.id)) &&
           (showArchived || map.status !== 'archived')
       ),
-    [maps, selectedId, tagFilter, showArchived]
+    [maps, selectedId, tagFilter, followedOnly, followedMapIds, showArchived]
   );
 
   const recent = useMemo(
@@ -225,6 +236,14 @@ function Library() {
           label="Show archived"
           checked={showArchived}
           onChange={(event) => setShowArchived(event.target.checked)}
+        />
+        <Form.Check
+          type="switch"
+          id="library-followed"
+          className="px-3 small"
+          label="Followed only"
+          checked={followedOnly}
+          onChange={(event) => setFollowedOnly(event.target.checked)}
         />
         <nav className="mt-2" aria-label="Spaces">
           <button
