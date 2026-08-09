@@ -14,6 +14,8 @@ class ProcessMapCreate(BaseModel):
     description: str | None = None
     team_id: uuid.UUID | None = None
     parent_map_id: uuid.UUID | None = None
+    #: The shelf it starts on. Null = unfiled, visible org-wide by role.
+    space_id: uuid.UUID | None = None
 
 
 class ProcessMapUpdate(BaseModel):
@@ -47,5 +49,9 @@ class ProcessMapRead(ORMModel):
     # The snapshot viewers see. Null means never published — and to viewers,
     # a never-published blueprint does not exist at all.
     published_snapshot_id: uuid.UUID | None = None
+    #: The space it lives in. Null = unfiled, visible org-wide by role.
+    space_id: uuid.UUID | None = None
+    #: Its labels, for the Library and clickable filtering.
+    tags: list[str] = []
     created_at: datetime
     updated_at: datetime

@@ -31,6 +31,8 @@ from app.models.oauth import OAuthAccount
 from app.models.organization import Organization
 from app.models.process_map import ProcessMap
 from app.models.session import Session
+from app.models import space as space_kinds
+from app.models.space import ArtifactTag, Space, SpaceMember, Tag
 from app.models import snapshot as revision_kinds
 from app.models.snapshot import RevisionEvent, Snapshot
 from app.models.swimlane import Swimlane
@@ -39,11 +41,16 @@ from app.models.user import User
 
 __all__ = [
     "analysis",
+    "ArtifactTag",
     "Attachment",
     "AuthAttempt",
     "ColorLegend",
     "Edge",
     "Playback",
+    "Space",
+    "SpaceMember",
+    "space_kinds",
+    "Tag",
     "ElementPropertyValue",
     "EmailToken",
     "glossary",

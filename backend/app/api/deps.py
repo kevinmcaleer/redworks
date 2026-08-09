@@ -195,19 +195,40 @@ async def get_owned_map(
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Process map not found")
 
+    # Space access (Roadmap 14): a blueprint in a space the caller cannot see
+    # does not exist for them — the same 404 as any other invisibility.
+    if process_map.space_id is not None:
+        from app.services import spaces as spaces_service
+
+        access = await spaces_service.access_for(db, membership)
+        if not access.can_view(process_map.space_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Process map not found")
+
     return process_map
 
 
 async def get_writable_map(
     process_map: ProcessMap = Depends(get_owned_map),
     membership: OrganizationMember = Depends(require_editor),
+    db: AsyncSession = Depends(get_db),
 ) -> ProcessMap:
     """A map the caller may change: owned by their org, and they are an editor.
 
     A viewer or contributor reaching this gets 403, not 404 — they can see the
     map, so pretending it does not exist would be confusing rather than
-    protective.
+    protective. Since Roadmap 14, the map's space must also grant the
+    Blueprint Processes privilege: effective ability is org role ∩ space
+    privilege.
     """
+    if process_map.space_id is not None:
+        from app.services import spaces as spaces_service
+
+        access = await spaces_service.access_for(db, membership)
+        if not access.can_blueprint(process_map.space_id):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Editing here needs the Blueprint Processes privilege on this space.",
+            )
     return process_map
 
 

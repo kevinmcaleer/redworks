@@ -21,10 +21,14 @@ vi.mock('../services/api', () => ({
     invite: (...a: unknown[]) => invite(...a),
     revokeInvitation: (...a: unknown[]) => revokeInvitation(...a),
   },
-  // The page hosts PropertyAdmin, which loads its own slice; an empty set is
-  // enough for these tests, which are about members and invitations.
+  // The page hosts PropertyAdmin and GroupAdmin, which load their own slices;
+  // empty sets are enough for these tests, which are about members and
+  // invitations.
   propertiesApi: {
     all: () => Promise.resolve([]),
+  },
+  groupsApi: {
+    list: () => Promise.resolve([]),
   },
   ROLE_DESCRIPTIONS: {
     editor: 'Can create and change process maps',

@@ -289,7 +289,86 @@ async def restore(
     attachments and deep links that point at it.
     """
     payload = upgraded(dict(snapshot.payload))
+    await apply_payload(db, process_map, payload)
 
+
+def reminted(payload: dict) -> dict:
+    """The same blueprint under entirely fresh element ids.
+
+    Applying a payload to a *different* map must not reuse the source's ids —
+    the reconciler would try to revive them and collide with rows that still
+    exist. Every internal ref is re-minted consistently; ``linked_map_id`` is
+    left alone, because it points at other blueprints, not into this one.
+    """
+    fresh: dict[str, str] = {}
+
+    def mint(ref):
+        if not ref:
+            return ref
+        if ref not in fresh:
+            fresh[ref] = str(uuid.uuid4())
+        return fresh[ref]
+
+    minted = dict(payload)
+    minted["swimlanes"] = [
+        {**lane, "ref": mint(lane["ref"])} for lane in payload.get("swimlanes", [])
+    ]
+    minted["milestones"] = [
+        {**entry, "ref": mint(entry["ref"])} for entry in payload.get("milestones", [])
+    ]
+    minted["nodes"] = [
+        {
+            **node,
+            "ref": mint(node["ref"]),
+            "swimlane_ref": mint(node.get("swimlane_ref")),
+            "milestone_ref": mint(node.get("milestone_ref")),
+            "parent_ref": mint(node.get("parent_ref")),
+            "attached_ref": mint(node.get("attached_ref")),
+        }
+        for node in payload.get("nodes", [])
+    ]
+    minted["edges"] = [
+        {
+            **edge,
+            "ref": mint(edge["ref"]),
+            "source_ref": mint(edge["source_ref"]),
+            "target_ref": mint(edge["target_ref"]),
+        }
+        for edge in payload.get("edges", [])
+    ]
+    minted["properties"] = [
+        {**entry, "target_ref": mint(entry["target_ref"])}
+        if entry.get("target_kind") != vocabulary.MAP
+        else dict(entry)
+        for entry in payload.get("properties", [])
+    ]
+    minted["playbacks"] = [
+        {
+            **entry,
+            "path": {
+                **(entry.get("path") or {}),
+                "steps": [
+                    mint(step) for step in (entry.get("path") or {}).get("steps", [])
+                ],
+            },
+        }
+        for entry in payload.get("playbacks", [])
+    ]
+    return minted
+
+
+async def apply_payload(
+    db: AsyncSession,
+    process_map: ProcessMap,
+    payload: dict,
+    *,
+    keep_name: bool = False,
+) -> None:
+    """Make a map's content match a payload. Restore and copy both land here.
+
+    ``keep_name`` is for copies: the payload says what the *source* was
+    called, and a copy adopting that name would collide with it.
+    """
     save = CanvasSave(
         version=process_map.version,
         swimlanes=[
@@ -353,7 +432,8 @@ async def restore(
     result = await canvas_service.save_canvas(db, process_map.id, save)
 
     fields = payload["map"]
-    process_map.name = fields["name"]
+    if not keep_name:
+        process_map.name = fields["name"]
     process_map.description = fields.get("description")
     process_map.documentation = fields.get("documentation")
     process_map.show_numbering = fields.get("show_numbering", False)
@@ -409,6 +489,14 @@ async def _restore_properties(db, process_map, payload: dict, result) -> None:
     resolve.update({ref: row_id for ref, row_id in result.milestone_ids.items()})
     resolve.update({ref: row_id for ref, row_id in result.node_ids.items()})
 
+    def target_for(entry: dict) -> uuid.UUID | None:
+        # Map-level answers always belong to the map being written — resolved
+        # by kind, not by ref, so a payload copied from another blueprint
+        # still lands its process properties.
+        if entry.get("target_kind") == vocabulary.MAP:
+            return process_map.id
+        return resolve.get(entry.get("target_ref"))
+
     await db.execute(
         delete(ElementPropertyValue).where(
             ElementPropertyValue.target_id.in_(set(resolve.values()))
@@ -429,7 +517,7 @@ async def _restore_properties(db, process_map, payload: dict, result) -> None:
 
     for entry in payload.get("properties", []):
         definition = definitions.get(entry.get("key"))
-        target_id = resolve.get(entry.get("target_ref"))
+        target_id = target_for(entry)
         # A property or element that no longer exists has nowhere to restore
         # to; the rest of the snapshot restores around it.
         if definition is None or target_id is None:
@@ -449,6 +537,59 @@ async def _restore_properties(db, process_map, payload: dict, result) -> None:
                 ),
             )
         )
+
+
+async def free_name(
+    db: AsyncSession, organization_id: uuid.UUID, base: str
+) -> str:
+    """A map name the organisation is not already using: "X (copy)", "X (copy 2)"…"""
+    taken = set(
+        await db.scalars(
+            select(ProcessMap.name).where(
+                ProcessMap.organization_id == organization_id
+            )
+        )
+    )
+    if base not in taken:
+        return base
+    candidate = f"{base} (copy)"
+    attempt = 2
+    while candidate in taken:
+        candidate = f"{base} (copy {attempt})"
+        attempt += 1
+    return candidate
+
+
+async def duplicate_map(
+    db: AsyncSession,
+    source: ProcessMap,
+    *,
+    name: str,
+    space_id: uuid.UUID | None,
+    created_by: uuid.UUID,
+) -> ProcessMap:
+    """A full copy of a blueprint — elements, properties, colours, playbacks.
+
+    Capture-and-apply rather than row-by-row cloning: the snapshot payload is
+    already the complete description of a blueprint, and one copier means copy
+    and restore can never disagree about what "everything" is. Ids are
+    re-minted so the copy shares nothing with the original.
+    """
+    payload = reminted(await capture(db, source))
+
+    copy = ProcessMap(
+        organization_id=source.organization_id,
+        created_by=created_by,
+        name=name,
+        description=source.description,
+        space_id=space_id,
+        show_numbering=source.show_numbering,
+    )
+    db.add(copy)
+    await db.flush()
+
+    await apply_payload(db, copy, payload, keep_name=True)
+    return copy
 
 
 # ------------------------------------------------------------------ publish

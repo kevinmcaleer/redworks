@@ -65,8 +65,14 @@ function Layout() {
               <Nav.Link as={Link} to="/">
                 Home
               </Nav.Link>
+              <Nav.Link as={Link} to="/library">
+                Library
+              </Nav.Link>
               <Nav.Link as={Link} to="/glossary">
                 Glossary
+              </Nav.Link>
+              <Nav.Link as={Link} to="/search">
+                Search
               </Nav.Link>
               {isAdmin && (
                 <Nav.Link as={Link} to="/admin">

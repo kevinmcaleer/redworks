@@ -44,6 +44,17 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     parent_map_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("process_maps.id"), nullable=True, index=True
     )
+    # The shelf this blueprint lives on (Roadmap 14). Null means unfiled —
+    # visible to the whole organisation by role alone, which is also what every
+    # blueprint was before spaces existed. SET NULL: deleting a space must
+    # never delete the work in it (the service refuses non-empty deletes; the
+    # constraint is the backstop).
+    space_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("spaces.id", ondelete="SET NULL", use_alter=True),
+        nullable=True,
+        index=True,
+    )
     created_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
     )

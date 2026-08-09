@@ -172,6 +172,10 @@ export interface ProcessMap {
   show_numbering: boolean;
   /** The snapshot viewers see. Null means never published. */
   published_snapshot_id: string | null;
+  /** The space it lives in. Null = unfiled, visible org-wide by role. */
+  space_id: string | null;
+  /** Its labels, for the Library and clickable filtering. */
+  tags: string[];
   created_at: string;
   updated_at: string;
 }
@@ -304,6 +308,7 @@ export interface CreateMapRequest {
   description?: string | null;
   team_id?: string | null;
   parent_map_id?: string | null;
+  space_id?: string | null;
 }
 
 export interface UpdateMapRequest {
@@ -814,6 +819,156 @@ export const analyzeApi = {
     api.get<{ attributes: AnalyzeAttribute[] }>(
       `/maps/${mapId}/analyze${publishedQuery(published)}`
     ),
+};
+
+// ------------------------------------------------------ spaces & the Library
+
+export interface Space {
+  id: string;
+  parent_space_id: string | null;
+  name: string;
+  description: string | null;
+  inherit_permissions: boolean;
+  archived: boolean;
+  blueprint_count: number;
+  tags: string[];
+  /** What the caller may do here, so the UI offers only what will work. */
+  can_blueprint: boolean;
+  can_edit_space: boolean;
+  can_manage: boolean;
+}
+
+export interface SpaceMemberEntry {
+  user_id?: string | null;
+  team_id?: string | null;
+  builtin_group?: string | null;
+  blueprint_processes: boolean;
+  compose_decisions: boolean;
+  edit_space: boolean;
+  manage_space: boolean;
+}
+
+export interface SpaceMember extends SpaceMemberEntry {
+  id: string;
+  label: string;
+}
+
+export const spacesApi = {
+  list: () => api.get<Space[]>('/spaces'),
+  create: (name: string, parentSpaceId: string | null = null, description = '') =>
+    api.post<Space>('/spaces', {
+      name,
+      parent_space_id: parentSpaceId,
+      description: description || null,
+    }),
+  update: (
+    id: string,
+    data: { name?: string; description?: string | null; inherit_permissions?: boolean }
+  ) => api.put<Space>(`/spaces/${id}`, data),
+  move: (id: string, parentSpaceId: string | null) =>
+    api.post<Space>(`/spaces/${id}/move`, { parent_space_id: parentSpaceId }),
+  copy: (id: string, parentSpaceId: string | null = null) =>
+    api.post<Space>(`/spaces/${id}/copy`, { parent_space_id: parentSpaceId }),
+  archive: (id: string) => api.post<Space>(`/spaces/${id}/archive`, {}),
+  restore: (id: string) => api.post<Space>(`/spaces/${id}/restore`, {}),
+  remove: (id: string) => api.delete<void>(`/spaces/${id}`),
+
+  members: (id: string) => api.get<SpaceMember[]>(`/spaces/${id}/members`),
+  setMembers: (id: string, members: SpaceMemberEntry[]) =>
+    api.put<SpaceMember[]>(`/spaces/${id}/members`, { members }),
+
+  setTags: (id: string, names: string[]) =>
+    api.put<string[]>(`/spaces/${id}/tags`, { names }),
+};
+
+export const mapFilingApi = {
+  move: (mapId: string, spaceId: string | null) =>
+    api.post<void>(`/maps/${mapId}/move`, { space_id: spaceId }),
+  copy: (mapId: string, spaceId: string | null = null, name?: string) =>
+    api.post<{ id: string; name: string }>(`/maps/${mapId}/copy`, {
+      space_id: spaceId,
+      ...(name ? { name } : {}),
+    }),
+  bulk: (
+    action: 'move' | 'copy' | 'archive' | 'publish_current',
+    mapIds: string[],
+    spaceId: string | null = null
+  ) =>
+    api.post<{ done: number; refused: string[] }>('/maps/bulk', {
+      action,
+      map_ids: mapIds,
+      space_id: spaceId,
+    }),
+  setTags: (mapId: string, names: string[]) =>
+    api.put<string[]>(`/maps/${mapId}/tags`, { names }),
+};
+
+export const tagsApi = {
+  suggest: (q = '') => api.get<string[]>(`/tags?q=${encodeURIComponent(q)}`),
+};
+
+export interface Group {
+  id: string;
+  name: string;
+  description: string | null;
+  member_count: number;
+}
+
+export interface GroupMember {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+}
+
+export const groupsApi = {
+  list: () => api.get<Group[]>('/teams'),
+  create: (name: string, description = '') =>
+    api.post<Group>('/teams', { name, description: description || null }),
+  update: (id: string, name: string, description = '') =>
+    api.put<Group>(`/teams/${id}`, { name, description: description || null }),
+  remove: (id: string) => api.delete<void>(`/teams/${id}`),
+  members: (id: string) => api.get<GroupMember[]>(`/teams/${id}/members`),
+  addMember: (id: string, userId: string) =>
+    api.post<void>(`/teams/${id}/members/${userId}`, {}),
+  removeMember: (id: string, userId: string) =>
+    api.delete<void>(`/teams/${id}/members/${userId}`),
+};
+
+export interface SearchResult {
+  artifact_type: 'blueprint' | 'space';
+  id: string;
+  name: string;
+  space_id: string | null;
+  space_name: string | null;
+  matched_in: string[];
+  status: string;
+  published: boolean | null;
+}
+
+export const searchApi = {
+  search: (
+    q: string,
+    filters: {
+      types?: string;
+      spaceId?: string;
+      includeSubspaces?: boolean;
+      status?: string;
+      published?: boolean;
+    } = {}
+  ) => {
+    const params = new URLSearchParams({ q });
+    if (filters.types) params.set('types', filters.types);
+    if (filters.spaceId) params.set('space_id', filters.spaceId);
+    if (filters.includeSubspaces === false) params.set('include_subspaces', 'false');
+    if (filters.status) params.set('status', filters.status);
+    if (filters.published !== undefined)
+      params.set('published', String(filters.published));
+    return api.get<{ results: SearchResult[]; total: number }>(
+      `/search?${params.toString()}`
+    );
+  },
+  /** The same results as a file; the browser downloads it. */
+  csvUrl: (q: string) => `${API_BASE_URL}/search?q=${encodeURIComponent(q)}&format=csv`,
 };
 
 export const playbacksApi = {

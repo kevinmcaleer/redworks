@@ -56,53 +56,27 @@ def _declared_routes() -> list[tuple[str, str]]:
     )
 
 
-def _deferred_routes() -> list[tuple[str, str]]:
-    """Every endpoint belonging to a router that is not implemented yet.
-
-    Auth left this list in Roadmap 03 (#23) and organizations in Roadmap 04
-    (#24); teams follow with spaces in Roadmap 14 (#34).
-    """
-    return [
-        route for route in _declared_routes() if route[1].startswith("/api/teams")
-    ]
-
-
 def test_the_route_walk_sees_implemented_endpoints():
     """Everything below is vacuous if the walk finds nothing."""
     assert ("GET", "/api/maps") in _declared_routes()
 
 
-def test_deferred_routers_are_all_declared():
-    """Guard the count so a future chunk cannot silently drop endpoints."""
-    assert len(_deferred_routes()) == 8
+def test_nothing_is_deferred_any_more():
+    """Teams were the last stubbed router; Roadmap 14 (#34) made them groups.
 
-
-def test_implemented_routers_are_no_longer_deferred():
-    """Auth landed in #23 and organizations in #24; neither may return 501."""
-    deferred = {path for _, path in _deferred_routes()}
-
-    assert not any(path.startswith("/api/auth") for path in deferred)
-    assert not any(path.startswith("/api/organizations") for path in deferred)
+    Every declared endpoint is now real. Should a future chunk stub something
+    again, this test is where that decision has to be written down.
+    """
+    assert ("GET", "/api/teams") in _declared_routes()
 
 
 @requires_db
-@pytest.mark.parametrize("method,path", _deferred_routes())
-async def test_deferred_endpoint_returns_501_not_a_null_200(client, method, path):
-    """A `pass` body would serialise as HTTP 200 with a null body.
+async def test_groups_answer_for_real_rather_than_501(client):
+    """The old stub contract, inverted: teams are the org's user groups now."""
+    response = await client.get("/api/teams")
 
-    Returning 501 is what stops Roadmap 02 from being built against endpoints
-    that only look like they work.
-    """
-    concrete = (
-        path.replace("{org_id}", "00000000-0000-0000-0000-000000000001")
-        .replace("{team_id}", "00000000-0000-0000-0000-000000000001")
-        .replace("{user_id}", str(SYSTEM_USER_ID))
-    )
-
-    response = await client.request(method, concrete, json={})
-
-    assert response.status_code == 501, f"{method} {concrete} -> {response.status_code}"
-    assert response.json()["detail"].startswith("Not implemented until Roadmap")
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 @requires_db

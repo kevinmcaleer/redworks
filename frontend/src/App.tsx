@@ -15,6 +15,8 @@ import VerifyEmail from './pages/VerifyEmail';
 import Admin from './pages/Admin';
 import AcceptInvite from './pages/AcceptInvite';
 import Glossary from './pages/Glossary';
+import Library from './pages/Library';
+import Search from './pages/Search';
 import NotFound from './pages/NotFound';
 
 function App() {
@@ -43,6 +45,8 @@ function App() {
               {/* Everyone reads the glossary; curating it is admin work,
                   decided inside the page rather than by the route. */}
               <Route path="glossary" element={<Glossary />} />
+              <Route path="library" element={<Library />} />
+              <Route path="search" element={<Search />} />
               <Route element={<RequireAdmin />}>
                 <Route path="admin" element={<Admin />} />
               </Route>
