@@ -192,24 +192,26 @@ async def test_restore_is_itself_a_revision(client, process_map):
 # ------------------------------------------------------- payload versioning
 
 
-async def test_a_v1_payload_restores_after_a_v2_field_is_added(
+async def test_an_old_payload_restores_after_a_newer_field_is_added(
     client, db_session, process_map, monkeypatch
 ):
     """The reader-migration strategy: old snapshots are lifted on the way in."""
     await draw(client, process_map.id)
     taken = await snapshot(client, process_map.id)
-    assert taken["schema_version"] == 1
+    written_at = taken["schema_version"]
+    assert written_at == snapshots_service.CURRENT_SCHEMA_VERSION
 
-    # A later chunk extends the payload: v2 adds a field, with an upgrade that
-    # gives v1 payloads the default the new reader expects.
-    monkeypatch.setattr(snapshots_service, "CURRENT_SCHEMA_VERSION", 2)
+    # A later chunk extends the payload: the next version adds a field, with
+    # an upgrade that gives older payloads the default the new reader expects.
+    newer = written_at + 1
+    monkeypatch.setattr(snapshots_service, "CURRENT_SCHEMA_VERSION", newer)
     monkeypatch.setitem(
         snapshots_service.UPGRADES,
-        2,
+        newer,
         lambda payload: {
             **payload,
-            "schema_version": 2,
-            "map": {**payload["map"], "description": "[migrated from v1]"},
+            "schema_version": newer,
+            "map": {**payload["map"], "description": "[migrated]"},
         },
     )
 
@@ -219,7 +221,31 @@ async def test_a_v1_payload_restores_after_a_v2_field_is_added(
 
     assert response.status_code == 200
     described = (await client.get(f"/api/maps/{process_map.id}")).json()
-    assert described["description"] == "[migrated from v1]"
+    assert described["description"] == "[migrated]"
+
+
+async def test_a_v1_payload_reads_as_a_v2_payload_with_no_playbacks(
+    client, db_session, process_map
+):
+    """The real registered upgrade: Roadmap 13 added playbacks to the payload."""
+    taken = await snapshot(client, process_map.id)
+    row = await db_session.get(Snapshot, uuid.UUID(taken["id"]))
+    # Rewind the stored payload to the shape Roadmap 12 wrote.
+    v1 = {
+        key: value
+        for key, value in dict(row.payload).items()
+        if key != "playbacks"
+    }
+    row.payload = {**v1, "schema_version": 1}
+    await db_session.flush()
+
+    await client.post(f"/api/maps/{process_map.id}/snapshots/{taken['id']}/publish")
+    response = await client.get(
+        f"/api/maps/{process_map.id}/playbacks?published=true"
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 async def test_a_payload_from_the_future_is_refused(

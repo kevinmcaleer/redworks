@@ -224,6 +224,8 @@ export interface MapNode {
   participant: string | null;
   /** A number the modeller chose, overriding the one derived from flow order. */
   custom_number: string | null;
+  /** The analysis colour the legend explains. */
+  color: string | null;
   position_x: number;
   position_y: number;
   width: number | null;
@@ -324,6 +326,7 @@ export interface CanvasSaveNode {
   description?: string | null;
   participant?: string | null;
   custom_number?: string | null;
+  color?: string | null;
   position_x: number;
   position_y: number;
   width?: number | null;
@@ -580,8 +583,10 @@ export const mapsApi = {
   // An activity, a milestone and a process are asked the same questions, so
   // every call here takes the target kind rather than there being three sets.
 
-  getDetails: (mapId: string, kind: TargetKind, targetId: string) =>
-    api.get<ElementDetails>(`/maps/${mapId}/details/${kind}/${targetId}`),
+  getDetails: (mapId: string, kind: TargetKind, targetId: string, published = false) =>
+    api.get<ElementDetails>(
+      `/maps/${mapId}/details/${kind}/${targetId}${publishedQuery(published)}`
+    ),
 
   saveDetails: (mapId: string, kind: TargetKind, targetId: string, data: DetailsUpdate) =>
     api.put<ElementDetails>(`/maps/${mapId}/details/${kind}/${targetId}`, data),
@@ -748,6 +753,78 @@ export const revisionsApi = {
     api.get<RevisionPage>(
       `/maps/${mapId}/revisions?limit=${limit}&offset=${offset}`
     ),
+};
+
+// ----------------------------------------------------------------- analysis
+
+export interface LegendEntry {
+  color: string;
+  label: string;
+}
+
+export interface Legend {
+  id: string;
+  map_id: string | null;
+  name: string;
+  entries: LegendEntry[];
+}
+
+export interface AnalyzeValue {
+  node_id: string;
+  value: number | null;
+  display: string | null;
+}
+
+export interface AnalyzeAttribute {
+  key: string;
+  label: string;
+  value_type: string;
+  /** Sum across the map, where summing means something. */
+  total: number | null;
+  max: number | null;
+  values: AnalyzeValue[];
+  /** Occurrence counts, where summing would be nonsense. */
+  counts: { value: string; count: number }[] | null;
+}
+
+export interface Playback {
+  id: string;
+  name: string;
+  description: string | null;
+  steps: string[];
+  order_index: number;
+}
+
+export const legendsApi = {
+  templates: () => api.get<Legend[]>('/legends'),
+  createTemplate: (name: string, entries: LegendEntry[]) =>
+    api.post<Legend>('/legends', { name, entries }),
+  updateTemplate: (id: string, name: string, entries: LegendEntry[]) =>
+    api.put<Legend>(`/legends/${id}`, { name, entries }),
+  removeTemplate: (id: string) => api.delete<void>(`/legends/${id}`),
+
+  forMap: (mapId: string) => api.get<Legend | null>(`/maps/${mapId}/legend`),
+  setForMap: (mapId: string, name: string, entries: LegendEntry[]) =>
+    api.put<Legend>(`/maps/${mapId}/legend`, { name, entries }),
+  clearForMap: (mapId: string) => api.delete<void>(`/maps/${mapId}/legend`),
+};
+
+export const analyzeApi = {
+  get: (mapId: string, published = false) =>
+    api.get<{ attributes: AnalyzeAttribute[] }>(
+      `/maps/${mapId}/analyze${publishedQuery(published)}`
+    ),
+};
+
+export const playbacksApi = {
+  list: (mapId: string, published = false) =>
+    api.get<Playback[]>(`/maps/${mapId}/playbacks${publishedQuery(published)}`),
+  create: (mapId: string, data: { name: string; description?: string | null; steps: string[] }) =>
+    api.post<Playback>(`/maps/${mapId}/playbacks`, data),
+  update: (mapId: string, id: string, data: { name: string; description?: string | null; steps: string[] }) =>
+    api.put<Playback>(`/maps/${mapId}/playbacks/${id}`, data),
+  remove: (mapId: string, id: string) =>
+    api.delete<void>(`/maps/${mapId}/playbacks/${id}`),
 };
 
 // ----------------------------------------------------------------- glossary

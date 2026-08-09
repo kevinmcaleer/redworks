@@ -291,6 +291,7 @@ async def _reconcile_nodes(
             row.description = node.description
             row.participant = node.participant
             row.custom_number = node.custom_number
+            row.color = node.color
             row.position_x = node.position_x
             row.position_y = node.position_y
             row.width = node.width

@@ -8,6 +8,8 @@ here is the only step needed for it to be picked up by autogenerate.
 from app.models.attachment import Attachment
 from app.models.auth_attempt import AuthAttempt
 from app.models.base import TimestampMixin, UUIDMixin
+from app.models import analysis
+from app.models.analysis import ColorLegend, Playback
 from app.models.edge import Edge
 from app.models.element_property import (
     ElementPropertyValue,
@@ -36,9 +38,12 @@ from app.models.team import Team
 from app.models.user import User
 
 __all__ = [
+    "analysis",
     "Attachment",
     "AuthAttempt",
+    "ColorLegend",
     "Edge",
+    "Playback",
     "ElementPropertyValue",
     "EmailToken",
     "glossary",

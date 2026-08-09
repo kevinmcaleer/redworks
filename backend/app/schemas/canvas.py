@@ -92,6 +92,8 @@ class NodeCreate(BaseModel):
     participant: str | None = Field(default=None, max_length=255)
     # Free text: real numbering schemes look like "3a" and "2.1".
     custom_number: str | None = Field(default=None, max_length=20)
+    #: The analysis colour the legend explains.
+    color: str | None = Field(default=None, max_length=20)
     position_x: float
     position_y: float
     width: float | None = None
@@ -118,6 +120,7 @@ class NodeUpdate(BaseModel):
     description: str | None = None
     participant: str | None = Field(default=None, max_length=255)
     custom_number: str | None = Field(default=None, max_length=20)
+    color: str | None = Field(default=None, max_length=20)
     position_x: float | None = None
     position_y: float | None = None
     width: float | None = None
@@ -151,6 +154,7 @@ class NodeRead(ORMModel):
     description: str | None
     participant: str | None
     custom_number: str | None
+    color: str | None = None
     position_x: float
     position_y: float
     width: float | None

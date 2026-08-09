@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Breadcrumb, Button, ButtonGroup, Nav, Spinner } from 'react-bootstrap';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { mapsApi, type MapView, type ProcessMap } from '../services/api';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { mapsApi, playbacksApi, type MapView, type Playback, type ProcessMap } from '../services/api';
 import { crumbPath, drillPath, parseTrail } from '../utils/breadcrumbs';
 import { useAuth } from '../hooks/useAuth';
 import DiscoveryView from './DiscoveryView';
@@ -11,6 +11,11 @@ import PublishedDiagram from '../components/published/PublishedDiagram';
 import PublishedOutline from '../components/published/PublishedOutline';
 import SnapshotsPanel from '../components/versions/SnapshotsPanel';
 import HistoryPanel from '../components/versions/HistoryPanel';
+import { AnalyzeDiagram, AnalyzeOutline } from '../components/analysis/AnalyzeMode';
+import { LegendOverlay, LegendPanel } from '../components/analysis/LegendControls';
+import PlaybacksPanel from '../components/playbacks/PlaybacksPanel';
+import PlaybackAuthor from '../components/playbacks/PlaybackAuthor';
+import PlaybackRun from '../components/playbacks/PlaybackRun';
 
 const VIEWS: { key: MapView; label: string }[] = [
   { key: 'discovery', label: 'Discovery Map' },
@@ -50,11 +55,41 @@ function Blueprint() {
 
   const isViewer = user?.role === 'viewer';
   const [mode, setMode] = useState<'edit' | 'view'>(isViewer ? 'view' : 'edit');
-  const [panel, setPanel] = useState<'versions' | 'history' | null>(null);
+  const [panel, setPanel] = useState<
+    'versions' | 'history' | 'legend' | 'playbacks' | null
+  >(null);
   // Bumped after a restore, so every view refetches what it shows.
   const [reloadKey, setReloadKey] = useState(0);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [showLegend, setShowLegend] = useState(false);
+  // Bumped when the legend changes, so the palette and overlay re-read it.
+  const [legendKey, setLegendKey] = useState(0);
+  const [running, setRunning] = useState<Playback | null>(null);
+  const [authoring, setAuthoring] = useState<{ playback: Playback | null } | null>(
+    null
+  );
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const viewing = isViewer || mode === 'view';
+
+  // A shared playback link opens directly in run mode.
+  const linkedPlayback = searchParams.get('playback');
+  useEffect(() => {
+    if (!mapId || !linkedPlayback || running) return;
+    let cancelled = false;
+    playbacksApi
+      .list(mapId, isViewer)
+      .then((playbacks) => {
+        if (cancelled) return;
+        const wanted = playbacks.find((entry) => entry.id === linkedPlayback);
+        if (wanted) setRunning(wanted);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapId, linkedPlayback, isViewer]);
 
   const trail = useMemo(() => parseTrail(location.search), [location.search]);
 
@@ -195,6 +230,32 @@ function Blueprint() {
               </Button>
             </ButtonGroup>
           )}
+          {active !== 'documentation' && (
+            <Button
+              variant={analyzing ? 'info' : 'outline-info'}
+              size="sm"
+              onClick={() => setAnalyzing((current) => !current)}
+              title="Overlay documented values with per-attribute totals"
+            >
+              Analyze
+            </Button>
+          )}
+          <Button
+            variant={showLegend ? 'secondary' : 'outline-secondary'}
+            size="sm"
+            onClick={() =>
+              isViewer ? setShowLegend((current) => !current) : setPanel('legend')
+            }
+          >
+            Legend
+          </Button>
+          <Button
+            variant="outline-secondary"
+            size="sm"
+            onClick={() => setPanel('playbacks')}
+          >
+            Playbacks
+          </Button>
           {can('editor') && (
             <Button
               variant="outline-secondary"
@@ -223,35 +284,69 @@ function Blueprint() {
         </Alert>
       )}
 
-      <div className="blueprint-body" key={`${reloadKey}-${viewing ? 'view' : 'edit'}`}>
-        {active === 'discovery' &&
-          (viewing ? (
-            mapId && map?.published_snapshot_id ? (
-              <PublishedOutline mapId={mapId} />
-            ) : null
-          ) : (
-            <DiscoveryView
-              mapId={mapId}
-              diagramGeneratedAt={map?.diagram_generated_at ?? null}
-              onDiagramCreated={() => navigate(`/maps/${mapId}/diagram${location.search}`)}
-              onOpenLinked={(linked) =>
-                mapId && navigate(drillPath(trail, mapId, linked, 'discovery'))
+      <div
+        className="blueprint-body"
+        key={`${reloadKey}-${legendKey}-${viewing ? 'view' : 'edit'}`}
+      >
+        {running && mapId ? (
+          <PlaybackRun
+            mapId={mapId}
+            playback={running}
+            published={isViewer}
+            onExit={() => {
+              setRunning(null);
+              if (searchParams.get('playback')) {
+                searchParams.delete('playback');
+                setSearchParams(searchParams, { replace: true });
               }
-            />
-          ))}
-        {active === 'diagram' &&
-          (viewing ? (
-            mapId && map?.published_snapshot_id ? (
-              <PublishedDiagram mapId={mapId} />
-            ) : null
-          ) : (
-            <MapEditor />
-          ))}
-        {active === 'documentation' &&
-          (!viewing || map?.published_snapshot_id ? (
-            <DocumentationView published={viewing} readOnly={viewing} />
-          ) : null)}
+            }}
+          />
+        ) : authoring && mapId ? (
+          <PlaybackAuthor
+            mapId={mapId}
+            playback={authoring.playback}
+            onClose={() => setAuthoring(null)}
+          />
+        ) : analyzing && active === 'diagram' && mapId ? (
+          <AnalyzeDiagram mapId={mapId} published={viewing} />
+        ) : analyzing && active === 'discovery' && mapId ? (
+          <AnalyzeOutline mapId={mapId} published={viewing} />
+        ) : (
+          <>
+            {active === 'discovery' &&
+              (viewing ? (
+                mapId && map?.published_snapshot_id ? (
+                  <PublishedOutline mapId={mapId} />
+                ) : null
+              ) : (
+                <DiscoveryView
+                  mapId={mapId}
+                  diagramGeneratedAt={map?.diagram_generated_at ?? null}
+                  onDiagramCreated={() =>
+                    navigate(`/maps/${mapId}/diagram${location.search}`)
+                  }
+                  onOpenLinked={(linked) =>
+                    mapId && navigate(drillPath(trail, mapId, linked, 'discovery'))
+                  }
+                />
+              ))}
+            {active === 'diagram' &&
+              (viewing ? (
+                mapId && map?.published_snapshot_id ? (
+                  <PublishedDiagram mapId={mapId} />
+                ) : null
+              ) : (
+                <MapEditor />
+              ))}
+            {active === 'documentation' &&
+              (!viewing || map?.published_snapshot_id ? (
+                <DocumentationView published={viewing} readOnly={viewing} />
+              ) : null)}
+          </>
+        )}
       </div>
+
+      {showLegend && mapId && <LegendOverlay key={legendKey} mapId={mapId} />}
 
       {panel === 'versions' && mapId && (
         <SnapshotsPanel
@@ -262,6 +357,35 @@ function Blueprint() {
       )}
       {panel === 'history' && mapId && (
         <HistoryPanel mapId={mapId} onClose={() => setPanel(null)} />
+      )}
+      {panel === 'legend' && mapId && (
+        <LegendPanel
+          mapId={mapId}
+          readOnly={!can('editor')}
+          shown={showLegend}
+          onToggleShown={setShowLegend}
+          onClose={() => setPanel(null)}
+          onChanged={() => setLegendKey((key) => key + 1)}
+        />
+      )}
+      {panel === 'playbacks' && mapId && (
+        <PlaybacksPanel
+          mapId={mapId}
+          readOnly={viewing || !can('editor')}
+          published={isViewer}
+          onClose={() => setPanel(null)}
+          onRun={(playback) => {
+            setPanel(null);
+            setRunning(playback);
+          }}
+          onAuthor={(playback) => {
+            setPanel(null);
+            setAuthoring({ playback });
+            if (active !== 'diagram') {
+              navigate(`/maps/${mapId}/diagram${location.search}`);
+            }
+          }}
+        />
       )}
     </div>
   );
