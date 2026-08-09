@@ -23,6 +23,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    DecisionRule,
+    DecisionTable,
     Edge,
     ElementPropertyValue,
     Milestone,
@@ -44,7 +46,7 @@ from app.schemas.canvas import (
 )
 from app.services import canvas as canvas_service
 
-CURRENT_SCHEMA_VERSION: Final = 2
+CURRENT_SCHEMA_VERSION: Final = 3
 
 
 def _to_v2(payload: dict) -> dict:
@@ -56,8 +58,13 @@ def _to_v2(payload: dict) -> dict:
     return {**payload, "schema_version": 2, "playbacks": []}
 
 
+def _to_v3(payload: dict) -> dict:
+    """v3 (Roadmap 19): decision tables ride the payload."""
+    return {**payload, "schema_version": 3, "decision_tables": []}
+
+
 #: version -> function lifting a payload from the previous version to it.
-UPGRADES: dict[int, Callable[[dict], dict]] = {2: _to_v2}
+UPGRADES: dict[int, Callable[[dict], dict]] = {2: _to_v2, 3: _to_v3}
 
 
 class SchemaTooNew(Exception):
@@ -222,6 +229,7 @@ async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
             }
             for playback in playbacks
         ],
+        "decision_tables": await _capture_decision_tables(db, process_map),
         "properties": [
             {
                 "target_kind": value.target_kind,
@@ -242,6 +250,40 @@ async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
             if value.definition_id in definitions
         ],
     }
+
+
+async def _capture_decision_tables(
+    db: AsyncSession, process_map: ProcessMap
+) -> list[dict]:
+    tables = list(
+        await db.scalars(
+            select(DecisionTable).where(DecisionTable.map_id == process_map.id)
+        )
+    )
+    captured = []
+    for table in tables:
+        rules = await db.scalars(
+            select(DecisionRule)
+            .where(DecisionRule.table_id == table.id)
+            .order_by(DecisionRule.order_index, DecisionRule.id)
+        )
+        captured.append(
+            {
+                "node_ref": str(table.node_id),
+                "name": table.name,
+                "output_name": table.output_name,
+                "columns": table.columns,
+                "rules": [
+                    {
+                        "considerations": rule.considerations,
+                        "conclusion": rule.conclusion,
+                        "is_exception": rule.is_exception,
+                    }
+                    for rule in rules
+                ],
+            }
+        )
+    return captured
 
 
 async def create(
@@ -449,7 +491,43 @@ async def apply_payload(
 
     await _restore_properties(db, process_map, payload, result)
     await _restore_playbacks(db, process_map, payload, result)
+    await _restore_decision_tables(db, process_map, payload, result)
     await db.flush()
+
+
+async def _restore_decision_tables(db, process_map, payload: dict, result) -> None:
+    existing = list(
+        await db.scalars(
+            select(DecisionTable).where(DecisionTable.map_id == process_map.id)
+        )
+    )
+    for table in existing:
+        await db.delete(table)
+    await db.flush()
+
+    for entry in payload.get("decision_tables", []):
+        node_id = result.node_ids.get(entry.get("node_ref"))
+        if node_id is None:
+            continue
+        table = DecisionTable(
+            map_id=process_map.id,
+            node_id=node_id,
+            name=entry.get("name", ""),
+            output_name=entry.get("output_name", "Conclusion"),
+            columns=entry.get("columns", []),
+        )
+        db.add(table)
+        await db.flush()
+        for index, rule in enumerate(entry.get("rules", [])):
+            db.add(
+                DecisionRule(
+                    table_id=table.id,
+                    considerations=rule.get("considerations", {}),
+                    conclusion=rule.get("conclusion", ""),
+                    is_exception=bool(rule.get("is_exception", False)),
+                    order_index=index,
+                )
+            )
 
 
 async def _restore_playbacks(db, process_map, payload: dict, result) -> None:

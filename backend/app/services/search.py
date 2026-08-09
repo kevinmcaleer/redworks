@@ -154,7 +154,7 @@ async def search(
     if space_id is not None:
         scope = subtree_ids(access, space_id) if include_subspaces else {space_id}
 
-    if types is None or "blueprint" in types:
+    if types is None or "blueprint" in types or "decision" in types:
         matched = await _matching_map_ids(db, organization_id, term)
         if matched:
             query = select(ProcessMap).where(ProcessMap.id.in_(matched))
@@ -170,6 +170,13 @@ async def search(
                     continue
                 if scope is not None and process_map.space_id not in scope:
                     continue
+                kind = (
+                    "decision"
+                    if process_map.artifact_type == "decision"
+                    else "blueprint"
+                )
+                if types is not None and kind not in types:
+                    continue
                 space = (
                     access.spaces.get(process_map.space_id)
                     if process_map.space_id
@@ -177,7 +184,7 @@ async def search(
                 )
                 results.append(
                     {
-                        "artifact_type": "blueprint",
+                        "artifact_type": kind,
                         "id": str(process_map.id),
                         "name": process_map.name,
                         "space_id": str(process_map.space_id)

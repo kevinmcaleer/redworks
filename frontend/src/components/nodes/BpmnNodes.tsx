@@ -365,3 +365,34 @@ export function BoundaryTimerNode(props: NodeProps) {
 export function BoundaryErrorNode(props: NodeProps) {
   return <Boundary props={props} symbol="⚡" />;
 }
+
+/**
+ * Decision artifacts (Roadmap 19): a decision is a hard-edged box — a
+ * question with a defined answer — and a data input is the softer, rounded
+ * shape beneath it. Dependency lines run bottom-up: inputs feed decisions,
+ * decisions feed the one above them.
+ */
+export function DecisionNode(props: NodeProps) {
+  return (
+    <div className="react-flow__node-task decision-node" style={paint(props)}>
+      <Handle type="target" position={Position.Bottom} />
+      <div className="node-body">
+        <span className="node-icon" aria-hidden="true">⬙</span>
+        <span className="node-text">{label(props)}</span>
+      </div>
+      <Handle type="source" position={Position.Top} />
+    </div>
+  );
+}
+
+export function DataInputNode(props: NodeProps) {
+  return (
+    <div className="react-flow__node-task decision-input-node" style={paint(props)}>
+      <div className="node-body">
+        <span className="node-icon" aria-hidden="true">▤</span>
+        <span className="node-text">{label(props)}</span>
+      </div>
+      <Handle type="source" position={Position.Top} />
+    </div>
+  );
+}

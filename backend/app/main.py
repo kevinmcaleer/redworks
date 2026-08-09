@@ -9,6 +9,7 @@ from app.api import (
     analysis,
     auth,
     collaboration,
+    decisions,
     details,
     exports,
     realtime,
@@ -86,6 +87,7 @@ app.include_router(realtime.router, tags=["realtime"])
 app.include_router(exports.maps_router, prefix="/api/maps", tags=["exports"])
 app.include_router(exports.spaces_router, prefix="/api/spaces", tags=["exports"])
 app.include_router(exports.glossary_router, prefix="/api/glossary", tags=["exports"])
+app.include_router(decisions.router, prefix="/api/maps", tags=["decisions"])
 app.include_router(
     details.definitions_router, prefix="/api/property-definitions", tags=["element_details"]
 )

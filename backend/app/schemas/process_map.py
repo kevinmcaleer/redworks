@@ -16,6 +16,8 @@ class ProcessMapCreate(BaseModel):
     parent_map_id: uuid.UUID | None = None
     #: The shelf it starts on. Null = unfiled, visible org-wide by role.
     space_id: uuid.UUID | None = None
+    #: process | decision (Roadmap 19).
+    artifact_type: Literal["process", "decision"] = "process"
 
 
 class ProcessMapUpdate(BaseModel):
@@ -37,6 +39,8 @@ class ProcessMapRead(ORMModel):
     created_by: uuid.UUID
     name: str
     description: str | None
+    #: process | decision.
+    artifact_type: str = "process"
     version: int
     status: str
     # Null until Create Diagram has run. The Discovery Map view checks it

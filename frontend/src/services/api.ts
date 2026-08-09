@@ -174,6 +174,8 @@ export interface ProcessMap {
   published_snapshot_id: string | null;
   /** The space it lives in. Null = unfiled, visible org-wide by role. */
   space_id: string | null;
+  /** process | decision (Roadmap 19). */
+  artifact_type: string;
   /** Its labels, for the Library and clickable filtering. */
   tags: string[];
   created_at: string;
@@ -187,7 +189,7 @@ export interface ProcessMap {
  * `subtype` is the flavour within it and is the half that grows as the rest of
  * the vocabulary arrives. Mirrors `backend/app/models/node_kinds.py`.
  */
-export type NodeKind = 'activity' | 'gateway' | 'event' | 'annotation';
+export type NodeKind = 'activity' | 'gateway' | 'event' | 'annotation' | 'decision';
 
 export const NODE_SUBTYPES: Record<NodeKind, readonly string[]> = {
   activity: ['normal', 'decision', 'user', 'service', 'robot', 'subprocess'],
@@ -206,6 +208,7 @@ export const NODE_SUBTYPES: Record<NodeKind, readonly string[]> = {
     'boundary_error',
   ],
   annotation: ['text'],
+  decision: ['decision', 'input'],
 };
 
 export interface MapNode {
@@ -309,6 +312,8 @@ export interface CreateMapRequest {
   team_id?: string | null;
   parent_map_id?: string | null;
   space_id?: string | null;
+  /** process | decision (Roadmap 19). */
+  artifact_type?: 'process' | 'decision';
 }
 
 export interface UpdateMapRequest {
@@ -1123,6 +1128,70 @@ export const exportsApi = {
       form
     );
   },
+};
+
+// ---------------------------------------------------------------- decisions
+
+export interface DecisionTableColumn {
+  id: string | null;
+  label: string;
+  input_node_id: string | null;
+}
+
+export interface DecisionRule {
+  id?: string;
+  considerations: Record<string, string>;
+  conclusion: string;
+  is_exception: boolean;
+}
+
+export interface DecisionTable {
+  node_id: string;
+  name: string;
+  output_name: string;
+  columns: DecisionTableColumn[];
+  rules: DecisionRule[];
+}
+
+export const decisionsApi = {
+  table: (mapId: string, nodeId: string) =>
+    api.get<{ table: DecisionTable | null }>(
+      `/maps/${mapId}/decisions/${nodeId}/table`
+    ),
+  saveTable: (
+    mapId: string,
+    nodeId: string,
+    table: {
+      name: string;
+      output_name: string;
+      columns: DecisionTableColumn[];
+      rules: DecisionRule[];
+    }
+  ) =>
+    api.put<{ table: DecisionTable }>(
+      `/maps/${mapId}/decisions/${nodeId}/table`,
+      table
+    ),
+  evaluate: (mapId: string, nodeId: string, inputs: Record<string, string>) =>
+    api.post<{
+      conclusion: string | null;
+      matched_rule_id: string | null;
+      used_exception: boolean;
+    }>(`/maps/${mapId}/decisions/${nodeId}/table/evaluate`, { inputs }),
+
+  taskLinks: (mapId: string, nodeId: string) =>
+    api.get<{ map_id: string; name: string }[]>(
+      `/maps/${mapId}/nodes/${nodeId}/decisions`
+    ),
+  setTaskLinks: (mapId: string, nodeId: string, decisionMapIds: string[]) =>
+    api.put<{ map_id: string; name: string }[]>(
+      `/maps/${mapId}/nodes/${nodeId}/decisions`,
+      { decision_map_ids: decisionMapIds }
+    ),
+  usedBy: (decisionMapId: string) =>
+    api.get<
+      { map_id: string; map_name: string; node_id: string; node_label: string | null }[]
+    >(`/maps/${decisionMapId}/used-by-tasks`),
 };
 
 export const playbacksApi = {

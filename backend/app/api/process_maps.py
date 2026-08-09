@@ -71,15 +71,22 @@ async def create_map(
     membership: OrganizationMember = Depends(require_editor),
     organization_id: uuid.UUID = Depends(get_current_organization_id),
 ) -> ProcessMap:
-    if payload.space_id is not None:
-        from app.services import spaces as spaces_service
+    from app.services import spaces as spaces_service
 
-        access = await spaces_service.access_for(db, membership)
-        if not access.can_blueprint(payload.space_id):
+    access = await spaces_service.access_for(db, membership)
+    if payload.artifact_type == "decision":
+        # Compose Decisions is its own privilege — an editor who may draw
+        # blueprints in a space may still not author its business rules.
+        if not access.can_compose(payload.space_id):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
-                "Creating here needs the Blueprint Processes privilege on this space.",
+                "Creating decisions here needs the Compose Decisions privilege.",
             )
+    elif payload.space_id is not None and not access.can_blueprint(payload.space_id):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Creating here needs the Blueprint Processes privilege on this space.",
+        )
 
     process_map = ProcessMap(
         organization_id=organization_id,

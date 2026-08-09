@@ -10,11 +10,12 @@ import {
 import DocumentationEditor from './DocumentationEditor';
 import GlossaryField, { EnumeratedField } from './GlossaryField';
 import CommentsTab, { UnreadBadge } from './CommentsTab';
+import DecisionsTab from './DecisionsTab';
 import { commentsApi } from '../../services/api';
 import { embeddedAttachmentIds } from '../../utils/richText';
 
 const TABS = ['Details', 'Problems', 'Documentation', 'Attachments', 'Comments'] as const;
-type Tab = (typeof TABS)[number];
+type Tab = (typeof TABS)[number] | 'Decisions';
 
 /** The fixed sets, mirroring `app/models/properties.py`. */
 const CHOICES: Record<string, string[]> = {
@@ -29,6 +30,8 @@ interface DetailsDialogProps {
   targetKind: TargetKind;
   targetId: string;
   readOnly?: boolean;
+  /** True for Decision tasks: adds the tab linking decision artifacts. */
+  decisionTask?: boolean;
   onClose: () => void;
   /** So the canvas can redraw a problem marker or a changed participant. */
   onSaved?: () => void;
@@ -62,6 +65,7 @@ function DetailsDialog({
   targetKind,
   targetId,
   readOnly = false,
+  decisionTask = false,
   onClose,
   onSaved,
 }: DetailsDialogProps) {
@@ -201,7 +205,7 @@ function DetailsDialog({
         {details && (
           <>
             <Nav variant="tabs" activeKey={tab} className="mb-3" role="tablist">
-              {TABS.map((entry) => (
+              {[...TABS, ...(decisionTask ? (['Decisions'] as const) : [])].map((entry) => (
                 <Nav.Item key={entry}>
                   <Nav.Link eventKey={entry} onClick={() => setTab(entry)}>
                     {entry}
@@ -363,6 +367,10 @@ function DetailsDialog({
                 readOnly={readOnly}
                 onUnreadChanged={setUnreadComments}
               />
+            )}
+
+            {tab === 'Decisions' && decisionTask && (
+              <DecisionsTab mapId={mapId} nodeId={targetId} readOnly={readOnly} />
             )}
           </>
         )}
