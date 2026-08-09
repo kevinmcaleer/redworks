@@ -148,6 +148,13 @@ async def _load_existing(db: AsyncSession, model, map_id: uuid.UUID) -> dict[uui
     return {row.id: row for row in rows}
 
 
+def _id_for_new(local_id: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(local_id)
+    except ValueError:
+        return uuid.uuid4()
+
+
 def _match(existing: dict[uuid.UUID, object], local_id: str):
     """The stored element a ``local_id`` refers to, if it refers to one.
 
@@ -180,7 +187,12 @@ class _Reconciler:
     def resolve(self, local_id: str, make_new, apply) -> object:
         row = _match(self.existing, local_id)
         if row is None:
-            row = make_new(uuid.uuid4())
+            # A local_id that is a UUID but names no row keeps that UUID as
+            # the new row's id. For an ordinary save this changes nothing —
+            # fresh client ids are fresh either way — but it is what lets a
+            # snapshot restore revive a deleted element under its original
+            # id, so deep links and references survive the round trip.
+            row = make_new(_id_for_new(local_id))
         apply(row)
         self.touched.add(row.id)
         self.ids[local_id] = row.id

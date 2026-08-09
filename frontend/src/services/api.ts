@@ -170,6 +170,8 @@ export interface ProcessMap {
   diagram_generated_at: string | null;
   /** Whether activity numbers are drawn. Per blueprint, not per user. */
   show_numbering: boolean;
+  /** The snapshot viewers see. Null means never published. */
+  published_snapshot_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -541,14 +543,21 @@ export interface AttachmentQuota {
   remaining_bytes: number;
 }
 
+/** `?published=true` when the published snapshot is wanted instead of WIP. */
+function publishedQuery(published: boolean, first = true): string {
+  return published ? `${first ? '?' : '&'}published=true` : '';
+}
+
 export const mapsApi = {
-  list: () => api.get<ProcessMap[]>('/maps'),
+  list: (includeArchived = false) =>
+    api.get<ProcessMap[]>(`/maps${includeArchived ? '?include_archived=true' : ''}`),
   get: (id: string) => api.get<ProcessMap>(`/maps/${id}`),
   create: (data: CreateMapRequest) => api.post<ProcessMap>('/maps', data),
   update: (id: string, data: UpdateMapRequest) => api.put<ProcessMap>(`/maps/${id}`, data),
   delete: (id: string) => api.delete<void>(`/maps/${id}`),
 
-  getCanvas: (id: string) => api.get<Canvas>(`/maps/${id}/canvas`),
+  getCanvas: (id: string, published = false) =>
+    api.get<Canvas>(`/maps/${id}/canvas${publishedQuery(published)}`),
   saveCanvas: (id: string, data: CanvasSaveRequest) =>
     api.put<CanvasSaveResult>(`/maps/${id}/canvas`, data),
 
@@ -557,12 +566,15 @@ export const mapsApi = {
   /** Put everything back where auto-layout says, except what is pinned. */
   resetLayout: (id: string) => api.post<ProcessMap>(`/maps/${id}/layout`, {}),
 
-  getDiscovery: (id: string) => api.get<Discovery>(`/maps/${id}/discovery`),
+  getDiscovery: (id: string, published = false) =>
+    api.get<Discovery>(`/maps/${id}/discovery${publishedQuery(published)}`),
   saveDiscovery: (id: string, data: DiscoverySaveRequest) =>
     api.put<DiscoverySaveResult>(`/maps/${id}/discovery`, data),
 
-  getMermaid: (id: string, view: 'diagram' | 'discovery' = 'diagram') =>
-    api.get<{ mermaid: string }>(`/maps/${id}/mermaid?view=${view}`),
+  getMermaid: (id: string, view: 'diagram' | 'discovery' = 'diagram', published = false) =>
+    api.get<{ mermaid: string }>(
+      `/maps/${id}/mermaid?view=${view}${publishedQuery(published, false)}`
+    ),
 
   // ------------------------------------------------------------- details
   // An activity, a milestone and a process are asked the same questions, so
@@ -680,8 +692,62 @@ export interface ProcessDocumentation {
 }
 
 export const documentationApi = {
-  get: (mapId: string) =>
-    api.get<ProcessDocumentation>(`/maps/${mapId}/documentation`),
+  get: (mapId: string, published = false) =>
+    api.get<ProcessDocumentation>(
+      `/maps/${mapId}/documentation${publishedQuery(published)}`
+    ),
+};
+
+// ------------------------------------------------------ snapshots & history
+
+export interface Snapshot {
+  id: string;
+  map_id: string;
+  name: string;
+  /** The per-map sequence number — "Version 3" in the list. */
+  version: number;
+  schema_version: number;
+  created_by_label: string | null;
+  /** Whether this is the version viewers currently see. */
+  published: boolean;
+  created_at: string;
+}
+
+export interface RevisionEvent {
+  id: string;
+  actor_label: string;
+  change_type: string;
+  target_kind: string | null;
+  target_id: string | null;
+  target_label: string | null;
+  detail: string | null;
+  created_at: string;
+}
+
+export interface RevisionPage {
+  events: RevisionEvent[];
+  total: number;
+}
+
+export const snapshotsApi = {
+  list: (mapId: string) => api.get<Snapshot[]>(`/maps/${mapId}/snapshots`),
+  create: (mapId: string, name = '') =>
+    api.post<Snapshot>(`/maps/${mapId}/snapshots`, { name }),
+  restore: (mapId: string, snapshotId: string) =>
+    api.post<Snapshot>(`/maps/${mapId}/snapshots/${snapshotId}/restore`, {}),
+  publish: (mapId: string, snapshotId: string) =>
+    api.post<Snapshot>(`/maps/${mapId}/snapshots/${snapshotId}/publish`, {}),
+  unpublish: (mapId: string) =>
+    api.post<void>(`/maps/${mapId}/snapshots/unpublish`, {}),
+  remove: (mapId: string, snapshotId: string) =>
+    api.delete<void>(`/maps/${mapId}/snapshots/${snapshotId}`),
+};
+
+export const revisionsApi = {
+  list: (mapId: string, limit = 100, offset = 0) =>
+    api.get<RevisionPage>(
+      `/maps/${mapId}/revisions?limit=${limit}&offset=${offset}`
+    ),
 };
 
 // ----------------------------------------------------------------- glossary

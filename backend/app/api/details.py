@@ -14,13 +14,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import (
     get_current_organization_id,
     get_current_user,
+    get_membership,
     get_owned_map,
     get_writable_map,
     require_admin,
 )
 from app.database import get_db
-from app.models import Attachment, ProcessMap, PropertyDefinition, User
+from app.models import (
+    Attachment,
+    ProcessMap,
+    PropertyDefinition,
+    User,
+    revision_kinds,
+    roles,
+)
 from app.models.attachment import FILE
+from app.models.membership import OrganizationMember
 from app.schemas import (
     AdminPropertyDefinitionRead,
     AttachmentRead,
@@ -40,6 +49,9 @@ from app.services import attachments as attachments_service
 from app.services import details as details_service
 from app.services import documentation as documentation_service
 from app.services import properties as properties_service
+from app.services import published as published_service
+from app.services import revisions as revisions_service
+from app.services import snapshots as snapshots_service
 
 router = APIRouter()
 
@@ -185,14 +197,34 @@ async def _resolved(
 async def read_details(
     target_kind: str,
     target_id: uuid.UUID,
+    published: bool = False,
     process_map: ProcessMap = Depends(get_owned_map),
     db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
 ) -> dict:
     """Properties, problems, documentation and attachments in one round trip.
 
     One request because the dialog opens all at once, and four would be four
     chances for one tab to show something the others contradict.
+
+    Viewers are served from the published snapshot — their details are what
+    was published, not what an editor typed a minute ago.
     """
+    if published or membership.role == roles.VIEWER:
+        snapshot = await snapshots_service.published_snapshot(db, process_map)
+        if snapshot is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "This blueprint has never been published."
+            )
+        details = published_service.details_read(
+            process_map, snapshot, target_kind, target_id
+        )
+        if details is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "The published version has no such element."
+            )
+        return details
+
     await _resolved(db, process_map, target_kind, target_id)
     return await details_service.read(db, process_map, target_kind, target_id)
 
@@ -204,6 +236,7 @@ async def write_details(
     payload: DetailsUpdate,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> dict:
     await _resolved(db, process_map, target_kind, target_id)
     given = payload.model_fields_set
@@ -224,15 +257,31 @@ async def write_details(
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, str(refused)
         ) from refused
-    return await details_service.read(db, process_map, target_kind, target_id)
+
+    result = await details_service.read(db, process_map, target_kind, target_id)
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.DETAILS_UPDATED,
+        target_kind=target_kind, target_id=target_id, target_label=result["name"],
+        detail=f"Details updated on '{result['name']}'",
+    )
+    return result
 
 
 @router.get("/{map_id}/documentation", response_model=DocumentationRead)
 async def read_documentation(
+    published: bool = False,
     process_map: ProcessMap = Depends(get_owned_map),
     db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
 ) -> dict:
     """The blueprint as an ordered document — the third view of a process."""
+    if published or membership.role == roles.VIEWER:
+        snapshot = await snapshots_service.published_snapshot(db, process_map)
+        if snapshot is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "This blueprint has never been published."
+            )
+        return await published_service.documentation_read(db, process_map, snapshot)
     return await documentation_service.read(db, process_map)
 
 
@@ -264,6 +313,11 @@ async def add_problem(
         frequency=payload.frequency,
         created_by=user.id,
     )
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.PROBLEM_ADDED,
+        target_kind=target_kind, target_id=target_id,
+        detail=f"Problem recorded: '{problem.title}'",
+    )
     return ProblemRead(**details_service.problem_json(problem))
 
 
@@ -273,10 +327,15 @@ async def update_problem(
     payload: ProblemUpdate,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> ProblemRead:
     problem = await _problem_on_map(db, process_map, problem_id)
     updated = await details_service.update_problem(
         db, problem, payload.model_dump(exclude_unset=True)
+    )
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.PROBLEM_UPDATED,
+        detail=f"Problem updated: '{updated.title}'",
     )
     return ProblemRead(**details_service.problem_json(updated))
 
@@ -286,9 +345,15 @@ async def delete_problem(
     problem_id: uuid.UUID,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> Response:
     problem = await _problem_on_map(db, process_map, problem_id)
+    title = problem.title
     await db.delete(problem)
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.PROBLEM_REMOVED,
+        detail=f"Problem removed: '{title}'",
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -355,6 +420,11 @@ async def upload_attachment(
             status.HTTP_413_CONTENT_TOO_LARGE, str(refused)
         ) from refused
 
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.ATTACHMENT_ADDED,
+        target_kind=target_kind, target_id=target_id,
+        detail=f"File attached: '{attachment.name}'",
+    )
     return AttachmentRead(**details_service.attachment_json(attachment))
 
 
@@ -381,6 +451,11 @@ async def add_link(
         name=payload.name,
         url=payload.url,
         uploaded_by=user.id,
+    )
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.ATTACHMENT_ADDED,
+        target_kind=target_kind, target_id=target_id,
+        detail=f"Link attached: '{attachment.name}'",
     )
     return AttachmentRead(**details_service.attachment_json(attachment))
 
@@ -415,9 +490,15 @@ async def delete_attachment(
     attachment_id: uuid.UUID,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> Response:
     attachment = await _attachment_in_org(db, process_map, attachment_id)
+    name = attachment.name
     await attachments_service.remove(db, attachment)
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.ATTACHMENT_REMOVED,
+        detail=f"Attachment removed: '{name}'",
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

@@ -57,6 +57,12 @@ from app.schemas.discovery import (
     DiscoverySaveResult,
 )
 from app.schemas.common import ORMModel
+from app.schemas.snapshots import (
+    RevisionPage,
+    RevisionRead,
+    SnapshotCreate,
+    SnapshotRead,
+)
 from app.schemas.process_map import (
     MapStatus,
     ProcessMapCreate,
@@ -113,6 +119,10 @@ __all__ = [
     "ProcessMapCreate",
     "ProcessMapRead",
     "ProcessMapUpdate",
+    "RevisionPage",
+    "RevisionRead",
+    "SnapshotCreate",
+    "SnapshotRead",
     "SwimlaneCreate",
     "SwimlaneRead",
     "SwimlaneUpdate",

@@ -44,5 +44,8 @@ class ProcessMapRead(ORMModel):
     # Whether activity numbers are drawn. Per blueprint, not per user: two
     # people discussing "step 4" need to be looking at the same thing.
     show_numbering: bool
+    # The snapshot viewers see. Null means never published — and to viewers,
+    # a never-published blueprint does not exist at all.
+    published_snapshot_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime

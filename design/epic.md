@@ -786,6 +786,77 @@ admins curate there — descriptions, visibility, adding ahead of use, removal
 warn-on-non-preferred and import/export are deferred until the daily-use basics
 prove out; Where Used waits for multiple artifact types (post Roadmap 19).
 
+## Versioning & publishing
+
+Roadmap 12 (#32). Work-in-progress stops being the public truth: editors
+snapshot the blueprint, restore any snapshot, and publish one as the version
+viewers see, while every mutating API call lands in an attributed revision
+trail.
+
+### Snapshots
+
+A snapshot (`app/services/snapshots.py`) serialises the whole blueprint —
+milestones, lanes, nodes, edges, property values, every documentation column —
+into one immutable JSONB payload. Immutable by construction: the API offers no
+route that accepts a payload, so a PUT against a snapshot is 405 from the
+framework itself. Each carries a per-map version number ("Version 3") that is
+never reused, and taking one bumps the map's optimistic-concurrency version
+like any other change.
+
+Payloads carry `schema_version`. Readers lift old payloads through
+`UPGRADES` — one registered function per version step — so later chunks
+(playbacks, decisions) can extend the payload without stranding anything
+already published; a payload *newer* than the reader is refused with 409
+("upgrade the server") rather than misread.
+
+**Restore goes through the canvas reconciler**, not truncate-and-insert.
+Element ids ride in the payload as refs and come back as `local_id`s: an
+element that still exists keeps its id — and with it its problems, attachments
+and deep links — and one deleted since the snapshot is revived under its
+original id (the reconciler honours a UUID-shaped `local_id` for new rows).
+Property values are restored as raw rows, deliberately bypassing enumerated
+validation and glossary capture: a restore is not someone typing, and the
+snapshot is the authority being restored. A rejected schema is refused before
+anything is deleted.
+
+### Publishing, and what viewers are
+
+`process_maps.published_snapshot_id` names the version viewers see. The rule —
+**a never-published blueprint is entirely invisible to viewers** — is enforced
+in `get_owned_map`, the one dependency every map-scoped route resolves, so the
+Library, the reads and the API cannot disagree about it. Archived blueprints
+are equally invisible to viewers, and hidden from everyone else's list unless
+asked for (`?include_archived=true`).
+
+Viewer reads (canvas, discovery, documentation, mermaid, details) are served
+from the published snapshot: `app/services/published.py` materialises the
+payload into transient model objects and pushes them through the same layout,
+numbering and mermaid code the live views use — "identical on every view" is a
+property of the code path, not a promise. Problems and attachments are absent
+from published views on purpose; they live with the working version. Editors
+get the same rendering with `?published=true`.
+
+### View / Edit mode
+
+The blueprint header carries the toggle (`Blueprint.tsx`). Edit is the working
+copy; View is the published snapshot, rendered read-only — a plain outline, a
+non-editable diagram through the same node renderers, and the Documentation
+view with its editing affordances gone. Viewers have no toggle: View is all
+there is for them. The Versions panel (snapshot list: create, restore with
+confirm, publish/unpublish, delete-unless-published) and the History panel
+hang off the same header for editors.
+
+### Revision history
+
+`revision_events` records one attributed event per mutating API call —
+element-scoped calls (details, problems, attachments) name the element, bulk
+saves say what kind of save they were. Coarse at the save level on purpose: an
+audit trail that invented per-element detail it could not attribute would be
+worse than one honest about its grain. The actor's name is denormalised as
+well as referenced, so the trail keeps its "who" even if the account goes.
+Viewers never see the history: the working copy's past is itself
+work-in-progress.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

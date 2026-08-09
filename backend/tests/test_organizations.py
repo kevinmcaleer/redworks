@@ -101,6 +101,11 @@ async def test_a_role_change_takes_effect_on_the_next_request(
     anon_client, db_session, process_map
 ):
     """The point of the admin page: a demotion is not advisory."""
+    from tests.conftest import publish_map
+
+    # Published, so the demoted viewer can still see the map — the refusal
+    # under test is the role, not Roadmap 12's invisibility rule.
+    await publish_map(db_session, process_map)
     admin = await make_user(db_session, email="admin@example.com")
     target = await make_user(
         db_session, email="demoted@example.com", role=roles.EDITOR, is_admin=False

@@ -663,6 +663,9 @@ async def test_absurd_nesting_is_refused(client, process_map):
 
 
 async def test_a_viewer_cannot_save_the_outline(anon_client, db_session, process_map):
+    from tests.conftest import publish_map
+
+    await publish_map(db_session, process_map)
     viewer = await make_user(
         db_session,
         email="viewer@example.com",

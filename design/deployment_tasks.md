@@ -211,8 +211,12 @@ docker compose exec backend alembic upgrade head
 Take a backup first when the release includes a migration. Every migration so
 far has a tested `downgrade`, but restoring a dump is the faster way back.
 
-No release so far needs a step beyond those three, but three are worth knowing
-about. Migration 011 adds the glossary and hidden-properties tables and then
+No release so far needs a step beyond those three, but a few are worth knowing
+about. Migration 012 (snapshots, publishing, revision events) is purely
+additive — but it changes behaviour for the viewer role: viewers stop seeing
+anything until an editor publishes a snapshot, so publish the blueprints
+viewers rely on as part of rolling it out. Migration 011 adds the glossary and
+hidden-properties tables and then
 backfills: it reads every existing text property value and participant into
 `glossary_values` and links the rows that created each term. It is additive and
 transactional, but the backfill's cost scales with `element_property_values`,

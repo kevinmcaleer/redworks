@@ -35,6 +35,8 @@ function Home() {
   const [maps, setMaps] = useState<ProcessMap[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Archived blueprints are hidden by default; the shelf is opt-in.
+  const [showArchived, setShowArchived] = useState(false);
 
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
@@ -49,13 +51,22 @@ function Home() {
     setLoading(true);
     setError(null);
     try {
-      setMaps(await mapsApi.list());
+      setMaps(await mapsApi.list(showArchived));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load your processes');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showArchived]);
+
+  const setArchived = async (map: ProcessMap, archived: boolean) => {
+    try {
+      await mapsApi.update(map.id, { status: archived ? 'archived' : 'draft' });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not change that');
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -112,13 +123,22 @@ function Home() {
             Every process blueprint in your organization
           </p>
         </Col>
-        {canEdit && (
-          <Col xs="auto">
+        <Col xs="auto" className="d-flex align-items-center gap-3">
+          {canEdit && (
+            <Form.Check
+              type="switch"
+              id="show-archived"
+              label="Show archived"
+              checked={showArchived}
+              onChange={(e) => setShowArchived(e.target.checked)}
+            />
+          )}
+          {canEdit && (
             <Button variant="primary" onClick={() => setShowCreate(true)}>
               New blueprint
             </Button>
-          </Col>
-        )}
+          )}
+        </Col>
       </Row>
 
       {error && (
@@ -163,6 +183,11 @@ function Home() {
                 <Card.Title>{map.name}</Card.Title>
                 <div className="mb-2">
                   <Badge bg={statusVariant(map.status)}>{map.status}</Badge>
+                  {map.published_snapshot_id === null && map.status !== 'archived' && (
+                    <Badge bg="light" text="dark" className="ms-1">
+                      not visible to viewers
+                    </Badge>
+                  )}
                   <small className="text-muted ms-2">
                     Updated {formatUpdated(map.updated_at)}
                   </small>
@@ -189,6 +214,15 @@ function Home() {
                         }}
                       >
                         Rename
+                      </Button>
+                      <Button
+                        variant="outline-secondary"
+                        size="sm"
+                        onClick={() =>
+                          void setArchived(map, map.status !== 'archived')
+                        }
+                      >
+                        {map.status === 'archived' ? 'Unarchive' : 'Archive'}
                       </Button>
                       <Button
                         variant="outline-danger"

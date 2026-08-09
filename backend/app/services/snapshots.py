@@ -1,0 +1,596 @@
+"""Snapshots: capture, restore, publish.
+
+A snapshot serialises the whole blueprint — milestones, lanes, nodes, edges,
+properties, documentation — into one immutable JSONB payload. Element ids ride
+along as ``ref`` strings, and restore feeds them back through the canvas
+reconciler as ``local_id``s: an element that still exists keeps its id (and
+with it its problems, attachments and deep links), and only what was deleted
+since the snapshot comes back under a new one.
+
+## Payload versioning
+
+``schema_version`` travels inside every payload. ``upgraded`` lifts an old
+payload to the current shape by applying each registered step in order, so a
+later chunk that extends the payload registers one upgrade function and every
+snapshot ever taken keeps restoring. A payload *newer* than the reader is
+refused outright — misreading it would corrupt a blueprint silently, and
+"upgrade the server" is an instruction someone can follow.
+"""
+import uuid
+from typing import Callable, Final
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import (
+    Edge,
+    ElementPropertyValue,
+    Milestone,
+    Node,
+    ProcessMap,
+    PropertyDefinition,
+    Snapshot,
+    Swimlane,
+    User,
+    properties as vocabulary,
+)
+from app.schemas.canvas import (
+    CanvasEdge,
+    CanvasMilestone,
+    CanvasNode,
+    CanvasSave,
+    CanvasSwimlane,
+)
+from app.services import canvas as canvas_service
+
+CURRENT_SCHEMA_VERSION: Final = 1
+
+#: version -> function lifting a payload from the previous version to it.
+#: Later chunks register theirs here; the base shape needs none.
+UPGRADES: dict[int, Callable[[dict], dict]] = {}
+
+
+class SchemaTooNew(Exception):
+    """The payload was written by a newer server than the one reading it."""
+
+
+class SnapshotProtected(Exception):
+    """The published snapshot cannot be deleted; unpublish first."""
+
+
+def upgraded(payload: dict) -> dict:
+    """A payload lifted to the current schema, whatever version it was written at."""
+    version = int(payload.get("schema_version", 1))
+    if version > CURRENT_SCHEMA_VERSION:
+        raise SchemaTooNew(
+            f"This snapshot was written at schema version {version}; this "
+            f"server reads up to {CURRENT_SCHEMA_VERSION}. Upgrade the server "
+            "to restore it."
+        )
+    for step in range(version + 1, CURRENT_SCHEMA_VERSION + 1):
+        payload = UPGRADES[step](payload)
+    return payload
+
+
+# ------------------------------------------------------------------ capture
+
+
+async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
+    """The whole blueprint, as one JSON document."""
+    swimlanes = list(
+        await db.scalars(
+            select(Swimlane)
+            .where(Swimlane.map_id == process_map.id)
+            .order_by(Swimlane.order_index, Swimlane.created_at, Swimlane.id)
+        )
+    )
+    milestones = list(
+        await db.scalars(
+            select(Milestone)
+            .where(Milestone.map_id == process_map.id)
+            .order_by(Milestone.order_index, Milestone.created_at, Milestone.id)
+        )
+    )
+    nodes = list(
+        await db.scalars(
+            select(Node)
+            .where(Node.map_id == process_map.id)
+            .order_by(Node.order_index, Node.created_at, Node.id)
+        )
+    )
+    edges = list(
+        await db.scalars(
+            select(Edge)
+            .where(Edge.map_id == process_map.id)
+            .order_by(Edge.created_at, Edge.id)
+        )
+    )
+
+    target_ids = (
+        {process_map.id}
+        | {milestone.id for milestone in milestones}
+        | {node.id for node in nodes}
+    )
+    values = list(
+        await db.scalars(
+            select(ElementPropertyValue)
+            .where(ElementPropertyValue.target_id.in_(target_ids))
+            .order_by(ElementPropertyValue.position, ElementPropertyValue.id)
+        )
+    )
+    definitions = {
+        definition.id: definition
+        for definition in await db.scalars(select(PropertyDefinition))
+    }
+
+    return {
+        "schema_version": CURRENT_SCHEMA_VERSION,
+        "map": {
+            "name": process_map.name,
+            "description": process_map.description,
+            "documentation": process_map.documentation,
+            "show_numbering": process_map.show_numbering,
+        },
+        "swimlanes": [
+            {
+                "ref": str(lane.id),
+                "name": lane.name,
+                "role": lane.role,
+                "color": lane.color,
+                "order_index": lane.order_index,
+            }
+            for lane in swimlanes
+        ],
+        "milestones": [
+            {
+                "ref": str(milestone.id),
+                "name": milestone.name,
+                "color": milestone.color,
+                "order_index": milestone.order_index,
+                "description": milestone.description,
+                "documentation": milestone.documentation,
+            }
+            for milestone in milestones
+        ],
+        "nodes": [
+            {
+                "ref": str(node.id),
+                "kind": node.kind,
+                "subtype": node.subtype,
+                "label": node.label,
+                "description": node.description,
+                "participant": node.participant,
+                "custom_number": node.custom_number,
+                "position_x": node.position_x,
+                "position_y": node.position_y,
+                "width": node.width,
+                "height": node.height,
+                "order_index": node.order_index,
+                "pinned": node.pinned,
+                "data": node.data or {},
+                "documentation": node.documentation,
+                "swimlane_ref": str(node.swimlane_id) if node.swimlane_id else None,
+                "milestone_ref": str(node.milestone_id) if node.milestone_id else None,
+                "parent_ref": str(node.parent_node_id) if node.parent_node_id else None,
+                "attached_ref": (
+                    str(node.attached_to_node_id) if node.attached_to_node_id else None
+                ),
+                "linked_map_id": (
+                    str(node.linked_map_id) if node.linked_map_id else None
+                ),
+            }
+            for node in nodes
+        ],
+        "edges": [
+            {
+                "ref": str(edge.id),
+                "source_ref": str(edge.source_node_id),
+                "target_ref": str(edge.target_node_id),
+                "label": edge.label,
+                "edge_type": edge.edge_type,
+                "waypoints": edge.waypoints or [],
+                "source_handle": edge.source_handle,
+                "target_handle": edge.target_handle,
+            }
+            for edge in edges
+        ],
+        "properties": [
+            {
+                "target_kind": value.target_kind,
+                "target_ref": str(value.target_id),
+                "key": definitions[value.definition_id].key,
+                # Recorded now, while the definition is in hand: a one-entry
+                # list must read back as a list, exactly as the live view says it.
+                "list": definitions[value.definition_id].value_type
+                == vocabulary.TEXT_LIST,
+                "position": value.position,
+                "value_text": value.value_text,
+                "value_number": value.value_number,
+                "value_date": (
+                    value.value_date.isoformat() if value.value_date else None
+                ),
+            }
+            for value in values
+            if value.definition_id in definitions
+        ],
+    }
+
+
+async def create(
+    db: AsyncSession, process_map: ProcessMap, name: str, user: User
+) -> Snapshot:
+    """Take a named, immutable snapshot of the blueprint as it stands."""
+    last = await db.scalar(
+        select(func.max(Snapshot.version)).where(Snapshot.map_id == process_map.id)
+    )
+    snapshot = Snapshot(
+        map_id=process_map.id,
+        name=name.strip() or f"Version {(last or 0) + 1}",
+        version=(last or 0) + 1,
+        created_by=user.id,
+        schema_version=CURRENT_SCHEMA_VERSION,
+        payload=await capture(db, process_map),
+    )
+    db.add(snapshot)
+    # A snapshot is a change to the blueprint's history, so it moves the
+    # version counter like any other change — an editor mid-edit finds out.
+    process_map.version += 1
+    await db.flush()
+    return snapshot
+
+
+async def for_map(db: AsyncSession, map_id: uuid.UUID) -> list[Snapshot]:
+    rows = await db.scalars(
+        select(Snapshot)
+        .where(Snapshot.map_id == map_id)
+        .order_by(Snapshot.version.desc())
+    )
+    return list(rows)
+
+
+# ------------------------------------------------------------------ restore
+
+
+async def restore(
+    db: AsyncSession, process_map: ProcessMap, snapshot: Snapshot
+) -> None:
+    """Make the working version the snapshot's content again.
+
+    Goes through the canvas reconciler rather than truncate-and-insert, so
+    every element that still exists keeps its id — and with it the problems,
+    attachments and deep links that point at it.
+    """
+    payload = upgraded(dict(snapshot.payload))
+
+    save = CanvasSave(
+        version=process_map.version,
+        swimlanes=[
+            CanvasSwimlane(
+                local_id=lane["ref"],
+                name=lane["name"],
+                role=lane.get("role"),
+                color=lane.get("color"),
+                order_index=lane.get("order_index", 0),
+            )
+            for lane in payload["swimlanes"]
+        ],
+        milestones=[
+            CanvasMilestone(
+                local_id=milestone["ref"],
+                name=milestone["name"],
+                color=milestone.get("color"),
+                order_index=milestone.get("order_index", 0),
+            )
+            for milestone in payload["milestones"]
+        ],
+        nodes=[
+            CanvasNode(
+                local_id=node["ref"],
+                kind=node["kind"],
+                subtype=node["subtype"],
+                label=node.get("label"),
+                description=node.get("description"),
+                participant=node.get("participant"),
+                custom_number=node.get("custom_number"),
+                position_x=node["position_x"],
+                position_y=node["position_y"],
+                width=node.get("width"),
+                height=node.get("height"),
+                order_index=node.get("order_index", 0),
+                pinned=node.get("pinned", False),
+                data=node.get("data") or {},
+                swimlane_local_id=node.get("swimlane_ref"),
+                milestone_local_id=node.get("milestone_ref"),
+                parent_local_id=node.get("parent_ref"),
+                attached_to_local_id=node.get("attached_ref"),
+                linked_map_id=node.get("linked_map_id"),
+            )
+            for node in payload["nodes"]
+        ],
+        edges=[
+            CanvasEdge(
+                local_id=edge["ref"],
+                source_local_id=edge["source_ref"],
+                target_local_id=edge["target_ref"],
+                label=edge.get("label"),
+                edge_type=edge.get("edge_type", "default"),
+                waypoints=edge.get("waypoints") or [],
+                source_handle=edge.get("source_handle"),
+                target_handle=edge.get("target_handle"),
+            )
+            for edge in payload["edges"]
+        ],
+    )
+    result = await canvas_service.save_canvas(db, process_map.id, save)
+
+    fields = payload["map"]
+    process_map.name = fields["name"]
+    process_map.description = fields.get("description")
+    process_map.documentation = fields.get("documentation")
+    process_map.show_numbering = fields.get("show_numbering", False)
+
+    for entry in payload["milestones"]:
+        row = await db.get(Milestone, result.milestone_ids[entry["ref"]])
+        row.description = entry.get("description")
+        row.documentation = entry.get("documentation")
+
+    for entry in payload["nodes"]:
+        row = await db.get(Node, result.node_ids[entry["ref"]])
+        row.documentation = entry.get("documentation")
+
+    await _restore_properties(db, process_map, payload, result)
+    await db.flush()
+
+
+async def _restore_properties(db, process_map, payload: dict, result) -> None:
+    """Replace every documented answer with the snapshot's.
+
+    Raw rows rather than the properties service: restore is not someone typing,
+    so enumerated validation and glossary capture do not apply — the snapshot
+    said it, and the snapshot is the authority being restored.
+    """
+    resolve: dict[str, uuid.UUID] = {str(process_map.id): process_map.id}
+    resolve.update({ref: row_id for ref, row_id in result.milestone_ids.items()})
+    resolve.update({ref: row_id for ref, row_id in result.node_ids.items()})
+
+    await db.execute(
+        delete(ElementPropertyValue).where(
+            ElementPropertyValue.target_id.in_(set(resolve.values()))
+        )
+    )
+
+    definitions = {
+        definition.key: definition
+        for definition in await db.scalars(
+            select(PropertyDefinition).where(
+                (PropertyDefinition.organization_id.is_(None))
+                | (PropertyDefinition.organization_id == process_map.organization_id)
+            )
+        )
+    }
+
+    from datetime import date
+
+    for entry in payload.get("properties", []):
+        definition = definitions.get(entry.get("key"))
+        target_id = resolve.get(entry.get("target_ref"))
+        # A property or element that no longer exists has nowhere to restore
+        # to; the rest of the snapshot restores around it.
+        if definition is None or target_id is None:
+            continue
+        db.add(
+            ElementPropertyValue(
+                target_kind=entry["target_kind"],
+                target_id=target_id,
+                definition_id=definition.id,
+                position=entry.get("position", 0),
+                value_text=entry.get("value_text"),
+                value_number=entry.get("value_number"),
+                value_date=(
+                    date.fromisoformat(entry["value_date"])
+                    if entry.get("value_date")
+                    else None
+                ),
+            )
+        )
+
+
+# ------------------------------------------------------------------ publish
+
+
+async def publish(
+    db: AsyncSession, process_map: ProcessMap, snapshot: Snapshot
+) -> None:
+    """Make this snapshot the version viewers see."""
+    process_map.published_snapshot_id = snapshot.id
+    process_map.status = "published"
+    await db.flush()
+
+
+async def unpublish(db: AsyncSession, process_map: ProcessMap) -> None:
+    """Take the blueprint back out of viewers' sight entirely."""
+    process_map.published_snapshot_id = None
+    if process_map.status == "published":
+        process_map.status = "draft"
+    await db.flush()
+
+
+async def remove(
+    db: AsyncSession, process_map: ProcessMap, snapshot: Snapshot
+) -> None:
+    if process_map.published_snapshot_id == snapshot.id:
+        raise SnapshotProtected(
+            "This snapshot is the published version. Unpublish it first."
+        )
+    await db.delete(snapshot)
+    await db.flush()
+
+
+async def published_snapshot(
+    db: AsyncSession, process_map: ProcessMap
+) -> Snapshot | None:
+    if process_map.published_snapshot_id is None:
+        return None
+    return await db.get(Snapshot, process_map.published_snapshot_id)
+
+
+# -------------------------------------------------------------- materialize
+
+
+class Materialized:
+    """A snapshot as transient model objects, for the read builders.
+
+    Real ``Node``/``Edge``/``Milestone``/``Swimlane`` instances that are never
+    added to the session: every service that renders — layout, mermaid,
+    numbering — reads plain attributes, so the published views run through
+    exactly the code the live ones do.
+    """
+
+    __slots__ = (
+        "name",
+        "description",
+        "documentation",
+        "show_numbering",
+        "swimlanes",
+        "milestones",
+        "nodes",
+        "edges",
+        "answers",
+    )
+
+    def __init__(self, **parts) -> None:
+        for slot in self.__slots__:
+            setattr(self, slot, parts[slot])
+
+
+def materialize(process_map: ProcessMap, snapshot: Snapshot) -> Materialized:
+    payload = upgraded(dict(snapshot.payload))
+    stamp = snapshot.created_at
+
+    def common(row) -> None:
+        row.created_at = stamp
+        row.updated_at = stamp
+
+    swimlanes = []
+    for lane in payload["swimlanes"]:
+        row = Swimlane(
+            id=uuid.UUID(lane["ref"]),
+            map_id=process_map.id,
+            name=lane["name"],
+            role=lane.get("role"),
+            color=lane.get("color"),
+            order_index=lane.get("order_index", 0),
+        )
+        common(row)
+        swimlanes.append(row)
+
+    milestones = []
+    for entry in payload["milestones"]:
+        row = Milestone(
+            id=uuid.UUID(entry["ref"]),
+            map_id=process_map.id,
+            name=entry["name"],
+            color=entry.get("color"),
+            order_index=entry.get("order_index", 0),
+            description=entry.get("description"),
+            documentation=entry.get("documentation"),
+        )
+        common(row)
+        milestones.append(row)
+
+    nodes = []
+    for entry in payload["nodes"]:
+        row = Node(
+            id=uuid.UUID(entry["ref"]),
+            map_id=process_map.id,
+            kind=entry["kind"],
+            subtype=entry["subtype"],
+            label=entry.get("label"),
+            description=entry.get("description"),
+            participant=entry.get("participant"),
+            custom_number=entry.get("custom_number"),
+            position_x=entry["position_x"],
+            position_y=entry["position_y"],
+            width=entry.get("width"),
+            height=entry.get("height"),
+            order_index=entry.get("order_index", 0),
+            pinned=entry.get("pinned", False),
+            data=entry.get("data") or {},
+            documentation=entry.get("documentation"),
+            swimlane_id=_ref(entry.get("swimlane_ref")),
+            milestone_id=_ref(entry.get("milestone_ref")),
+            parent_node_id=_ref(entry.get("parent_ref")),
+            attached_to_node_id=_ref(entry.get("attached_ref")),
+            linked_map_id=_ref(entry.get("linked_map_id")),
+        )
+        common(row)
+        nodes.append(row)
+
+    edges = []
+    for entry in payload["edges"]:
+        row = Edge(
+            id=uuid.UUID(entry["ref"]),
+            map_id=process_map.id,
+            source_node_id=uuid.UUID(entry["source_ref"]),
+            target_node_id=uuid.UUID(entry["target_ref"]),
+            label=entry.get("label"),
+            edge_type=entry.get("edge_type", "default"),
+            waypoints=entry.get("waypoints") or [],
+            source_handle=entry.get("source_handle"),
+            target_handle=entry.get("target_handle"),
+        )
+        common(row)
+        edges.append(row)
+
+    return Materialized(
+        name=payload["map"]["name"],
+        description=payload["map"].get("description"),
+        documentation=payload["map"].get("documentation"),
+        show_numbering=payload["map"].get("show_numbering", False),
+        swimlanes=swimlanes,
+        milestones=milestones,
+        nodes=nodes,
+        edges=edges,
+        answers=_answers_from(payload, process_map),
+    )
+
+
+def _ref(value: str | None) -> uuid.UUID | None:
+    return uuid.UUID(value) if value else None
+
+
+def _answers_from(
+    payload: dict, process_map: ProcessMap
+) -> dict[tuple[str, uuid.UUID], dict]:
+    """Payload property rows as ``read_all``-shaped answers per target.
+
+    The payload records list-ness per row (a one-entry list must read back as
+    a list); rows written before that flag existed fall back to counting
+    positions, which only mistakes single-entry lists.
+    """
+    grouped: dict[tuple[str, uuid.UUID], dict] = {}
+    counts: dict[tuple, int] = {}
+    for entry in payload.get("properties", []):
+        counts[(entry["target_ref"], entry["key"])] = max(
+            counts.get((entry["target_ref"], entry["key"]), 0),
+            entry.get("position", 0) + 1,
+        )
+
+    for entry in payload.get("properties", []):
+        target_ref = entry["target_ref"]
+        target_id = (
+            process_map.id if target_ref == str(process_map.id) else uuid.UUID(target_ref)
+        )
+        target = (entry["target_kind"], target_id)
+        value = (
+            entry.get("value_number")
+            if entry.get("value_number") is not None
+            else entry.get("value_date") or entry.get("value_text")
+        )
+        answers = grouped.setdefault(target, {})
+        key = entry["key"]
+        if entry.get("list", counts[(target_ref, key)] > 1):
+            answers.setdefault(key, []).append(value)
+        else:
+            answers[key] = value
+    return grouped
