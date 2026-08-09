@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Breadcrumb, Nav, Spinner } from 'react-bootstrap';
+import { Alert, Breadcrumb, Button, ButtonGroup, Nav, Spinner } from 'react-bootstrap';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { mapsApi, type MapView, type ProcessMap } from '../services/api';
 import { crumbPath, drillPath, parseTrail } from '../utils/breadcrumbs';
+import { useAuth } from '../hooks/useAuth';
 import DiscoveryView from './DiscoveryView';
 import MapEditor from './MapEditor';
 import DocumentationView from './DocumentationView';
+import PublishedDiagram from '../components/published/PublishedDiagram';
+import PublishedOutline from '../components/published/PublishedOutline';
+import SnapshotsPanel from '../components/versions/SnapshotsPanel';
+import HistoryPanel from '../components/versions/HistoryPanel';
 
 const VIEWS: { key: MapView; label: string }[] = [
   { key: 'discovery', label: 'Discovery Map' },
@@ -20,11 +25,10 @@ function isView(value: string | undefined): value is MapView {
 /**
  * A blueprint: one process, three views of it.
  *
- * The shell owns nothing but the name and which view is showing. Each view
- * loads and saves its own slice, because the discovery map and the diagram
- * hold different shapes of the same activities and a shared loader would have
- * to serve both badly. They share the map's `version`, so editing one while
- * the other is open conflicts rather than one silently winning.
+ * The shell owns nothing but the name, which view is showing, and — since
+ * Roadmap 12 — which *version* is showing. Edit mode is the working copy;
+ * View mode is the published snapshot, exactly as a viewer sees it. Viewers
+ * have no toggle: View mode is all there is for them.
  */
 /** What has been loaded, and which blueprint it was. */
 interface Loaded {
@@ -37,11 +41,20 @@ function Blueprint() {
   const { mapId, view } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, can } = useAuth();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // Names for the trail. One list call rather than one fetch per crumb: the
   // trail is short, but it changes on every drill-down and a fetch each would
   // make going down a level slower the deeper you were.
   const [names, setNames] = useState<Record<string, string>>({});
+
+  const isViewer = user?.role === 'viewer';
+  const [mode, setMode] = useState<'edit' | 'view'>(isViewer ? 'view' : 'edit');
+  const [panel, setPanel] = useState<'versions' | 'history' | null>(null);
+  // Bumped after a restore, so every view refetches what it shows.
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const viewing = isViewer || mode === 'view';
 
   const trail = useMemo(() => parseTrail(location.search), [location.search]);
 
@@ -96,6 +109,15 @@ function Blueprint() {
   const map = loaded?.map ?? null;
   const error = loaded?.error ?? null;
   const active: MapView = isView(view) ? view : 'discovery';
+
+  const refresh = () => {
+    setReloadKey((key) => key + 1);
+    if (!mapId) return;
+    mapsApi
+      .get(mapId)
+      .then((fresh) => setLoaded({ mapId, map: fresh, error: null }))
+      .catch(() => undefined);
+  };
 
   if (loading) {
     return (
@@ -154,22 +176,93 @@ function Blueprint() {
             </Nav.Item>
           ))}
         </Nav>
+
+        <div className="ms-auto d-flex align-items-center gap-2 pb-1">
+          {!isViewer && (
+            <ButtonGroup size="sm" aria-label="Edit or view mode">
+              <Button
+                variant={viewing ? 'outline-secondary' : 'secondary'}
+                onClick={() => setMode('edit')}
+              >
+                Edit
+              </Button>
+              <Button
+                variant={viewing ? 'secondary' : 'outline-secondary'}
+                onClick={() => setMode('view')}
+                title="The published version, exactly as viewers see it"
+              >
+                View
+              </Button>
+            </ButtonGroup>
+          )}
+          {can('editor') && (
+            <Button
+              variant="outline-secondary"
+              size="sm"
+              onClick={() => setPanel('versions')}
+            >
+              Versions
+            </Button>
+          )}
+          {!isViewer && (
+            <Button
+              variant="outline-secondary"
+              size="sm"
+              onClick={() => setPanel('history')}
+            >
+              History
+            </Button>
+          )}
+        </div>
       </div>
 
-      <div className="blueprint-body">
-        {active === 'discovery' && (
-          <DiscoveryView
-            mapId={mapId}
-            diagramGeneratedAt={map?.diagram_generated_at ?? null}
-            onDiagramCreated={() => navigate(`/maps/${mapId}/diagram${location.search}`)}
-            onOpenLinked={(linked) =>
-              mapId && navigate(drillPath(trail, mapId, linked, 'discovery'))
-            }
-          />
-        )}
-        {active === 'diagram' && <MapEditor />}
-        {active === 'documentation' && <DocumentationView />}
+      {viewing && !isViewer && map?.published_snapshot_id === null && (
+        <Alert variant="light" className="border m-3">
+          Nothing is published yet. Take a snapshot and publish it from the
+          Versions panel; until then viewers cannot see this blueprint at all.
+        </Alert>
+      )}
+
+      <div className="blueprint-body" key={`${reloadKey}-${viewing ? 'view' : 'edit'}`}>
+        {active === 'discovery' &&
+          (viewing ? (
+            mapId && map?.published_snapshot_id ? (
+              <PublishedOutline mapId={mapId} />
+            ) : null
+          ) : (
+            <DiscoveryView
+              mapId={mapId}
+              diagramGeneratedAt={map?.diagram_generated_at ?? null}
+              onDiagramCreated={() => navigate(`/maps/${mapId}/diagram${location.search}`)}
+              onOpenLinked={(linked) =>
+                mapId && navigate(drillPath(trail, mapId, linked, 'discovery'))
+              }
+            />
+          ))}
+        {active === 'diagram' &&
+          (viewing ? (
+            mapId && map?.published_snapshot_id ? (
+              <PublishedDiagram mapId={mapId} />
+            ) : null
+          ) : (
+            <MapEditor />
+          ))}
+        {active === 'documentation' &&
+          (!viewing || map?.published_snapshot_id ? (
+            <DocumentationView published={viewing} readOnly={viewing} />
+          ) : null)}
       </div>
+
+      {panel === 'versions' && mapId && (
+        <SnapshotsPanel
+          mapId={mapId}
+          onClose={() => setPanel(null)}
+          onChanged={refresh}
+        />
+      )}
+      {panel === 'history' && mapId && (
+        <HistoryPanel mapId={mapId} onClose={() => setPanel(null)} />
+      )}
     </div>
   );
 }

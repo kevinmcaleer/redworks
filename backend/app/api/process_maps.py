@@ -7,12 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import (
     get_current_organization_id,
     get_current_user,
+    get_membership,
     get_owned_map,
     get_writable_map,
     require_editor,
 )
 from app.database import get_db
-from app.models import Edge, Milestone, Node, ProcessMap, User
+from app.models import Edge, Milestone, Node, ProcessMap, User, revision_kinds, roles
 from app.models.membership import OrganizationMember
 from app.schemas import (
     CallerRead,
@@ -34,8 +35,31 @@ from app.services import generation as generation_service
 from app.services import hierarchy as hierarchy_service
 from app.services import mermaid as mermaid_service
 from app.services import numbering as numbering_service
+from app.services import published as published_service
+from app.services import revisions as revisions_service
+from app.services import snapshots as snapshots_service
 
 router = APIRouter()
+
+
+async def _published_snapshot_or_404(db: AsyncSession, process_map: ProcessMap):
+    """The snapshot a published read serves, or an honest refusal.
+
+    A viewer can only reach this with a published map — the ownership
+    dependency already 404s them otherwise — so the refusal here is for an
+    editor who asked for the published view of something never published.
+    """
+    snapshot = await snapshots_service.published_snapshot(db, process_map)
+    if snapshot is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "This blueprint has never been published."
+        )
+    return snapshot
+
+
+def _wants_published(membership: OrganizationMember, published: bool) -> bool:
+    """Viewers are forced onto the published version; editors may ask for it."""
+    return published or membership.role == roles.VIEWER
 
 
 @router.post("", response_model=ProcessMapRead, status_code=status.HTTP_201_CREATED)
@@ -54,19 +78,36 @@ async def create_map(
     )
     db.add(process_map)
     await db.flush()
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.MAP_CREATED,
+        detail=f"Created '{process_map.name}'",
+    )
     return process_map
 
 
 @router.get("", response_model=list[ProcessMapRead])
 async def list_maps(
+    include_archived: bool = False,
     db: AsyncSession = Depends(get_db),
-    organization_id: uuid.UUID = Depends(get_current_organization_id),
+    membership: OrganizationMember = Depends(get_membership),
 ) -> list[ProcessMap]:
-    maps = await db.scalars(
-        select(ProcessMap)
-        .where(ProcessMap.organization_id == organization_id)
-        .order_by(ProcessMap.created_at.desc())
+    """The blueprints this caller may know exist.
+
+    Archived ones are hidden unless asked for. Viewers see only published,
+    non-archived blueprints — to a viewer, the rest do not exist at all.
+    """
+    query = select(ProcessMap).where(
+        ProcessMap.organization_id == membership.organization_id
     )
+    if membership.role == roles.VIEWER:
+        query = query.where(
+            ProcessMap.published_snapshot_id.is_not(None),
+            ProcessMap.status != "archived",
+        )
+    elif not include_archived:
+        query = query.where(ProcessMap.status != "archived")
+
+    maps = await db.scalars(query.order_by(ProcessMap.created_at.desc()))
     return list(maps)
 
 
@@ -80,11 +121,29 @@ async def update_map(
     payload: ProcessMapUpdate,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> ProcessMap:
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    was = process_map.status
+
+    for field, value in changes.items():
         setattr(process_map, field, value)
     await db.flush()
     await db.refresh(process_map)
+
+    if changes.get("status") == "archived" and was != "archived":
+        await revisions_service.record(
+            db, process_map.id, user, revision_kinds.MAP_ARCHIVED, detail="Archived"
+        )
+    elif was == "archived" and changes.get("status") not in (None, "archived"):
+        await revisions_service.record(
+            db, process_map.id, user, revision_kinds.MAP_UNARCHIVED, detail="Unarchived"
+        )
+    elif changes:
+        await revisions_service.record(
+            db, process_map.id, user, revision_kinds.MAP_UPDATED,
+            detail=f"Changed {', '.join(sorted(changes))}",
+        )
     return process_map
 
 
@@ -115,9 +174,14 @@ async def delete_map(
 
 @router.get("/{map_id}/canvas", response_model=CanvasRead)
 async def get_canvas(
+    published: bool = False,
     process_map: ProcessMap = Depends(get_owned_map),
     db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
 ) -> CanvasRead:
+    if _wants_published(membership, published):
+        snapshot = await _published_snapshot_or_404(db, process_map)
+        return published_service.canvas_read(process_map, snapshot)
     return await canvas_service.load_canvas(db, process_map)
 
 
@@ -126,20 +190,31 @@ async def save_canvas(
     payload: CanvasSave,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> CanvasSaveResult:
     """Replace the whole canvas in one transaction.
 
     Returns 409 without writing anything if ``version`` is not the map's
     current version — see ``app.services.canvas`` for the concurrency contract.
     """
-    return await canvas_service.save_canvas(db, process_map.id, payload)
+    result = await canvas_service.save_canvas(db, process_map.id, payload)
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.CANVAS_SAVED,
+        detail=f"Diagram saved: {len(payload.nodes)} elements, {len(payload.edges)} lines",
+    )
+    return result
 
 
 @router.get("/{map_id}/discovery", response_model=DiscoveryRead)
 async def get_discovery(
+    published: bool = False,
     process_map: ProcessMap = Depends(get_owned_map),
     db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
 ) -> DiscoveryRead:
+    if _wants_published(membership, published):
+        snapshot = await _published_snapshot_or_404(db, process_map)
+        return published_service.discovery_read(process_map, snapshot)
     return await discovery_service.load_discovery(db, process_map)
 
 
@@ -148,19 +223,26 @@ async def save_discovery(
     payload: DiscoverySave,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> DiscoverySaveResult:
     """Make the outline match the payload, returning what was stored.
 
     Shares the map's ``version`` with the canvas save, so editing the same
     blueprint in two views at once conflicts rather than one silently winning.
     """
-    return await discovery_service.save_discovery(db, process_map.id, payload)
+    result = await discovery_service.save_discovery(db, process_map.id, payload)
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.OUTLINE_SAVED,
+        detail="Discovery outline saved",
+    )
+    return result
 
 
 @router.post("/{map_id}/diagram", response_model=ProcessMapRead)
 async def create_diagram(
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> ProcessMap:
     """Generate the process diagram from the discovery outline.
 
@@ -171,6 +253,10 @@ async def create_diagram(
     """
     await generation_service.generate_diagram(db, process_map)
     await db.refresh(process_map)
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.DIAGRAM_GENERATED,
+        detail="Diagram generated from the outline",
+    )
     return process_map
 
 
@@ -178,10 +264,14 @@ async def create_diagram(
 async def reset_layout(
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> ProcessMap:
     """Put every element back where auto-layout says, except what is pinned."""
     await generation_service.reset_layout(db, process_map)
     await db.refresh(process_map)
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.LAYOUT_RESET, detail="Layout reset"
+    )
     return process_map
 
 
@@ -194,6 +284,7 @@ async def convert_to_subprocess(
     payload: SubprocessCreate,
     process_map: ProcessMap = Depends(get_writable_map),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> Node:
     """Fold a contiguous run of work into one subprocess.
 
@@ -222,9 +313,15 @@ async def convert_to_subprocess(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=refusal.reason
         )
 
-    return await hierarchy_service.make_subprocess(
+    subprocess = await hierarchy_service.make_subprocess(
         db, process_map, nodes, edges, selection, payload.label
     )
+    await revisions_service.record(
+        db, process_map.id, user, revision_kinds.SUBPROCESS_CREATED,
+        target_kind="node", target_id=subprocess.id, target_label=subprocess.label,
+        detail=f"Folded {len(selection)} steps into '{subprocess.label}'",
+    )
+    return subprocess
 
 
 @router.get("/{map_id}/callers", response_model=list[CallerRead])
@@ -300,10 +397,16 @@ async def get_numbering(
 @router.get("/{map_id}/mermaid")
 async def export_mermaid(
     view: str = "diagram",
+    published: bool = False,
     process_map: ProcessMap = Depends(get_owned_map),
     db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
 ) -> dict[str, str]:
     """Mermaid source for a view. ``view=discovery`` renders the outline."""
+    if _wants_published(membership, published):
+        snapshot = await _published_snapshot_or_404(db, process_map)
+        return {"mermaid": published_service.mermaid(process_map, snapshot, view)}
+
     nodes = list(
         await db.scalars(
             select(Node).where(Node.map_id == process_map.id).order_by(Node.created_at, Node.id)

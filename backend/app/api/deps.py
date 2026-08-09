@@ -175,16 +175,26 @@ require_contributor = require_role(roles.CONTRIBUTOR)
 async def get_owned_map(
     map_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-    organization_id: uuid.UUID = Depends(get_current_organization_id),
+    membership: OrganizationMember = Depends(get_membership),
 ) -> ProcessMap:
     """Fetch a map, 404ing if it is missing or belongs to another org.
 
     Returning 404 rather than 403 for the cross-org case avoids confirming that
-    an id exists to someone who cannot see it.
+    an id exists to someone who cannot see it. The same 404 answers a viewer
+    asking about a never-published or archived blueprint: to a viewer those do
+    not exist, and this dependency is the one place that rule can hold for
+    every map-scoped route at once.
     """
     process_map = await db.get(ProcessMap, map_id)
-    if process_map is None or process_map.organization_id != organization_id:
+    if process_map is None or process_map.organization_id != membership.organization_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Process map not found")
+
+    if membership.role == roles.VIEWER and (
+        process_map.published_snapshot_id is None
+        or process_map.status == "archived"
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Process map not found")
+
     return process_map
 
 

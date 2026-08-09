@@ -55,19 +55,39 @@ async def viewer_client(anon_client, db_session):
     return anon_client
 
 
-async def test_a_viewer_can_read_maps(anon_client, db_session, process_map):
+async def test_a_viewer_sees_only_published_maps(
+    anon_client, db_session, process_map
+):
+    """A never-published blueprint does not exist for a viewer (Roadmap 12)."""
     client = await viewer_client(anon_client, db_session)
+    assert (await client.get("/api/maps")).json() == []
+
+    from tests.conftest import publish_map
+
+    await publish_map(db_session, process_map)
 
     response = await client.get("/api/maps")
-
-    assert response.status_code == 200
     assert any(m["name"] == "Test Map" for m in response.json())
 
 
-async def test_a_viewer_can_read_a_canvas(anon_client, db_session, process_map):
+async def test_a_viewer_can_read_a_published_canvas(
+    anon_client, db_session, process_map
+):
+    from tests.conftest import publish_map
+
+    await publish_map(db_session, process_map)
     client = await viewer_client(anon_client, db_session)
 
     assert (await client.get(f"/api/maps/{process_map.id}/canvas")).status_code == 200
+
+
+async def test_an_unpublished_map_is_invisible_to_a_viewer(
+    anon_client, db_session, process_map
+):
+    client = await viewer_client(anon_client, db_session)
+
+    assert (await client.get(f"/api/maps/{process_map.id}")).status_code == 404
+    assert (await client.get(f"/api/maps/{process_map.id}/canvas")).status_code == 404
 
 
 async def test_a_viewer_cannot_create_a_map(anon_client, db_session):
@@ -80,6 +100,9 @@ async def test_a_viewer_cannot_create_a_map(anon_client, db_session):
 
 
 async def test_a_viewer_cannot_change_a_map(anon_client, db_session, process_map):
+    from tests.conftest import publish_map
+
+    await publish_map(db_session, process_map)
     client = await viewer_client(anon_client, db_session)
 
     response = await client.put(
@@ -90,12 +113,18 @@ async def test_a_viewer_cannot_change_a_map(anon_client, db_session, process_map
 
 
 async def test_a_viewer_cannot_delete_a_map(anon_client, db_session, process_map):
+    from tests.conftest import publish_map
+
+    await publish_map(db_session, process_map)
     client = await viewer_client(anon_client, db_session)
 
     assert (await client.delete(f"/api/maps/{process_map.id}")).status_code == 403
 
 
 async def test_a_viewer_cannot_save_a_canvas(anon_client, db_session, process_map):
+    from tests.conftest import publish_map
+
+    await publish_map(db_session, process_map)
     client = await viewer_client(anon_client, db_session)
 
     response = await client.put(
@@ -110,6 +139,9 @@ async def test_a_viewer_cannot_save_a_canvas(anon_client, db_session, process_ma
 async def test_a_viewer_cannot_add_elements(
     anon_client, db_session, process_map, collection
 ):
+    from tests.conftest import publish_map
+
+    await publish_map(db_session, process_map)
     client = await viewer_client(anon_client, db_session)
     payloads = {
         "nodes": {"kind": "activity", "subtype": "normal", "position_x": 0, "position_y": 0},
@@ -127,6 +159,9 @@ async def test_a_viewer_cannot_add_elements(
 async def test_a_refused_write_leaves_the_map_untouched(
     anon_client, db_session, process_map
 ):
+    from tests.conftest import publish_map
+
+    await publish_map(db_session, process_map)
     client = await viewer_client(anon_client, db_session)
 
     await client.put(f"/api/maps/{process_map.id}", json={"name": "Renamed"})

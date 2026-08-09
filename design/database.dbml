@@ -59,6 +59,12 @@
 // predefined question — a row, not a flag, because the predefined set is
 // shared). property_definitions.key uniqueness becomes per-owner via two
 // partial indexes.
+//
+// Migration 012 adds versioning and publishing: snapshots (the whole blueprint
+// serialised into one immutable JSONB payload, with schema_version for reader
+// migrations), process_maps.published_snapshot_id (the version viewers see —
+// null means never published, which to viewers means the map does not exist),
+// and revision_events (the attributed change trail).
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -167,6 +173,10 @@ Table process_maps {
 
   // The process's own Documentation tab (migration 010). Markdown.
   documentation text
+
+  // The snapshot viewers see (migration 012). Null means never published,
+  // and never-published blueprints do not exist for viewers at all.
+  published_snapshot_id uuid [ref: > snapshots.id, note: 'ON DELETE SET NULL']
 
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -509,6 +519,55 @@ Table attachments {
   indexes {
     (target_kind, target_id)
     organization_id
+  }
+}
+
+// ============================================
+// VERSIONING & PUBLISHING (migration 012)
+// ============================================
+
+// The whole blueprint, serialised: milestones, lanes, nodes, edges, property
+// values, documentation. Immutable once written — the API offers no route
+// that accepts a payload. Element ids ride along as refs, and restore feeds
+// them back through the canvas reconciler so surviving elements keep their
+// ids (and their problems, attachments and deep links).
+Table snapshots {
+  id uuid [pk, default: `gen_random_uuid()`]
+  map_id uuid [ref: > process_maps.id, not null, note: 'ON DELETE CASCADE']
+  name varchar(255) [not null]
+  version int [not null, note: 'per-map sequence — "Version 3" in the list; never reused']
+  created_by uuid [ref: > users.id, note: 'ON DELETE SET NULL']
+  schema_version int [not null, default: 1, note: 'payload shape; readers lift old payloads via registered upgrades, refuse newer ones']
+  payload jsonb [not null]
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    map_id
+  }
+}
+
+// One attributed change to one blueprint. The actor's name is denormalised as
+// well as referenced: an audit trail that lost its "who" when an account was
+// removed would stop being one exactly when it is wanted. Element-scoped API
+// calls attribute the element; bulk saves record what kind of save they were.
+Table revision_events {
+  id uuid [pk, default: `gen_random_uuid()`]
+  map_id uuid [ref: > process_maps.id, not null, note: 'ON DELETE CASCADE']
+  actor_id uuid [ref: > users.id, note: 'ON DELETE SET NULL']
+  actor_label varchar(255) [not null]
+  change_type varchar(50) [not null, note: 'canvas.saved, details.updated, snapshot.published, …']
+  target_kind varchar(20) [note: 'node, milestone, map — when the call named one']
+  target_id uuid
+  target_label varchar(255)
+  detail text [note: 'the human sentence']
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    map_id
   }
 }
 

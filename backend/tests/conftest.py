@@ -267,6 +267,21 @@ async def client(anon_client, db_session, user) -> AsyncClient:
     return anon_client
 
 
+async def publish_map(db_session, process_map) -> None:
+    """Give a map a published snapshot, so viewers can see it at all.
+
+    Roadmap 12's rule is that a never-published blueprint does not exist for
+    viewers; tests about what a viewer may *do* with a map they can see call
+    this first, so the refusal under test is the role, not the invisibility.
+    """
+    from app.services import snapshots as snapshots_service
+
+    author = await make_user(db_session, email="publisher@example.com")
+    attached = await db_session.get(ProcessMap, process_map.id)
+    snapshot = await snapshots_service.create(db_session, attached, "Published", author)
+    await snapshots_service.publish(db_session, attached, snapshot)
+
+
 @pytest_asyncio.fixture
 async def process_map(db_session, user) -> ProcessMap:
     """A saved, empty map owned by the seeded org and the signed-in user."""

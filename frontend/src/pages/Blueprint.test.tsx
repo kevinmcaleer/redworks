@@ -14,6 +14,18 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 vi.mock('./DiscoveryView', () => ({ default: () => <div>Discovery view</div> }));
 vi.mock('./MapEditor', () => ({ default: () => <div>Diagram view</div> }));
 vi.mock('./DocumentationView', () => ({ default: () => <div>Documentation view</div> }));
+vi.mock('../components/published/PublishedOutline', () => ({
+  default: () => <div>Published outline</div>,
+}));
+vi.mock('../components/published/PublishedDiagram', () => ({
+  default: () => <div>Published diagram</div>,
+}));
+vi.mock('../components/versions/SnapshotsPanel', () => ({
+  default: () => <div>Versions panel</div>,
+}));
+vi.mock('../components/versions/HistoryPanel', () => ({
+  default: () => <div>History panel</div>,
+}));
 
 const get = vi.fn();
 const list = vi.fn();
@@ -22,23 +34,32 @@ vi.mock('../services/api', () => ({
     get: (...args: unknown[]) => get(...args),
     list: (...args: unknown[]) => list(...args),
   },
+  roleAllows: (role: string, required: string) =>
+    role === 'editor' || (role === 'contributor' && required !== 'editor'),
 }));
 
 const { default: Blueprint } = await import('./Blueprint');
+const { WithAuth, makeUser } = await import('../test/authHarness');
 
-function renderAt(path: string) {
+function renderAt(path: string, role = 'editor') {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/maps/:mapId" element={<Blueprint />} />
-        <Route path="/maps/:mapId/:view" element={<Blueprint />} />
-      </Routes>
+      <WithAuth state={{ user: makeUser({ role }) }}>
+        <Routes>
+          <Route path="/maps/:mapId" element={<Blueprint />} />
+          <Route path="/maps/:mapId/:view" element={<Blueprint />} />
+        </Routes>
+      </WithAuth>
     </MemoryRouter>
   );
 }
 
 beforeEach(() => {
-  get.mockReset().mockResolvedValue({ id: 'map-1', name: 'Customer Onboarding' });
+  get.mockReset().mockResolvedValue({
+    id: 'map-1',
+    name: 'Customer Onboarding',
+    published_snapshot_id: 'snap-1',
+  });
   list.mockReset().mockResolvedValue([
     { id: 'map-1', name: 'Customer Onboarding' },
     { id: 'parent', name: 'Order to Cash' },
@@ -113,6 +134,68 @@ describe('the blueprint shell', () => {
     await screen.findByText('Documentation view');
 
     await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('edit and view modes', () => {
+  it('an editor starts in Edit mode with the toggle offered', async () => {
+    renderAt('/maps/map-1');
+
+    expect(await screen.findByText('Discovery view')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'View' })).toBeTruthy();
+  });
+
+  it('View mode shows the published version of every view', async () => {
+    renderAt('/maps/map-1');
+    await screen.findByText('Discovery view');
+
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+
+    expect(await screen.findByText('Published outline')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: /process diagram/i }));
+    expect(await screen.findByText('Published diagram')).toBeTruthy();
+  });
+
+  it('a viewer has no toggle and only the published version', async () => {
+    renderAt('/maps/map-1', 'viewer');
+
+    expect(await screen.findByText('Published outline')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Versions' })).toBeNull();
+  });
+
+  it('says what View mode means when nothing is published yet', async () => {
+    get.mockResolvedValue({
+      id: 'map-1',
+      name: 'Customer Onboarding',
+      published_snapshot_id: null,
+    });
+    renderAt('/maps/map-1');
+    await screen.findByText('Discovery view');
+
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+
+    expect(await screen.findByText(/nothing is published yet/i)).toBeTruthy();
+  });
+
+  it('opens the Versions panel for an editor', async () => {
+    renderAt('/maps/map-1');
+    await screen.findByText('Discovery view');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+
+    expect(await screen.findByText('Versions panel')).toBeTruthy();
+  });
+
+  it('opens the History panel', async () => {
+    renderAt('/maps/map-1');
+    await screen.findByText('Discovery view');
+
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+
+    expect(await screen.findByText('History panel')).toBeTruthy();
   });
 });
 

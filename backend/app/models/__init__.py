@@ -29,6 +29,8 @@ from app.models.oauth import OAuthAccount
 from app.models.organization import Organization
 from app.models.process_map import ProcessMap
 from app.models.session import Session
+from app.models import snapshot as revision_kinds
+from app.models.snapshot import RevisionEvent, Snapshot
 from app.models.swimlane import Swimlane
 from app.models.team import Team
 from app.models.user import User
@@ -53,8 +55,11 @@ __all__ = [
     "Organization",
     "OrganizationMember",
     "ProcessMap",
+    "revision_kinds",
+    "RevisionEvent",
     "roles",
     "Session",
+    "Snapshot",
     "Swimlane",
     "Team",
     "TeamMember",

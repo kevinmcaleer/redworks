@@ -468,8 +468,9 @@ async def test_reset_layout_leaves_pinned_elements_where_they_are(
 
 async def test_a_viewer_cannot_generate_or_reset(anon_client, db_session, process_map):
     from app.models import roles
-    from tests.conftest import authenticate, make_user
+    from tests.conftest import authenticate, make_user, publish_map
 
+    await publish_map(db_session, process_map)
     viewer = await make_user(
         db_session, email="viewer@example.com", role=roles.VIEWER, is_admin=False
     )

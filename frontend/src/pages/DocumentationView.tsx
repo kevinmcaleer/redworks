@@ -112,7 +112,8 @@ interface HoverActionsProps {
   name: string;
   expanded: boolean;
   onToggle: () => void;
-  onEdit: () => void;
+  /** Absent in read-only renderings: the published document is not editable. */
+  onEdit?: () => void;
   onCopyLink: () => void;
   copied: boolean;
   annotationCount?: number;
@@ -134,9 +135,11 @@ function HoverActions({
 }: HoverActionsProps) {
   return (
     <span className="doc-actions d-print-none" role="group" aria-label={`Actions for ${name}`}>
-      <Button variant="link" size="sm" onClick={onEdit}>
-        Edit details
-      </Button>
+      {onEdit && (
+        <Button variant="link" size="sm" onClick={onEdit}>
+          Edit details
+        </Button>
+      )}
       <Button variant="link" size="sm" onClick={onToggle}>
         {expanded ? 'Collapse' : 'Expand'}
       </Button>
@@ -152,7 +155,14 @@ function HoverActions({
   );
 }
 
-function DocumentationView() {
+interface DocumentationViewProps {
+  /** Read the published snapshot rather than the working version. */
+  published?: boolean;
+  /** No editing affordances — what View mode and viewers get. */
+  readOnly?: boolean;
+}
+
+function DocumentationView({ published = false, readOnly = false }: DocumentationViewProps) {
   const { mapId } = useParams();
   const location = useLocation();
 
@@ -174,7 +184,7 @@ function DocumentationView() {
     if (!mapId) return;
     try {
       const [loaded, defs] = await Promise.all([
-        documentationApi.get(mapId),
+        documentationApi.get(mapId, published),
         mapsApi.propertyDefinitions(),
       ]);
       setDoc(loaded);
@@ -188,7 +198,7 @@ function DocumentationView() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapId]);
+  }, [mapId, published]);
 
   // A deep link lands directly on its element: expanded, scrolled to, marked.
   useEffect(() => {
@@ -262,7 +272,9 @@ function DocumentationView() {
             name={activity.label}
             expanded={expanded}
             onToggle={() => toggleExpanded(activity.id)}
-            onEdit={() => setEditing({ kind: 'node', id: activity.id })}
+            onEdit={
+              readOnly ? undefined : () => setEditing({ kind: 'node', id: activity.id })
+            }
             onCopyLink={() => copyLink(activity.id)}
             copied={copiedId === activity.id}
             annotationCount={activity.annotations.length}
@@ -324,7 +336,11 @@ function DocumentationView() {
             name={milestone.name}
             expanded={expanded}
             onToggle={() => toggleExpanded(milestone.id)}
-            onEdit={() => setEditing({ kind: 'milestone', id: milestone.id })}
+            onEdit={
+              readOnly
+                ? undefined
+                : () => setEditing({ kind: 'milestone', id: milestone.id })
+            }
             onCopyLink={() => copyLink(milestone.id)}
             copied={copiedId === milestone.id}
           />
@@ -399,7 +415,9 @@ function DocumentationView() {
               name={doc.name}
               expanded={isExpanded(doc.map_id)}
               onToggle={() => toggleExpanded(doc.map_id)}
-              onEdit={() => setEditing({ kind: 'map', id: doc.map_id })}
+              onEdit={
+                readOnly ? undefined : () => setEditing({ kind: 'map', id: doc.map_id })
+              }
               onCopyLink={() => copyLink(doc.map_id)}
               copied={copiedId === doc.map_id}
             />

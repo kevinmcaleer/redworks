@@ -77,6 +77,15 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     show_numbering: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
+    # The snapshot viewers see. Null means never published, and a blueprint
+    # that was never published is entirely invisible to viewers — list, reads
+    # and API alike. SET NULL rather than CASCADE so deleting a snapshot can
+    # never take the map with it (the API refuses to delete a published one).
+    published_snapshot_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("snapshots.id", ondelete="SET NULL", use_alter=True),
+        nullable=True,
+    )
 
     organization: Mapped["Organization"] = relationship(back_populates="process_maps")
     team: Mapped[Optional["Team"]] = relationship(back_populates="process_maps")
