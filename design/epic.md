@@ -1113,6 +1113,48 @@ open-it-elsewhere check is a release checklist item in
 `design/deployment_tasks.md`. Deferred per the issue: Visio `.vsdx`
 (strongest post-parity candidate), XPDL, DMN XML (after Roadmap 19).
 
+## Decision artifacts
+
+Roadmap 19 (#39). The second Blueworks artifact type: business rules get the
+same modeling, governance and lifecycle as processes — completing core parity.
+
+**One discriminator, the whole platform.** A decision is a `process_maps` row
+with `artifact_type = 'decision'` (migration 016). That single column buys
+spaces, publishing, snapshots/restore, comments, following, search (filterable
+as its own `decision` type), the revision trail and realtime — nothing was
+reimplemented. The Library gains a "New decision" button and badges the type.
+
+**The diagram** reuses nodes and edges too: node kind `decision` with subtypes
+`decision` (rounded diamond) and `input` (document shape), joined by dependency
+edges — child feeds parent, so the arrows run up the tree. Root vs sub-decision
+is a fact about the graph, not a stored subtype. `DecisionEditor.tsx` renders
+it in React Flow with top-down auto-layout from the pure, tested
+`layoutDecisionTree` (`frontend/src/utils/decisionLayout.ts`).
+
+**Decision tables** (`decision_tables` + `decision_rules`) attach one-per-node
+to decision elements only: consideration columns (creatable in one click from
+the inputs feeding that node), rule rows, and exception rows. The evaluation
+contract is documented, tested, and runnable via
+`POST …/decisions/{node}/table/evaluate`: main rows top-down, first match
+wins; exception rows are the else clause, consulted only when nothing above
+matched. Empty consideration = don't-care; matching is case-folded.
+
+**Task linkage** (`task_decision_links`): a Decision task in a process map
+links to the decision artifacts it makes (Decisions tab in element details),
+and a decision artifact answers "which tasks use me?" via
+`GET …/used-by-tasks` — navigable in both directions.
+
+**Privileges**: Roadmap 14's reserved Compose Decisions space privilege
+activates. `get_writable_map` picks compose vs blueprint by `artifact_type`,
+so Blueprint-only members get 403 on decision writes; open spaces fall back to
+org role as everywhere.
+
+**Snapshots** move to `schema_version` 3 to carry decision tables through
+version history, restore, copy and publish — the third use of the Roadmap 12
+upgrade registry; older payloads lift on read. Word and Excel exports include
+the rules (Excel gains a Rules sheet). DMN XML interchange stays deferred
+post-parity, per Roadmap 18's notes.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

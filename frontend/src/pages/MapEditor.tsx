@@ -1071,6 +1071,10 @@ function MapEditorCanvas() {
           mapId={mapId}
           targetKind={detailsOf.kind}
           targetId={detailsOf.id}
+          decisionTask={
+            detailsOf.kind === 'node' &&
+            elements.find((n) => n.id === detailsOf.id)?.type === 'activity/decision'
+          }
           onClose={() => setDetailsOf(null)}
           // Saving details can change what the canvas draws — a participant
           // moves an activity between lanes, a problem marks it — so the

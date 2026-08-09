@@ -3,6 +3,8 @@
 // Refresh (eslint react-refresh/only-export-components, issue #17).
 import {
   BoundaryErrorNode,
+  DataInputNode,
+  DecisionNode,
   BoundaryMessageNode,
   BoundaryTimerNode,
   DecisionTaskNode,
@@ -38,7 +40,7 @@ export function flowType(kind: string, subtype: string): string {
   return `${kind}/${subtype}`;
 }
 
-const KINDS: readonly string[] = ['activity', 'gateway', 'event', 'annotation'];
+const KINDS: readonly string[] = ['activity', 'gateway', 'event', 'annotation', 'decision'];
 
 /** Split a flattened type back into the pair the API expects. */
 export function splitFlowType(type: string | undefined): {
@@ -84,6 +86,11 @@ export const nodeTypes = {
 
   // An artifact, not a flow element — nothing sequences through it.
   'annotation/text': AnnotationNode,
+
+  // Decision artifacts (Roadmap 19): decisions and the data inputs they
+  // consider, joined by dependency lines rather than flow.
+  'decision/decision': DecisionNode,
+  'decision/input': DataInputNode,
 
   // Grid decoration, not process elements.
   swimlane: SwimlaneNode,

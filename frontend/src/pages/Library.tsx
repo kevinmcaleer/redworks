@@ -404,6 +404,22 @@ function Library() {
               >
                 New blueprint
               </Button>
+              <Button
+                size="sm"
+                variant="outline-primary"
+                onClick={() =>
+                  askName('New decision', async (name) => {
+                    const created = await mapsApi.create({
+                      name,
+                      space_id: selectedId,
+                      artifact_type: 'decision',
+                    });
+                    navigate(`/maps/${created.id}`);
+                  })
+                }
+              >
+                New decision
+              </Button>
             </>
           )}
         </div>

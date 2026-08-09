@@ -112,6 +112,10 @@ class SpaceAccess:
     def can_blueprint(self, space_id: uuid.UUID | None) -> bool:
         return self._privileged(space_id, "blueprint_processes")
 
+    def can_compose(self, space_id: uuid.UUID | None) -> bool:
+        """Compose Decisions — the privilege Roadmap 19 activates."""
+        return self._privileged(space_id, "compose_decisions")
+
     def can_edit_space(self, space_id: uuid.UUID | None) -> bool:
         return self._privileged(space_id, "edit_space")
 

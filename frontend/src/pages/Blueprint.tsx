@@ -19,6 +19,7 @@ import PublishedOutline from '../components/published/PublishedOutline';
 import SnapshotsPanel from '../components/versions/SnapshotsPanel';
 import HistoryPanel from '../components/versions/HistoryPanel';
 import ExportMenu from '../components/exports/ExportMenu';
+import DecisionEditor from './DecisionEditor';
 import { AnalyzeDiagram, AnalyzeOutline } from '../components/analysis/AnalyzeMode';
 import { LegendOverlay, LegendPanel } from '../components/analysis/LegendControls';
 import PlaybacksPanel from '../components/playbacks/PlaybacksPanel';
@@ -197,6 +198,69 @@ function Blueprint() {
       <Alert variant="danger" className="m-4">
         {error}
       </Alert>
+    );
+  }
+
+  // A decision artifact is one surface, not three views — but the platform
+  // chrome (follow, versions, history, export) applies exactly as it does to
+  // a blueprint, because underneath it is one.
+  if (map?.artifact_type === 'decision') {
+    return (
+      <div className="blueprint">
+        <div className="blueprint-header d-flex align-items-center gap-3 px-3 py-2 border-bottom">
+          <strong>{map.name}</strong>
+          <div className="ms-auto d-flex align-items-center gap-2">
+            {followingMap !== null && mapId && (
+              <Button
+                variant={followingMap ? 'secondary' : 'outline-secondary'}
+                size="sm"
+                onClick={() => {
+                  const next = !followingMap;
+                  setFollowingMap(next);
+                  void (next
+                    ? followsApi.follow('map', mapId, mapId)
+                    : followsApi.unfollow('map', mapId)
+                  ).catch(() => setFollowingMap(!next));
+                }}
+              >
+                {followingMap ? 'Following' : 'Follow'}
+              </Button>
+            )}
+            {mapId && <ExportMenu mapId={mapId} />}
+            {can('editor') && (
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                onClick={() => setPanel('versions')}
+              >
+                Versions
+              </Button>
+            )}
+            {!isViewer && (
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                onClick={() => setPanel('history')}
+              >
+                History
+              </Button>
+            )}
+          </div>
+        </div>
+        <div className="blueprint-body" key={reloadKey}>
+          {mapId && <DecisionEditor mapId={mapId} />}
+        </div>
+        {panel === 'versions' && mapId && (
+          <SnapshotsPanel
+            mapId={mapId}
+            onClose={() => setPanel(null)}
+            onChanged={refresh}
+          />
+        )}
+        {panel === 'history' && mapId && (
+          <HistoryPanel mapId={mapId} onClose={() => setPanel(null)} />
+        )}
+      </div>
     );
   }
 

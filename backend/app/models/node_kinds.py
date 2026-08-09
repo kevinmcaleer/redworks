@@ -43,7 +43,10 @@ ANNOTATION: Final = "annotation"
 #: The three that flow. Generation, layout and validation walk these; an
 #: artifact is never part of a path.
 FLOW_KINDS: Final = (ACTIVITY, GATEWAY, EVENT)
-KINDS: Final = (*FLOW_KINDS, ANNOTATION)
+#: The decision artifact's own elements (Roadmap 19): decisions and the data
+#: inputs they consider, joined by dependency lines rather than flow.
+DECISION_KIND: Final = "decision"
+KINDS: Final = (*FLOW_KINDS, ANNOTATION, DECISION_KIND)
 
 # ---------------------------------------------------------------- subtypes
 
@@ -62,6 +65,10 @@ INCLUSIVE: Final = "inclusive"
 
 # Artifacts — a note on the diagram. One subtype, because a note is a note.
 TEXT: Final = "text"
+
+# Decision diagrams — a (sub-)decision, or a data input it considers. Root
+# versus sub-decision is a fact about the dependency graph, not a subtype.
+INPUT: Final = "input"
 
 # Events — that something happened, and what kind of something.
 START_NORMAL: Final = "start_normal"
@@ -93,6 +100,7 @@ SUBTYPES: Final = {
         BOUNDARY_ERROR,
     ),
     ANNOTATION: (TEXT,),
+    DECISION_KIND: (DECISION, INPUT),
 }
 
 DEFAULT_SUBTYPE: Final = {
@@ -100,6 +108,7 @@ DEFAULT_SUBTYPE: Final = {
     GATEWAY: EXCLUSIVE,
     EVENT: START_NORMAL,
     ANNOTATION: TEXT,
+    DECISION_KIND: DECISION,
 }
 
 # Events grouped by where they can appear, because the rules differ by group.

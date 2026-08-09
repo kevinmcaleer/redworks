@@ -83,6 +83,13 @@
 // (process or single-activity granularity) and notifications (the in-app
 // bell). Follower fan-out hooks revisions.record — the chokepoint every
 // mutation passes through.
+//
+// Migration 016 adds decision artifacts: process_maps.artifact_type
+// ('process' | 'decision' — one discriminator buys the whole platform),
+// decision_tables + decision_rules (main rows first-match; exception rows
+// are the else clause), and task_decision_links (Decision tasks ↔ the
+// decisions they make). The diagram reuses nodes (kind 'decision', subtypes
+// 'decision'/'input') and edges. Snapshot payloads move to schema_version 3.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY

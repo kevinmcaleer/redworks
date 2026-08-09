@@ -62,6 +62,13 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Which artifact this is (Roadmap 19): a process blueprint, or a decision.
+    # One discriminator rather than a second table, because everything else —
+    # spaces, snapshots, publishing, comments, search — applies identically.
+    artifact_type: Mapped[str] = mapped_column(
+        String(20), default="process", server_default=text("'process'"), nullable=False
+    )
+
     #: The Documentation tab: the long-form explanation of this element, in
     #: Markdown. Separate from ``description`` — a one-line summary and a
     #: page of "how this actually works, and what to watch for" are different

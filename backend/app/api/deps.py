@@ -224,7 +224,15 @@ async def get_writable_map(
         from app.services import spaces as spaces_service
 
         access = await spaces_service.access_for(db, membership)
-        if not access.can_blueprint(process_map.space_id):
+        # Which privilege applies is the artifact's kind: blueprints are
+        # edited with Blueprint Processes, decisions with Compose Decisions.
+        if process_map.artifact_type == "decision":
+            if not access.can_compose(process_map.space_id):
+                raise HTTPException(
+                    status.HTTP_403_FORBIDDEN,
+                    "Editing decisions here needs the Compose Decisions privilege.",
+                )
+        elif not access.can_blueprint(process_map.space_id):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
                 "Editing here needs the Blueprint Processes privilege on this space.",

@@ -102,6 +102,78 @@ async def _linked_maps(db: AsyncSession, process_map: ProcessMap) -> list[Proces
 # --------------------------------------------------------------------- Word
 
 
+async def _decision_model(db: AsyncSession, process_map: ProcessMap) -> dict:
+    """A decision artifact's content: the tree, the inputs, the tables."""
+    from app.models import DecisionRule, DecisionTable, node_kinds as kinds
+
+    nodes = list(
+        await db.scalars(
+            select(Node)
+            .where(Node.map_id == process_map.id)
+            .order_by(Node.order_index, Node.created_at, Node.id)
+        )
+    )
+    decisions = [
+        node for node in nodes
+        if node.kind == kinds.DECISION_KIND and node.subtype == kinds.DECISION
+    ]
+    inputs = [
+        node for node in nodes
+        if node.kind == kinds.DECISION_KIND and node.subtype == kinds.INPUT
+    ]
+    tables = []
+    for table in await db.scalars(
+        select(DecisionTable).where(DecisionTable.map_id == process_map.id)
+    ):
+        rules = list(
+            await db.scalars(
+                select(DecisionRule)
+                .where(DecisionRule.table_id == table.id)
+                .order_by(DecisionRule.order_index, DecisionRule.id)
+            )
+        )
+        tables.append((table, rules))
+    labels = {node.id: node.label or "Untitled" for node in nodes}
+    return {
+        "decisions": decisions,
+        "inputs": inputs,
+        "tables": tables,
+        "labels": labels,
+    }
+
+
+def _decision_word(docx, process_map: ProcessMap, model: dict) -> None:
+    docx.add_heading(process_map.name, 0)
+    if process_map.description:
+        docx.add_paragraph(process_map.description)
+
+    docx.add_heading("Decisions", 1)
+    for node in model["decisions"]:
+        docx.add_paragraph(node.label or "Untitled decision", style="List Bullet")
+    docx.add_heading("Data inputs", 1)
+    for node in model["inputs"]:
+        docx.add_paragraph(node.label or "Untitled input", style="List Bullet")
+
+    for table, rules in model["tables"]:
+        docx.add_heading(
+            table.name or model["labels"].get(table.node_id, "Decision table"), 1
+        )
+        columns = table.columns or []
+        word_table = docx.add_table(rows=1, cols=len(columns) + 1)
+        header = word_table.rows[0]
+        for index, column in enumerate(columns):
+            header.cells[index].text = column.get("label", "")
+        header.cells[len(columns)].text = table.output_name
+        for rule in rules:
+            row = word_table.add_row()
+            for index, column in enumerate(columns):
+                row.cells[index].text = rule.considerations.get(
+                    column.get("id", ""), ""
+                )
+            suffix = " (exception)" if rule.is_exception else ""
+            row.cells[len(columns)].text = f"{rule.conclusion}{suffix}"
+
+
 async def to_word(
     db: AsyncSession,
     process_map: ProcessMap,
@@ -109,6 +181,13 @@ async def to_word(
     include_diagram: bool = False,
     include_linked: bool = False,
 ) -> bytes:
+    if process_map.artifact_type == "decision":
+        docx = Document()
+        _decision_word(docx, process_map, await _decision_model(db, process_map))
+        out = io.BytesIO()
+        docx.save(out)
+        return out.getvalue()
+
     definitions = {
         definition.key: definition
         for definition in await properties_service.definitions(
@@ -338,6 +417,30 @@ def _pdf_activity(pdf, title, body, properties_block, activity: dict, depth: int
 
 async def to_excel(db: AsyncSession, process_map: ProcessMap) -> bytes:
     """One worksheet per property type, plus elements, glossary, annotations."""
+    if process_map.artifact_type == "decision":
+        model = await _decision_model(db, process_map)
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Rules"
+        sheet.append(["Decision", "Considerations", "Conclusion", "Exception"])
+        for table, rules in model["tables"]:
+            decision_name = table.name or model["labels"].get(table.node_id, "")
+            for rule in rules:
+                sheet.append(
+                    [
+                        decision_name,
+                        "; ".join(
+                            f"{column.get('label', '')}={rule.considerations.get(column.get('id', ''), '')}"
+                            for column in (table.columns or [])
+                        ),
+                        rule.conclusion,
+                        "yes" if rule.is_exception else "no",
+                    ]
+                )
+        out = io.BytesIO()
+        book.save(out)
+        return out.getvalue()
+
     document = await _document_model(db, process_map)
     definitions = await properties_service.definitions(
         db, process_map.organization_id
