@@ -5,7 +5,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
-from app.api import auth, details, elements, organizations, process_maps, teams, users
+from app.api import (
+    auth,
+    details,
+    elements,
+    glossary,
+    organizations,
+    process_maps,
+    teams,
+    users,
+)
 
 settings = get_settings()
 
@@ -57,6 +66,7 @@ app.include_router(details.router, prefix="/api/maps", tags=["element_details"])
 app.include_router(
     details.definitions_router, prefix="/api/property-definitions", tags=["element_details"]
 )
+app.include_router(glossary.router, prefix="/api/glossary", tags=["glossary"])
 
 
 @app.get("/health")

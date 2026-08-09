@@ -1,0 +1,256 @@
+/* The Documentation view: the blueprint read as an ordered document.
+ *
+ * On screen it is its own scroll region inside the fixed-height blueprint
+ * shell. In print the shell's fixed heights are undone entirely — a scrollbar
+ * is exactly what "clipped at A4" means on paper. */
+
+.documentation-view {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: #f8f9fa;
+}
+
+.documentation-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0.5rem 1.5rem;
+  border-bottom: 1px solid #dee2e6;
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.documentation-page {
+  max-width: 820px;
+  width: 100%;
+  margin: 1.5rem auto 4rem;
+  background: #fff;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  padding: 2.5rem 3rem;
+}
+
+.doc-process h1 {
+  font-size: 1.6rem;
+  margin: 0;
+}
+
+.doc-entry-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* The hover menu: invisible until the entry is hovered or the menu itself is
+ * keyboard-focused, so the document reads as a document, not a control panel. */
+.doc-actions {
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.doc-actions .btn-link {
+  padding: 0 0.25rem;
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+.doc-entry-head:hover .doc-actions,
+.doc-actions:focus-within {
+  visibility: visible;
+}
+
+.doc-milestone {
+  margin-top: 2rem;
+  border-top: 2px solid #dee2e6;
+  padding-top: 1rem;
+}
+
+.doc-milestone h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+.doc-milestone-color {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 3px;
+  align-self: center;
+  flex: 0 0 auto;
+}
+
+.doc-activity {
+  margin: 0.75rem 0 0.75rem 0;
+  padding-left: 0.25rem;
+}
+
+.doc-children {
+  margin-left: 1.75rem;
+  border-left: 2px solid #eceef0;
+  padding-left: 0.75rem;
+}
+
+.doc-number {
+  font-variant-numeric: tabular-nums;
+  color: #6c757d;
+  min-width: 2rem;
+  text-align: right;
+  flex: 0 0 auto;
+}
+
+.doc-activity-label {
+  font-weight: 600;
+}
+
+.doc-subtype {
+  font-size: 0.75rem;
+  color: #6c757d;
+  border: 1px solid #dee2e6;
+  border-radius: 3px;
+  padding: 0 0.3rem;
+}
+
+.doc-entry-body {
+  margin: 0.25rem 0 0.25rem 2.5rem;
+  font-size: 0.9rem;
+}
+
+.doc-properties {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.25rem 1.5rem;
+  margin: 0.5rem 0;
+}
+
+.doc-property dt {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #6c757d;
+  font-weight: 600;
+}
+
+.doc-property dd {
+  margin: 0;
+}
+
+.property-swatch {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 2px;
+  margin-right: 0.3rem;
+}
+
+.doc-annotations {
+  margin: 0.25rem 0 0.25rem 2.5rem;
+  padding: 0.4rem 0.75rem 0.4rem 2rem;
+  background: #fffbea;
+  border: 1px solid #f5e6a8;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.doc-problems h6 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #b45309;
+  margin-bottom: 0.25rem;
+}
+
+.doc-problems ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.doc-prose {
+  margin: 0.5rem 0;
+}
+
+.doc-prose img {
+  max-width: 100%;
+}
+
+.doc-linked {
+  text-decoration: none;
+}
+
+/* A deep link lands here: make the element unmissable, briefly. */
+.doc-highlight {
+  animation: doc-highlight-fade 2.5s ease-out;
+}
+
+@keyframes doc-highlight-fade {
+  0%,
+  40% {
+    background: #fff3cd;
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+
+  /* Undo every fixed height and scroll region between the page and the
+   * document — anything that scrolls on screen is clipped on paper. */
+  html,
+  body,
+  #root,
+  .layout,
+  .blueprint,
+  .blueprint-body,
+  .documentation-view {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  /* The app chrome is not part of the document. */
+  .layout > .navbar,
+  .blueprint-header,
+  .blueprint-trail,
+  .documentation-toolbar,
+  .doc-actions {
+    display: none !important;
+  }
+
+  .documentation-view {
+    background: #fff;
+  }
+
+  .documentation-page {
+    max-width: 100%;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+  }
+
+  /* An entry split across a page break reads as two half-entries. */
+  .doc-activity,
+  .doc-entry-head,
+  .doc-annotations,
+  .doc-property {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .doc-milestone {
+    break-before: auto;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

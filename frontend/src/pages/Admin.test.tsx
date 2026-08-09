@@ -21,6 +21,11 @@ vi.mock('../services/api', () => ({
     invite: (...a: unknown[]) => invite(...a),
     revokeInvitation: (...a: unknown[]) => revokeInvitation(...a),
   },
+  // The page hosts PropertyAdmin, which loads its own slice; an empty set is
+  // enough for these tests, which are about members and invitations.
+  propertiesApi: {
+    all: () => Promise.resolve([]),
+  },
   ROLE_DESCRIPTIONS: {
     editor: 'Can create and change process maps',
     contributor: 'Can comment and edit element details, but not the diagram',

@@ -20,6 +20,37 @@ class PropertyDefinitionRead(ORMModel):
     group_name: str
     help_text: str | None
     order_index: int
+    #: A swatch for the property's values. Only custom definitions carry one.
+    color: str | None = None
+    #: Values restricted to the glossary-defined set for this key.
+    enumerated: bool = False
+    #: Null for the predefined set; the owning organisation otherwise.
+    organization_id: uuid.UUID | None = None
+
+
+class AdminPropertyDefinitionRead(PropertyDefinitionRead):
+    """The admin page's view: it alone still sees what has been hidden."""
+
+    hidden: bool = False
+
+
+class PropertyDefinitionCreate(BaseModel):
+    label: str = Field(min_length=1, max_length=100)
+    #: text or number — see ``properties_service.CUSTOM_VALUE_TYPES``.
+    value_type: str
+    #: The tooltip shown beside the field.
+    help_text: str | None = Field(default=None, max_length=500)
+    color: str | None = Field(default=None, max_length=20)
+    enumerated: bool = False
+
+
+class PropertyDefinitionUpdate(BaseModel):
+    label: str | None = Field(default=None, min_length=1, max_length=100)
+    help_text: str | None = Field(default=None, max_length=500)
+    color: str | None = Field(default=None, max_length=20)
+    enumerated: bool | None = None
+    #: The one change that applies to predefined properties too.
+    hidden: bool | None = None
 
 
 class ProblemRead(BaseModel):

@@ -8,6 +8,7 @@ import {
   type TargetKind,
 } from '../../services/api';
 import DocumentationEditor from './DocumentationEditor';
+import GlossaryField, { EnumeratedField } from './GlossaryField';
 import { embeddedAttachmentIds } from '../../utils/richText';
 
 const TABS = ['Details', 'Problems', 'Documentation', 'Attachments'] as const;
@@ -216,7 +217,16 @@ function DetailsDialog({
                         // navigable by screen reader rather than only by eye.
                         controlId={`property-${definition.key}`}
                       >
-                        <Form.Label className="small mb-1">{definition.label}</Form.Label>
+                        <Form.Label className="small mb-1">
+                          {definition.color && (
+                            <span
+                              className="property-swatch"
+                              style={{ backgroundColor: definition.color }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {definition.label}
+                        </Form.Label>
                         {definition.value_type === 'choice' ? (
                           <Form.Select
                             size="sm"
@@ -231,25 +241,37 @@ function DetailsDialog({
                               </option>
                             ))}
                           </Form.Select>
+                        ) : definition.enumerated ? (
+                          <EnumeratedField
+                            category={definition.key}
+                            value={shown(definition)}
+                            readOnly={readOnly}
+                            onChange={(raw) => setValue(definition, raw)}
+                          />
+                        ) : definition.value_type === 'text' ||
+                          definition.value_type === 'text_list' ? (
+                          <GlossaryField
+                            category={definition.key}
+                            list={definition.value_type === 'text_list'}
+                            value={shown(definition)}
+                            readOnly={readOnly}
+                            placeholder={
+                              definition.value_type === 'text_list'
+                                ? 'Separate with commas'
+                                : ''
+                            }
+                            onChange={(raw) => setValue(definition, raw)}
+                          />
                         ) : (
                           <Form.Control
                             size="sm"
                             type={
-                              definition.value_type === 'date'
-                                ? 'date'
-                                : definition.value_type === 'number' ||
-                                    definition.value_type === 'duration'
-                                  ? 'number'
-                                  : 'text'
+                              definition.value_type === 'date' ? 'date' : 'number'
                             }
                             readOnly={readOnly}
                             value={shown(definition)}
                             placeholder={
-                              definition.value_type === 'text_list'
-                                ? 'Separate with commas'
-                                : definition.value_type === 'duration'
-                                  ? 'Minutes'
-                                  : ''
+                              definition.value_type === 'duration' ? 'Minutes' : ''
                             }
                             onChange={(event) => setValue(definition, event.target.value)}
                           />

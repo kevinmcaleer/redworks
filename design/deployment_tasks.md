@@ -211,12 +211,18 @@ docker compose exec backend alembic upgrade head
 Take a backup first when the release includes a migration. Every migration so
 far has a tested `downgrade`, but restoring a dump is the faster way back.
 
-No release so far needs a step beyond those three, but two are worth knowing
-about. Migration 010 adds three tables and seeds the property definitions; it
-is additive and safe to run while the app is up, though the seed means a
-downgrade past it discards any custom property values. Migration 009 drops and
-recreates the foreign key on `nodes.linked_map_id`, which locks `nodes` for the
-moment that takes. On a map-sized table that is milliseconds, but it is a write lock, so
+No release so far needs a step beyond those three, but three are worth knowing
+about. Migration 011 adds the glossary and hidden-properties tables and then
+backfills: it reads every existing text property value and participant into
+`glossary_values` and links the rows that created each term. It is additive and
+transactional, but the backfill's cost scales with `element_property_values`,
+so on a large instance expect it to take seconds rather than milliseconds; its
+`downgrade` drops the glossary (answers keep their text either way). Migration
+010 adds three tables and seeds the property definitions; it is additive and
+safe to run while the app is up, though the seed means a downgrade past it
+discards any custom property values. Migration 009 drops and recreates the
+foreign key on `nodes.linked_map_id`, which locks `nodes` for the moment that
+takes. On a map-sized table that is milliseconds, but it is a write lock, so
 run it in the same quiet window as the rest of the deploy rather than against
 a busy instance.
 

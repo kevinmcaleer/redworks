@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Edge, ImprovementArea, Milestone, Node, ProcessMap, Swimlane
 from app.schemas.canvas import CanvasRead, CanvasSave, CanvasSaveResult, GridGeometry, NodeRead
 from app.services import details as details_service
+from app.services import glossary as glossary_service
 from app.services import layout as layout_service
 from app.services import vocabulary
 
@@ -411,6 +412,10 @@ async def save_canvas(
     await db.flush()
 
     await _delete_absent(db, edges, nodes, milestones, swimlanes)
+
+    await glossary_service.capture_participants(
+        db, process_map.organization_id, (node.participant for node in payload.nodes)
+    )
 
     process_map.version += 1
     await db.flush()

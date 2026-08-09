@@ -451,6 +451,35 @@ export interface PropertyDefinition {
   group_name: string;
   help_text: string | null;
   order_index: number;
+  /** A swatch for the property's values. Only custom definitions carry one. */
+  color: string | null;
+  /** Values restricted to the glossary-defined set for this key. */
+  enumerated: boolean;
+  /** Null for the predefined set; the owning organization otherwise. */
+  organization_id: string | null;
+}
+
+/** The admin listing's view — it alone still sees what has been hidden. */
+export interface AdminPropertyDefinition extends PropertyDefinition {
+  hidden: boolean;
+}
+
+export interface PropertyDefinitionCreate {
+  label: string;
+  /** text | number — the types an organization may define for itself. */
+  value_type: string;
+  help_text?: string | null;
+  color?: string | null;
+  enumerated?: boolean;
+}
+
+export interface PropertyDefinitionUpdate {
+  label?: string;
+  help_text?: string | null;
+  color?: string | null;
+  enumerated?: boolean;
+  /** The one change that applies to predefined properties too. */
+  hidden?: boolean;
 }
 
 export interface Problem {
@@ -607,6 +636,114 @@ export interface Caller {
   node_id: string;
   node_label: string | null;
 }
+
+// ------------------------------------------------------------ documentation
+
+export interface DocumentedActivity {
+  id: string;
+  label: string;
+  subtype: string;
+  /** The activity number, as drawn on the diagram. */
+  number: string;
+  participant: string | null;
+  documentation: string | null;
+  properties: Record<string, unknown>;
+  cycle_time: number | null;
+  problems: Problem[];
+  /** The notes docked to this activity on the diagram. */
+  annotations: string[];
+  linked_map_id: string | null;
+  children: DocumentedActivity[];
+}
+
+export interface DocumentedMilestone {
+  id: string;
+  name: string;
+  color: string | null;
+  description: string | null;
+  documentation: string | null;
+  properties: Record<string, unknown>;
+  problems: Problem[];
+  activities: DocumentedActivity[];
+}
+
+export interface ProcessDocumentation {
+  map_id: string;
+  name: string;
+  description: string | null;
+  documentation: string | null;
+  properties: Record<string, unknown>;
+  problems: Problem[];
+  milestones: DocumentedMilestone[];
+  /** Activities in no milestone — usually ones added on the diagram. */
+  unassigned: DocumentedActivity[];
+}
+
+export const documentationApi = {
+  get: (mapId: string) =>
+    api.get<ProcessDocumentation>(`/maps/${mapId}/documentation`),
+};
+
+// ----------------------------------------------------------------- glossary
+
+export type GlossaryVisibility = 'when_used' | 'always' | 'preferred';
+
+export interface GlossaryTerm {
+  id: string;
+  /** The property key this term was said in. */
+  category: string;
+  value: string;
+  description: string | null;
+  visibility_status: GlossaryVisibility;
+  /** How many answers currently are this term. */
+  used_count: number;
+}
+
+export interface GlossarySuggestion {
+  value: string;
+  description: string | null;
+  preferred: boolean;
+}
+
+export const glossaryApi = {
+  browse: () => api.get<GlossaryTerm[]>('/glossary'),
+
+  suggest: (category: string, q = '', limit = 8) =>
+    api.get<GlossarySuggestion[]>(
+      `/glossary/suggest?category=${encodeURIComponent(category)}&q=${encodeURIComponent(
+        q
+      )}&limit=${limit}`
+    ),
+
+  add: (data: {
+    category: string;
+    value: string;
+    description?: string | null;
+    visibility_status?: GlossaryVisibility;
+  }) => api.post<GlossaryTerm>('/glossary', data),
+
+  update: (
+    id: string,
+    data: { description?: string | null; visibility_status?: GlossaryVisibility }
+  ) => api.put<GlossaryTerm>(`/glossary/${id}`, data),
+
+  remove: (id: string) => api.delete<void>(`/glossary/${id}`),
+};
+
+// ------------------------------------------------- property administration
+
+export const propertiesApi = {
+  /** Every definition including hidden ones, for the admin page. */
+  all: () => api.get<AdminPropertyDefinition[]>('/property-definitions/all'),
+
+  create: (data: PropertyDefinitionCreate) =>
+    api.post<PropertyDefinition>('/property-definitions', data),
+
+  update: (id: string, data: PropertyDefinitionUpdate) =>
+    api.put<AdminPropertyDefinition>(`/property-definitions/${id}`, data),
+
+  remove: (id: string) => api.delete<void>(`/property-definitions/${id}`),
+};
 
 // ---------------------------------------------------------------- auth
 

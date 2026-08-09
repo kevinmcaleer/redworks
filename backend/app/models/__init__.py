@@ -9,8 +9,14 @@ from app.models.attachment import Attachment
 from app.models.auth_attempt import AuthAttempt
 from app.models.base import TimestampMixin, UUIDMixin
 from app.models.edge import Edge
-from app.models.element_property import ElementPropertyValue, PropertyDefinition
+from app.models.element_property import (
+    ElementPropertyValue,
+    HiddenProperty,
+    PropertyDefinition,
+)
 from app.models.email_token import EmailToken
+from app.models import glossary
+from app.models.glossary import GlossaryValue
 from app.models.improvement import ImprovementArea
 from app.models.invitation import Invitation
 from app.models.membership import OrganizationMember, TeamMember
@@ -33,6 +39,9 @@ __all__ = [
     "Edge",
     "ElementPropertyValue",
     "EmailToken",
+    "glossary",
+    "GlossaryValue",
+    "HiddenProperty",
     "ImprovementArea",
     "Invitation",
     "Milestone",

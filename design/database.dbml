@@ -50,6 +50,15 @@
 // property value, an attachment and a problem is polymorphic — an activity, a
 // milestone and a process are all documentation carriers, and three nullable
 // foreign keys would be three code paths for one idea.
+//
+// Migration 011 adds the vocabulary layer: glossary_values (every text answer
+// captured as a term in a category named after its property), a
+// glossary_value_id link on element_property_values, color/enumerated on
+// property_definitions (an organisation may now define its own Text/Number
+// properties), and hidden_properties (a per-organisation decision not to ask a
+// predefined question — a row, not a flag, because the predefined set is
+// shared). property_definitions.key uniqueness becomes per-owner via two
+// partial indexes.
 
 // ============================================
 // AUTHENTICATION & MULTI-TENANCY
@@ -374,19 +383,65 @@ Table improvement_areas {
 // migration, the API and the tests cannot disagree about what a property means.
 Table property_definitions {
   id uuid [pk, default: `gen_random_uuid()`]
-  key varchar(50) [unique, not null, note: 'participants, work_time, wait_time, cost, risk, …']
+  key varchar(50) [not null, note: 'participants, work_time, …; unique per owner: partial unique on (key) where organization_id is null, and on (organization_id, key) otherwise']
   label varchar(100) [not null]
-  value_type varchar(20) [not null, note: 'text, text_list, number, duration (minutes), date, choice']
-  group_name varchar(50) [not null, note: 'which section of the tab it appears under']
-  help_text text
+  value_type varchar(20) [not null, note: 'text, text_list, number, duration (minutes), date, choice; custom definitions are text or number only']
+  group_name varchar(50) [not null, note: 'which section of the tab it appears under; custom ones sit in "Custom"']
+  help_text text [note: 'the tooltip shown beside the field']
   order_index int [not null, default: 0]
   organization_id uuid [ref: > organizations.id, note: 'null for the predefined set; ON DELETE CASCADE']
+  color varchar(20) [note: 'swatch for the property\'s values; custom definitions only']
+  enumerated boolean [not null, default: false, note: 'values restricted to the glossary-defined set for this key']
 
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
     organization_id
+  }
+}
+
+// One organisation's decision not to ask one predefined question. A row here
+// rather than a hidden flag on the definition, because the predefined set is
+// shared: a flag on the global "Suppliers" row would hide it for every
+// organisation at once. Values an element already gave survive hiding.
+Table hidden_properties {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null, note: 'ON DELETE CASCADE']
+  definition_id uuid [ref: > property_definitions.id, not null, note: 'ON DELETE CASCADE']
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    organization_id
+    (organization_id, definition_id) [unique]
+  }
+}
+
+// The business glossary: every text answer captured as a term, in a category
+// named after the property it was said in. Case-insensitively unique per
+// (organisation, category) — "Finance" and "finance" becoming one entry is the
+// point of the table. Numbers and dates are never captured: they are
+// measurements, not vocabulary.
+//
+// visibility_status: when_used (captured; offered while something still uses
+// it), always (admin-added ahead of use — how an enumerated set is built), or
+// preferred (always offered, and sorted first).
+Table glossary_values {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null, note: 'ON DELETE CASCADE']
+  category varchar(50) [not null, note: 'the property key it was said in; a string, not an FK, so deleting a custom property leaves its vocabulary readable']
+  value varchar(255) [not null]
+  description text
+  visibility_status varchar(20) [not null, default: 'when_used', note: 'when_used, always, preferred']
+
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (organization_id, category)
+    (organization_id, category, `lower(value)`) [unique]
   }
 }
 
@@ -410,6 +465,7 @@ Table element_property_values {
   value_text text
   value_number float
   value_date date
+  glossary_value_id uuid [ref: > glossary_values.id, note: 'the term this answer is, for text answers; ON DELETE SET NULL — removing a term retracts the vocabulary, not the answer']
 
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -417,6 +473,7 @@ Table element_property_values {
   indexes {
     (target_kind, target_id)
     definition_id
+    glossary_value_id
     (target_kind, target_id, definition_id, position) [unique]
   }
 }

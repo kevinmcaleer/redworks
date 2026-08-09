@@ -74,7 +74,9 @@ async def read(
     others contradict.
     """
     target = await resolve(db, process_map, target_kind, target_id)
-    answers = await properties_service.read_all(db, target_kind, target_id)
+    answers = await properties_service.read_all(
+        db, target_kind, target_id, process_map.organization_id
+    )
 
     return {
         "target_kind": target_kind,
@@ -117,7 +119,9 @@ async def write(
     target = await resolve(db, process_map, target_kind, target_id)
 
     if answers:
-        await properties_service.write(db, target_kind, target_id, answers)
+        await properties_service.write(
+            db, target_kind, target_id, answers, process_map.organization_id
+        )
 
     if documentation_given:
         target.documentation = documentation or None
