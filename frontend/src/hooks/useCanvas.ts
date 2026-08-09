@@ -10,6 +10,7 @@ import {
 } from '../services/api';
 import { applySaveResult, toFlow, toSavePayload } from '../utils/canvasMapper';
 import { DEFAULT_GRID } from '../utils/diagramGrid';
+import { mergeRemoteCanvas } from '../utils/realtimeMerge';
 import { useHistory } from './useHistory';
 import type { SaveState } from '../components/Toolbar';
 
@@ -41,6 +42,11 @@ interface UseCanvasResult {
   saveNow: () => Promise<void>;
   /** Discard local edits and re-read the server's copy (409 recovery). */
   reload: () => Promise<void>;
+  /**
+   * Another editor's save landed: adopt the server's canvas, keeping only
+   * this editor's unsaved elements — element-level last-write-wins.
+   */
+  applyRemote: () => Promise<void>;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -85,6 +91,9 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
   // Kept in a ref, not read from state, so the debounce callback sees the
   // current value rather than the one captured when it was scheduled.
   const conflictRef = useRef(false);
+  // What the server last confirmed, so a remote merge can tell "touched
+  // since the last save" from "unchanged" per element.
+  const savedRef = useRef<CanvasSnapshot>({ nodes: [], edges: [] });
 
   // Destructured to the individual callbacks, which are stable. Depending on
   // the returned object instead would re-create `load` every time the undo
@@ -129,6 +138,7 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
       gridRef.current = canvas.grid ?? DEFAULT_GRID;
       versionRef.current = flow.version;
       milestonesRef.current = flow.milestones;
+      savedRef.current = { nodes: flow.nodes, edges: flow.edges };
       conflictRef.current = false;
       // Reloading is a fresh start, not a step you can undo back across.
       clearHistory();
@@ -170,6 +180,7 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
       setNodes(remapped.nodes);
       setEdges(remapped.edges);
       versionRef.current = result.version;
+      savedRef.current = { nodes: remapped.nodes, edges: remapped.edges };
       setSaveState('saved');
     } catch (err) {
       if (err instanceof ApiError && err.isConflict) {
@@ -216,6 +227,38 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     if (timerRef.current) clearTimeout(timerRef.current);
     await load();
   }, [load]);
+
+  const applyRemote = useCallback(async () => {
+    if (!mapId || conflictRef.current) return;
+    try {
+      const canvas = await mapsApi.getCanvas(mapId);
+      const remote = toFlow(canvas);
+      versionRef.current = remote.version;
+      setLanes(canvas.swimlanes);
+      setMilestones(canvas.milestones ?? []);
+      milestonesRef.current = remote.milestones;
+
+      const editing =
+        timerRef.current !== null || savingRef.current || pendingRef.current;
+      if (!editing) {
+        setNodes(remote.nodes);
+        setEdges(remote.edges);
+      } else {
+        // Keep only what this editor has touched since their last save; the
+        // scheduled save writes those over the top — LWW, per element.
+        const merged = mergeRemoteCanvas(
+          { nodes: nodesRef.current, edges: edgesRef.current },
+          savedRef.current,
+          { nodes: remote.nodes, edges: remote.edges }
+        );
+        setNodes(merged.nodes);
+        setEdges(merged.edges);
+      }
+      savedRef.current = { nodes: remote.nodes, edges: remote.edges };
+    } catch {
+      // Stale is fine: the debounced-save flow and its 409 prompt still hold.
+    }
+  }, [mapId]);
 
   // A pending save must not be lost to a view switch or a navigation. The
   // debounce means an edit can be up to 800ms unsaved, and unmounting used to
@@ -271,6 +314,7 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     markDirty,
     saveNow,
     reload,
+    applyRemote,
     undo,
     redo,
     canUndo,

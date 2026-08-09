@@ -10,6 +10,7 @@ from app.api import (
     auth,
     collaboration,
     details,
+    realtime,
     elements,
     glossary,
     organizations,
@@ -80,6 +81,7 @@ app.include_router(
     collaboration.notifications_router, prefix="/api/notifications", tags=["collaboration"]
 )
 app.include_router(collaboration.stream_router, prefix="/api/stream", tags=["collaboration"])
+app.include_router(realtime.router, tags=["realtime"])
 app.include_router(
     details.definitions_router, prefix="/api/property-definitions", tags=["element_details"]
 )

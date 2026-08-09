@@ -319,6 +319,12 @@ async def notify(
     )
     await db.flush()
 
+    # The bell hears about it without polling; a missed ping only means the
+    # count catches up on the next page load.
+    from app.services import realtime
+
+    await realtime.publish_notification(user_id)
+
 
 async def fan_out_change(
     db: AsyncSession, event: RevisionEvent, actor: User

@@ -992,6 +992,55 @@ threads, comments on followed items, changes to followed items. Opening the
 menu shows them; closing it marks them read. Email digests are deferred until
 a scheduler exists; Roadmap 16 makes all of this push rather than poll.
 
+## Real-time co-editing & presence
+
+Roadmap 16 (#36). The shared-cloud-workspace promise: a workshop where the
+whole room watches the model evolve as it is captured.
+
+### The socket, and what rides it
+
+One WebSocket per client (`/api/ws`), authenticated by the same httpOnly
+session cookie as every HTTP request — no second credential. Subscribing to a
+blueprint's channel is verified against the same org, publication and space
+rules as any HTTP read: a socket must not be a side door. Three delivery
+scopes: map channels (presence and change signals, subscribers only), an org
+channel (a bare "something happened" ping for the stream), and per-user
+delivery ("you have a notification").
+
+**Messages are signals, not state.** Every handler responds by refetching
+through the permission-checked HTTP API, so a client that misses a signal is
+merely as stale as one that never connected. That is the whole degradation
+story: socket loss changes nothing about correctness — the debounced-save
+flow and its 409 conflict prompt still hold underneath, and reconnection
+(backoff, resubscribe) is invisible to everything else. jsdom and old
+browsers without WebSocket simply poll on load. Publishing hooks the same
+chokepoint as follower notifications: `revisions.record`, which every
+mutation already passes through. Single-process by design; a second app
+instance would put Redis pub/sub behind the same Hub interface.
+
+### Convergence: element-level last-write-wins
+
+The documented conflict policy, matching Blueworks: **per element, the last
+writer wins.** Concretely: when another editor's save lands, the client
+adopts the server's canvas wholesale *except* for elements this editor has
+touched since their own last save (including local adds and deletes) — those
+stay local, and the imminent debounced save writes them over the top. Two
+editors touching different elements both keep their work; two touching the
+same element resolve to whoever saved last; the canvas is never a mixture
+within one element. The merge is a pure function
+(`frontend/src/utils/realtimeMerge.ts`) with the policy spelled out in unit
+tests, including the corner cases: a local edit survives a remote delete
+(the pending write wins), a local delete survives a remote edit arriving
+late.
+
+### Presence
+
+Each subscriber's name, deterministic colour and current selection are
+broadcast to the room: avatars over the canvas, coloured rings on the
+elements other editors have selected. Comments, notifications and the
+activity stream update live through the same signals — a comment posted in
+one browser appears in the other's open dialog without a refresh.
+
 ## Authentication
 
 **Issue #16 decision: tokens live in httpOnly cookies, not `localStorage`.**

@@ -16,6 +16,7 @@ import {
   type Space,
   type StreamEntry,
 } from '../services/api';
+import { onMessage } from '../services/realtime';
 
 const PAGE = 50;
 
@@ -71,6 +72,15 @@ function ActivityStream() {
   useEffect(() => {
     void load(0);
   }, [load]);
+
+  // Live: the stream refreshes itself when the organisation does anything.
+  useEffect(
+    () =>
+      onMessage((message) => {
+        if (message.type === 'activity') void load(0);
+      }),
+    [load]
+  );
 
   return (
     <Container className="py-4" style={{ maxWidth: 860 }}>

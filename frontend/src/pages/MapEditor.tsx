@@ -92,6 +92,8 @@ import {
 } from '../utils/diagramEdits';
 import { useCanvas } from '../hooks/useCanvas';
 import { legendsApi, mapsApi, type LegendEntry, type ProcessMap } from '../services/api';
+import * as realtime from '../services/realtime';
+import type { PresencePerson } from '../services/realtime';
 
 /** The classification palette. Muted fills, so labels stay readable on them. */
 const ANALYSIS_COLORS: { value: string; name: string }[] = [
@@ -166,11 +168,52 @@ function MapEditorCanvas() {
     markDirty,
     saveNow,
     reload,
+    applyRemote,
     undo,
     redo,
     canUndo,
     canRedo,
   } = useCanvas(mapId);
+
+  // Who else is here, and what they have selected — live, per blueprint.
+  const [presence, setPresence] = useState<PresencePerson[]>([]);
+  const applyRemoteRef = useRef(applyRemote);
+  applyRemoteRef.current = applyRemote;
+
+  useEffect(() => {
+    if (!mapId) return;
+    realtime.watchMap(mapId);
+    const stop = realtime.onMessage((message) => {
+      if (message.type === 'presence' && message.map_id === mapId) {
+        setPresence(message.people as PresencePerson[]);
+      }
+      if (
+        message.type === 'changed' &&
+        message.map_id === mapId &&
+        message.change_type !== 'comment.added'
+      ) {
+        // Somebody else's save landed; converge on it, keeping only what
+        // this editor has touched since their own last save.
+        void applyRemoteRef.current();
+      }
+    });
+    return () => {
+      stop();
+      realtime.unwatchMap();
+    };
+  }, [mapId]);
+
+  // Other editors' selections, painted as coloured rings. Injected here as
+  // node styles rather than in the node components, exactly as run mode does.
+  const remoteRings = useMemo(() => {
+    const rings = new Map<string, { color: string; label: string }>();
+    for (const person of presence) {
+      for (const nodeId of person.selection) {
+        rings.set(nodeId, { color: person.color, label: person.label });
+      }
+    }
+    return rings;
+  }, [presence]);
 
   const laneCount = useMemo(() => nodes.filter(isLaneNode).length, [nodes]);
   const elements = useMemo(() => nodes.filter((n) => !isGridNode(n)), [nodes]);
@@ -765,11 +808,46 @@ function MapEditorCanvas() {
         )}
 
         <div className="flex-grow-1 position-relative">
+          {presence.length > 1 && (
+            <div className="presence-avatars" aria-label="Also editing">
+              {presence.map((person) => (
+                <span
+                  key={`${person.user_id}-${person.label}`}
+                  className="presence-avatar"
+                  style={{ backgroundColor: person.color }}
+                  title={person.label}
+                >
+                  {person.label.slice(0, 2).toUpperCase()}
+                </span>
+              ))}
+            </div>
+          )}
           <ReactFlow
-            nodes={[...columnNodes, ...shown]}
+            nodes={[
+              ...columnNodes,
+              ...shown.map((node) => {
+                const ring = remoteRings.get(node.id);
+                if (!ring) return node;
+                return {
+                  ...node,
+                  style: {
+                    ...node.style,
+                    outline: `2px solid ${ring.color}`,
+                    outlineOffset: 3,
+                  },
+                };
+              }),
+            ]}
             edges={edges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
+            onSelectionChange={({ nodes: selectedNodes }) =>
+              realtime.sendSelection(
+                selectedNodes
+                  .filter((node) => !isGridNode(node) && !isLaneNode(node))
+                  .map((node) => node.id)
+              )
+            }
             onConnect={onConnect}
             onNodeDragStart={onNodeDragStart}
             onNodeDrag={onNodeDrag}
