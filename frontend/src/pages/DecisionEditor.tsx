@@ -61,11 +61,12 @@ function DecisionEditor({ mapId }: { mapId: string }) {
     [canvas]
   );
 
+  /** Returns whether it saved, so a caller can skip the work that follows. */
   const save = async (
     nodes: CanvasSaveNode[],
     edges: { local_id: string; source_local_id: string; target_local_id: string }[]
-  ) => {
-    if (!canvas) return;
+  ): Promise<boolean> => {
+    if (!canvas) return false;
     setError(null);
     try {
       await mapsApi.saveCanvas(mapId, {
@@ -76,9 +77,11 @@ function DecisionEditor({ mapId }: { mapId: string }) {
         edges,
       });
       await load();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That could not be saved');
       await load();
+      return false;
     }
   };
 
@@ -124,8 +127,9 @@ function DecisionEditor({ mapId }: { mapId: string }) {
         target_local_id: target,
       });
     }
-    await save(nodes, edges);
-    await autoLayout();
+    // Only tidy up if the element actually landed; laying out after a failed
+    // save fires a second doomed request and buries the first error.
+    if (await save(nodes, edges)) await autoLayout();
   };
 
   const addRoot = async () => {
@@ -142,34 +146,42 @@ function DecisionEditor({ mapId }: { mapId: string }) {
   };
 
   const autoLayout = async () => {
-    const fresh = await mapsApi.getCanvas(mapId);
-    const placed = new Map(
-      layoutDecisionTree(fresh.nodes, fresh.edges).map((entry) => [entry.id, entry])
-    );
-    const nodes: CanvasSaveNode[] = fresh.nodes.map((node) => ({
-      local_id: node.id,
-      kind: node.kind,
-      subtype: node.subtype,
-      label: node.label,
-      color: node.color,
-      position_x: placed.get(node.id)?.x ?? node.position_x,
-      position_y: placed.get(node.id)?.y ?? node.position_y,
-      order_index: node.order_index,
-    }));
-    const edges = fresh.edges.map((edge) => ({
-      local_id: edge.id,
-      source_local_id: edge.source_node_id,
-      target_local_id: edge.target_node_id,
-    }));
-    setCanvas(fresh);
-    await mapsApi.saveCanvas(mapId, {
-      version: fresh.version,
-      swimlanes: [],
-      milestones: [],
-      nodes,
-      edges,
-    });
-    await load();
+    // Errors are caught here rather than left to the caller: both callers
+    // invoke this with `void`, so a rejection would be an unhandled one and
+    // the failure would reach the user as nothing happening at all.
+    setError(null);
+    try {
+      const fresh = await mapsApi.getCanvas(mapId);
+      const placed = new Map(
+        layoutDecisionTree(fresh.nodes, fresh.edges).map((entry) => [entry.id, entry])
+      );
+      const nodes: CanvasSaveNode[] = fresh.nodes.map((node) => ({
+        local_id: node.id,
+        kind: node.kind,
+        subtype: node.subtype,
+        label: node.label,
+        color: node.color,
+        position_x: placed.get(node.id)?.x ?? node.position_x,
+        position_y: placed.get(node.id)?.y ?? node.position_y,
+        order_index: node.order_index,
+      }));
+      const edges = fresh.edges.map((edge) => ({
+        local_id: edge.id,
+        source_local_id: edge.source_node_id,
+        target_local_id: edge.target_node_id,
+      }));
+      setCanvas(fresh);
+      await mapsApi.saveCanvas(mapId, {
+        version: fresh.version,
+        swimlanes: [],
+        milestones: [],
+        nodes,
+        edges,
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The layout could not be applied');
+    }
   };
 
   const flow = useMemo(() => {

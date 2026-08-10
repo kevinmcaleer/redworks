@@ -152,14 +152,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Test
-        run: npm run test:unit
-
-      - name: Coverage (reported, not yet enforced)
-        # The suite passes but sits at ~76% lines / ~66% functions, under the
-        # 80% thresholds in vite.config.ts. Reporting it keeps the number
-        # visible; task #10 raises it, then this becomes a gate.
-        continue-on-error: true
+      - name: Test with coverage
+        # Runs the suite and enforces the 80% thresholds in vite.config.ts, so
+        # there is no second unenforced run to drift from.
         run: npm run coverage
 
       - name: Build
