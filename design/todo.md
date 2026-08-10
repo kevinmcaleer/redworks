@@ -61,8 +61,9 @@
       75.7% lines / 65.8% functions against an 80% threshold, so `npm run
       coverage` fails today. The earlier "89%" was never true: `npm test`
       runs lint and tests but not coverage, so nothing checked it.
-- [ ] Set up CI/CD pipeline — workflow added in .github/workflows/ci.yml
-      (backend + migrations + frontend); tick once it has run green on GitHub
+- [x] Set up CI/CD pipeline — .github/workflows/ci.yml runs backend tests
+      against a Postgres service, `alembic upgrade head` on an empty
+      database, and the frontend suite on Node 22, on every push and PR
 - [x] Document deployment steps in deployment_tasks.md (issue #19)
 - [x] Production environment configuration (docker compose, Caddy TLS, backups)
 
