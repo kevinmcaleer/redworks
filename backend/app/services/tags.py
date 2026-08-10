@@ -14,6 +14,13 @@ from app.models import ArtifactTag, Tag
 MAP: str = "map"
 SPACE: str = "space"
 
+# Ordering by the raw name sorts by the server's collation, which puts
+# "Finance" before "core" under C but after it under en_US — so the same tag
+# list came back in a different order on a developer's Postgres than in CI.
+# Folding case first makes the order a property of the data, not the server.
+# Tag.name breaks ties so two spellings never swap between requests.
+_alphabetical = func.lower(Tag.name)
+
 
 async def suggest(
     db: AsyncSession, organization_id: uuid.UUID, prefix: str = "", limit: int = 10
@@ -23,7 +30,7 @@ async def suggest(
     if cleaned:
         escaped = cleaned.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         query = query.where(Tag.name.ilike(f"{escaped}%"))
-    rows = await db.scalars(query.order_by(Tag.name).limit(limit))
+    rows = await db.scalars(query.order_by(_alphabetical, Tag.name).limit(limit))
     return list(rows)
 
 
@@ -89,7 +96,7 @@ async def tags_for(
             ArtifactTag.target_kind == target_kind,
             ArtifactTag.target_id.in_(target_ids),
         )
-        .order_by(Tag.name)
+        .order_by(_alphabetical, Tag.name)
     )
     grouped: dict[uuid.UUID, list[str]] = {}
     for target_id, name in rows:

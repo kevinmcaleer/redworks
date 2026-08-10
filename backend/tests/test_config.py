@@ -49,7 +49,13 @@ def test_single_cors_origin():
     assert settings.cors_origins_list == ["http://only.test"]
 
 
-def test_defaults_match_the_documented_deployment():
+def test_defaults_match_the_documented_deployment(monkeypatch):
+    """These are class-level defaults, so the environment must not colour them.
+    CI points DATABASE_HOST and friends at its own Postgres, and without this
+    the assertions below would read that back instead of the defaults."""
+    for var in ("DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME"):
+        monkeypatch.delenv(var, raising=False)
+
     settings = base_settings()
 
     assert settings.database_host == "192.168.2.3"

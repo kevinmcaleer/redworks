@@ -57,8 +57,12 @@
 ## Phase 7: Testing & Deployment
 - [x] Set up backend test suite (pytest, hermetic settings via tests/conftest.py)
 - [x] Set up frontend test suite (vitest + testing-library, jsdom)
-- [x] Ensure 80%+ code coverage — backend 99%, frontend 89% (issue #4)
-- [ ] Set up CI/CD pipeline
+- [ ] Ensure 80%+ code coverage — backend 91% (gate enforced); frontend is
+      75.7% lines / 65.8% functions against an 80% threshold, so `npm run
+      coverage` fails today. The earlier "89%" was never true: `npm test`
+      runs lint and tests but not coverage, so nothing checked it.
+- [ ] Set up CI/CD pipeline — workflow added in .github/workflows/ci.yml
+      (backend + migrations + frontend); tick once it has run green on GitHub
 - [x] Document deployment steps in deployment_tasks.md (issue #19)
 - [x] Production environment configuration (docker compose, Caddy TLS, backups)
 
