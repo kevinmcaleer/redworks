@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+
+    # 31 of the 38 test modules are marked `requires_db` and skip themselves
+    # when no database answers. Skipping them here would still exit 0 while
+    # dropping coverage far below the 80% gate, so CI supplies a real Postgres.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: redworks
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      # Settings build database_url from these parts; DATABASE_URL itself is
+      # ignored (Settings uses extra="ignore").
+      DATABASE_HOST: localhost
+      DATABASE_PORT: 5432
+      DATABASE_NAME: redworks
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      SECRET_KEY: ci-secret-key-not-used-anywhere-real
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        # pytest lives in the `dev` extra, not the dependency-group of the
+        # same name that uv syncs by default.
+        run: uv sync --locked --extra dev
+
+      - name: Run tests with coverage
+        # fail_under = 80 is configured in pyproject.toml.
+        run: uv run pytest --cov --cov-report=term-missing --cov-report=xml
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          if-no-files-found: ignore
+
+  migrations:
+    name: Alembic migrations
+    runs-on: ubuntu-latest
+
+    # The test suite builds its schema with Base.metadata.create_all, which
+    # means a broken migration chain would never fail the backend job. This
+    # job is the only thing proving `alembic upgrade head` still works.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: redworks
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_PORT: 5432
+      DATABASE_NAME: redworks
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      SECRET_KEY: ci-secret-key-not-used-anywhere-real
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Apply migrations
+        # No autogenerate drift check here on purpose: the three GIN full-text
+        # indexes are expression indexes, which alembic cannot compare, so it
+        # re-emits them as drop/recreate on every run. See task #9.
+        run: uv run alembic upgrade head
+
+  frontend:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # Node 22 is required, not merely preferred: on Node 20 jsdom pulls
+          # an undici that calls webidl.util.markAsUncloneable, which does not
+          # exist there, and all 43 component test files die before running.
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm run test:unit
+
+      - name: Coverage (reported, not yet enforced)
+        # The suite passes but sits at ~76% lines / ~66% functions, under the
+        # 80% thresholds in vite.config.ts. Reporting it keeps the number
+        # visible; task #10 raises it, then this becomes a gate.
+        continue-on-error: true
+        run: npm run coverage
+
+      - name: Build
+        run: npm run build

@@ -431,7 +431,9 @@ async def test_tags_reuse_rather_than_multiply(client, process_map):
 
     listed = (await client.get("/api/maps")).json()
     tagged = {m["name"]: m["tags"] for m in listed}
-    assert tagged["Test Map"] == ["Finance", "core"]
+    # Case-insensitively alphabetical, so "core" leads "Finance" whatever
+    # collation the server was initialised with.
+    assert tagged["Test Map"] == ["core", "Finance"]
     assert tagged["Other"] == ["Finance"]
 
 
