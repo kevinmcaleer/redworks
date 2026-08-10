@@ -57,10 +57,10 @@
 ## Phase 7: Testing & Deployment
 - [x] Set up backend test suite (pytest, hermetic settings via tests/conftest.py)
 - [x] Set up frontend test suite (vitest + testing-library, jsdom)
-- [ ] Ensure 80%+ code coverage — backend 91% (gate enforced); frontend is
-      75.7% lines / 65.8% functions against an 80% threshold, so `npm run
-      coverage` fails today. The earlier "89%" was never true: `npm test`
-      runs lint and tests but not coverage, so nothing checked it.
+- [x] Ensure 80%+ code coverage — backend 91%, frontend 89% lines / 80.3%
+      branches / 81.6% functions. Both gates are enforced in CI, which is the
+      part that was missing: the frontend threshold existed in
+      vite.config.ts but nothing ran it, and the real figure was 75.7%.
 - [x] Set up CI/CD pipeline — .github/workflows/ci.yml runs backend tests
       against a Postgres service, `alembic upgrade head` on an empty
       database, and the frontend suite on Node 22, on every push and PR
