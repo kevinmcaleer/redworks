@@ -129,6 +129,90 @@ backend.
 
 **Not verified here:** certificate issuance, which needs a real domain.
 
+### Behind a Cloudflare Tunnel instead
+
+A tunnel replaces this section rather than adding to it. `cloudflared` dials
+*out* to Cloudflare and traffic comes back down that connection, so the host
+needs no public address, no port forwarding and no inbound firewall rule — a
+useful property on a home connection or behind CGNAT, where §7 cannot work at
+all.
+
+**Leave `SITE_ADDRESS` as `:80`.** TLS terminates at Cloudflare's edge, so
+Caddy is serving plain http to the tunnel and does not need a certificate.
+Given a hostname it would try to obtain one over a tunnel that carries no
+inbound :80, fail, and burn ACME rate limit doing it. This is the one setting
+people get wrong here, because §7 says the opposite.
+
+1. In Zero Trust → Networks → Tunnels, create a tunnel. Copy the token from
+   the install command it shows you — the long string after `--token`.
+
+2. Add a public hostname to the tunnel, pointing at **`http://proxy:80`**.
+   That is the compose service name, resolved on the compose network; Caddy
+   still fronts the app at `/` and the API at `/api`, exactly as locally.
+
+3. Put the token in `.env`, and set the public address:
+
+   ```bash
+   TUNNEL_TOKEN=eyJ…
+   PUBLIC_URL=https://redworks.example.com
+   COOKIE_SECURE=true
+   SITE_ADDRESS=:80
+   ```
+
+   `COOKIE_SECURE=true` matters: browsers see https, and a session cookie
+   without the flag would travel in the clear on any http request that slipped
+   through.
+
+4. Bring it up with the profile — without `--profile tunnel`, `cloudflared`
+   does not start and everything else behaves as before:
+
+   ```bash
+   docker compose --profile tunnel up -d
+   ```
+
+5. Check it. `docker compose logs cloudflared` should show four connections
+   registered, and the dashboard should show the connector healthy. If the
+   hostname 502s, the tunnel is up but the ingress is wrong — it is almost
+   always `proxy:80` mistyped, or pointed at `backend:8000`, which serves the
+   API but not the app.
+
+Once the tunnel is the only way in, nothing needs to reach the proxy's host
+ports. Bind them to loopback so they are reachable for debugging but not from
+the network:
+
+```bash
+HTTP_PORT=127.0.0.1:8080
+```
+
+A bad token fails loudly rather than quietly: empty gives *"requires the ID or
+name of the tunnel"* and a wrong one *"Provided Tunnel token is not valid"*,
+both exiting 255 straight away. If `docker compose ps` shows cloudflared
+restarting, read its logs before suspecting anything else in the stack.
+
+**Not verified here:** an actual tunnel connection, which needs a Cloudflare
+account and a real hostname. What has been checked is that the compose file
+parses, that `cloudflared` appears only under its profile and plain
+`docker compose up` is unchanged, and the two token failure modes above.
+
+#### If you are managing the tunnel locally instead
+
+The above is the dashboard-managed setup, where the hostname and its ingress
+live in Cloudflare and the token is all this repository needs. The alternative
+keeps that configuration in a file here, and is what `TUNNEL_ID` is for:
+`cloudflared tunnel create` writes a credentials JSON, and the service becomes
+
+```yaml
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run ${TUNNEL_ID}
+    volumes:
+      - ./deploy/cloudflared:/etc/cloudflared:ro
+```
+
+with a `config.yml` carrying `tunnel`, `credentials-file`, and an `ingress`
+list ending in `- service: http_status:404`. Prefer the dashboard version
+unless you want the ingress rules in version control: it is one secret instead
+of a secret file plus a config file, and changing a hostname does not need a
+redeploy.
+
 ## 8. OAuth (optional)
 
 Google and Microsoft sign-in stay hidden until configured. Both need a

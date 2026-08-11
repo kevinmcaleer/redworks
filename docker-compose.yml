@@ -119,6 +119,40 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Publishes the stack through a Cloudflare Tunnel instead of an open port.
+  #
+  # Started only with its profile, so local development is unaffected:
+  #
+  #   docker compose --profile tunnel up -d
+  #
+  # The tunnel dials out to Cloudflare, so nothing needs to listen on a public
+  # address and no inbound firewall rule is wanted. Point the public hostname
+  # at `http://proxy:80` in the Cloudflare dashboard — Caddy still fronts both
+  # services, exactly as it does locally.
+  #
+  # TLS terminates at Cloudflare's edge, which means SITE_ADDRESS must stay
+  # `:80`. Given a hostname Caddy would try to obtain its own certificate,
+  # over a tunnel that carries no inbound :80, and fail while burning ACME
+  # rate limit. See design/deployment_tasks.md §7.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    # The token is read from the environment rather than passed as an argument,
+    # so it does not show up in `docker inspect` or a process listing.
+    #
+    # Deliberately not `${TUNNEL_TOKEN:?...}`: compose interpolates the whole
+    # file before it applies profiles, so a required-variable check here would
+    # fail every plain `docker compose up` too — including local development,
+    # which is the one thing the profile exists to leave alone. Left empty,
+    # cloudflared exits 255 immediately — it does not come up half-working.
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    command: tunnel --no-autoupdate run
+    depends_on:
+      proxy:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   db_data:
   attachments_data:
