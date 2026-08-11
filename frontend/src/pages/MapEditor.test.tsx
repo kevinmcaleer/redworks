@@ -10,6 +10,7 @@ import {
   cleanup,
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { DEFAULT_GRID } from '../utils/diagramGrid';
 import type { ReactNode } from 'react';
 
 /**
@@ -49,6 +50,12 @@ const flowHandlers: {
   onPaneContextMenu?: (e: unknown) => void;
 } = {};
 
+/** The bounds React Flow was handed — the canvas's edges. */
+const flowExtents: {
+  translateExtent?: [[number, number], [number, number]];
+  nodeExtent?: [[number, number], [number, number]];
+} = {};
+
 vi.mock('@xyflow/react', () => ({
   ReactFlow: ({
     children,
@@ -65,6 +72,8 @@ vi.mock('@xyflow/react', () => ({
     onEdgeContextMenu,
     onEdgeDoubleClick,
     onPaneContextMenu,
+    translateExtent,
+    nodeExtent,
   }: {
     children?: ReactNode;
     nodes?: FlowNode[];
@@ -80,7 +89,11 @@ vi.mock('@xyflow/react', () => ({
     onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
     onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
     onPaneContextMenu?: (e: unknown) => void;
+    translateExtent?: [[number, number], [number, number]];
+    nodeExtent?: [[number, number], [number, number]];
   }) => {
+    flowExtents.translateExtent = translateExtent;
+    flowExtents.nodeExtent = nodeExtent;
     flowHandlers.onNodeDragStart = onNodeDragStart;
     flowHandlers.onNodeDrag = onNodeDrag;
     flowHandlers.onNodeDragStop = onNodeDragStop;
@@ -1532,3 +1545,43 @@ describe('opening element details', () => {
     expect(screen.queryByTestId('details-dialog')).toBeNull();
   });
 });
+
+/**
+ * The lanes and milestone columns are not objects on an endless plane — they
+ * are the canvas's extent. Without bounds React Flow pans off into empty space
+ * and the diagram is simply gone.
+ */
+describe('the edges of the canvas', () => {
+  const bounded = () =>
+    canvas({
+      swimlanes: [apiLane('l1', 'Ops', 0), apiLane('l2', 'Finance', 1)],
+      nodes: [
+        apiNode('a', { label: 'A', swimlane_id: 'l1', position_x: 310, position_y: 60 }),
+        apiNode('z', { label: 'Z', swimlane_id: 'l1', position_x: 830, position_y: 60 }),
+      ],
+    });
+
+  it('bounds panning to the diagram itself', async () => {
+    getCanvas.mockResolvedValue(bounded());
+    await renderLoaded();
+
+    const [[left, top], [right, bottom]] = flowExtents.translateExtent!;
+    expect(left).toBe(0);
+    expect(top).toBe(0);
+    // Two lanes deep, and wide enough to hold the furthest activity.
+    expect(bottom).toBe(2 * DEFAULT_GRID.lane_height);
+    expect(right).toBeGreaterThanOrEqual(830 + DEFAULT_GRID.node_width);
+  });
+
+  it('stops a node at the last position it can legally occupy', async () => {
+    getCanvas.mockResolvedValue(bounded());
+    await renderLoaded();
+
+    const [, [maxX, maxY]] = flowExtents.nodeExtent!;
+    const [, [right, bottom]] = flowExtents.translateExtent!;
+    // Short of the pixel edge, so an element cannot be left half outside.
+    expect(maxX).toBe(right - DEFAULT_GRID.node_width);
+    expect(maxY).toBe(bottom - DEFAULT_GRID.node_height);
+  });
+});
+
