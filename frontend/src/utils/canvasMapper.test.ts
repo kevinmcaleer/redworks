@@ -14,7 +14,7 @@ import {
   toFlow,
   toSavePayload,
 } from './canvasMapper';
-import { DEFAULT_GRID } from './diagramGrid';
+import { columnX, DEFAULT_GRID, laneTop } from './diagramGrid';
 
 const stamps = { created_at: '2026-08-02T00:00:00Z', updated_at: '2026-08-02T00:00:00Z' };
 
@@ -402,6 +402,64 @@ describe('applySaveResult', () => {
       position: { x: 9, y: 8 },
       data: { label: 'Ok?' },
     });
+  });
+});
+
+describe('bringing strays back on load', () => {
+  const lane = (id: string, order: number) => ({
+    id,
+    map_id: 'map-1',
+    name: `Lane ${order}`,
+    role: null,
+    color: null,
+    order_index: order,
+    ...stamps,
+  });
+  const milestone = (id: string, order: number) => ({
+    id,
+    map_id: 'map-1',
+    name: `Stage ${order}`,
+    color: null,
+    order_index: order,
+    ...stamps,
+  });
+
+  function loaded(x: number, y: number) {
+    const flow = toFlow(
+      canvas({
+        swimlanes: [lane('l1', 0), lane('l2', 1)],
+        milestones: [milestone('m1', 0), milestone('m2', 1)],
+        nodes: [apiNode('n1', { position_x: x, position_y: y })],
+      })
+    );
+    return flow.nodes.find((node) => node.id === 'n1')!;
+  }
+
+  it('keeps an element that reaches past the milestones, and widens the grid instead', () => {
+    /**
+     * Placement was unbounded to the right before this, so existing maps hold
+     * activities beyond their milestones — and a map with no milestones at all
+     * is ordinary. Yanking them back to the milestone edge would collapse a
+     * real layout and then save it, which is worse than the sprawl. The grid
+     * grows to contain them instead, and the viewport grows with it.
+     */
+    const far = 40 * DEFAULT_GRID.column_width;
+
+    expect(loaded(far, 0).position.x).toBe(far);
+  });
+
+  it('pulls one below the last lane back into it', () => {
+    const node = loaded(columnX(1, DEFAULT_GRID), 99999);
+
+    expect(node.position.y).toBe(laneTop(1, DEFAULT_GRID));
+  });
+
+  it('leaves an element that is already in the grid untouched', () => {
+    const at = { x: columnX(1, DEFAULT_GRID), y: laneTop(1, DEFAULT_GRID) };
+
+    const node = loaded(at.x, at.y);
+
+    expect(node.position).toEqual(at);
   });
 });
 

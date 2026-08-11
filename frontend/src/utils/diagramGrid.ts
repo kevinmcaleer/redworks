@@ -46,9 +46,107 @@ export function columnX(columnIndex: number, grid: GridGeometry): number {
   return columnIndex * grid.column_width + (grid.column_width - grid.node_width) / 2;
 }
 
-/** Which column an x coordinate is nearest. */
-export function columnIndexAt(x: number, grid: GridGeometry): number {
-  return Math.max(0, Math.round((x - (grid.column_width - grid.node_width) / 2) / grid.column_width));
+/** Which column an x falls in, before any clamping. */
+function rawColumnAt(x: number, grid: GridGeometry): number {
+  return Math.round((x - (grid.column_width - grid.node_width) / 2) / grid.column_width);
+}
+
+/**
+ * The rightmost column the milestones alone provide.
+ *
+ * `gridBands` numbers the milestone columns 1..N; column 0 holds the start
+ * event and one trailing column holds the end — the same N + 2 columns
+ * `laneWidth` draws a lane across.
+ */
+export function lastColumnIndex(milestoneCount: number): number {
+  return milestoneCount + 1;
+}
+
+/**
+ * The diagram's right-hand edge.
+ *
+ * Milestones normally decide it, but not always: a map can hold activities
+ * further right than the milestones reach — placement was unbounded before
+ * this, and a map with no milestones at all is perfectly ordinary. Taking the
+ * milestone edge alone would fold that work into the first column or two and
+ * then save the result, which is worse than the sprawl it set out to fix.
+ *
+ * So the edge is whichever is further: the milestones, or the work. The grid
+ * still bounds everything — it just admits that content it already holds is
+ * part of the diagram's extent.
+ */
+export function gridLastColumn(
+  milestoneCount: number,
+  positions: { x: number }[],
+  grid: GridGeometry
+): number {
+  const occupied = positions.reduce(
+    (furthest, at) => Math.max(furthest, rawColumnAt(at.x, grid)),
+    0
+  );
+  return Math.max(lastColumnIndex(milestoneCount), occupied);
+}
+
+/**
+ * Which column an x coordinate is nearest, clamped to the grid.
+ *
+ * Bounded at both ends, like `laneIndexAt`. Without the upper bound an
+ * activity could be dragged into column 40 and land on bare canvas past the
+ * end of the lane band — and the grid is supposed to *be* the diagram's
+ * extent, with nothing beyond it.
+ */
+export function columnIndexAt(
+  x: number,
+  grid: GridGeometry,
+  lastColumn: number
+): number {
+  return Math.min(Math.max(rawColumnAt(x, grid), 0), lastColumn);
+}
+
+/**
+ * Pull an element back inside the grid.
+ *
+ * Bounding a drop does nothing for what is already out of bounds: activities
+ * saved before the bound existed, and — the case that will keep happening —
+ * anything left stranded when the milestone it sat in was deleted and the grid
+ * narrowed underneath it. A node outside the grid is invisible once the
+ * viewport is bounded too, so it has to be brought back rather than left where
+ * only a wide pan would find it.
+ *
+ * Snapping to the cell rather than merely clipping keeps it aligned with
+ * everything else, which is what the drop rules would have done anyway.
+ */
+export function clampToGrid(
+  position: { x: number; y: number },
+  laneCount: number,
+  lastColumn: number,
+  grid: GridGeometry
+): { x: number; y: number } {
+  if (laneCount === 0) return position;
+
+  // Only what is actually outside is moved. Snapping everything to its column
+  // and lane would re-align diagrams that were merely a little off the grid —
+  // shifting them by up to half a column and saving the result, which is a
+  // much bigger change than rescuing a stray.
+  const column = rawColumnAt(position.x, grid);
+  const floor = laneCount * grid.lane_height;
+
+  return {
+    x:
+      column < 0
+        ? columnX(0, grid)
+        : column > lastColumn
+          ? columnX(lastColumn, grid)
+          : position.x,
+    // Stacked activities sit below their lane's first row, so any y inside the
+    // lanes is left alone; clamping to laneTop would collapse a stack.
+    y:
+      position.y < 0
+        ? laneTop(0, grid)
+        : position.y >= floor
+          ? laneTop(laneCount - 1, grid)
+          : position.y,
+  };
 }
 
 export interface DropTarget {
@@ -81,8 +179,17 @@ export function resolveDrop(
   others: Node[],
   edges: Edge[],
   laneCount: number,
-  grid: GridGeometry
+  grid: GridGeometry,
+  milestoneCount: number
 ): DropTarget {
+  // Measured from the *other* elements, never the dragged one. React Flow
+  // moves a node as you drag it, so including it would let the grid grow
+  // under the cursor and the bound would never bite.
+  const lastColumn = gridLastColumn(
+    milestoneCount,
+    others.filter((node) => node.id !== dragged.id).map((node) => node.position),
+    grid
+  );
   const laneIndex = laneIndexAt(at.y, laneCount, grid);
   if (laneIndex < 0) {
     return {
@@ -92,14 +199,14 @@ export function resolveDrop(
     };
   }
 
-  const column = columnIndexAt(at.x, grid);
+  const column = columnIndexAt(at.x, grid, lastColumn);
   const snapped = { x: columnX(column, grid), y: laneTop(laneIndex, grid) };
 
   // Anything already in the cell this drop lands in.
   const occupants = others.filter(
     (node) =>
       node.id !== dragged.id &&
-      columnIndexAt(node.position.x, grid) === column &&
+      columnIndexAt(node.position.x, grid, lastColumn) === column &&
       laneIndexAt(node.position.y, laneCount, grid) === laneIndex
   );
 

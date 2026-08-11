@@ -9,6 +9,7 @@ import type {
   Swimlane,
 } from '../services/api';
 import { flowType, splitFlowType } from '../components/nodes';
+import { clampToGrid, DEFAULT_GRID, gridLastColumn } from './diagramGrid';
 
 /**
  * Height of one swimlane band on the canvas.
@@ -203,13 +204,32 @@ export function toFlow(canvas: Canvas): FlowCanvas {
   // The server reports the geometry it lays out on, so the bands land exactly
   // where the nodes were placed rather than a few pixels off.
   const laneHeight = canvas.grid?.lane_height ?? LANE_HEIGHT;
-  const width = laneWidth(canvas.grid, (canvas.milestones ?? []).length);
+  // A canvas can arrive without geometry; the rest of this function has always
+  // defended against that and the grid maths must too.
+  const grid = canvas.grid ?? DEFAULT_GRID;
+  const milestoneCount = (canvas.milestones ?? []).length;
+  // The edge is the milestones or the work, whichever reaches further, so a
+  // map whose activities outrun its milestones keeps its layout.
+  const lastColumn = gridLastColumn(
+    milestoneCount,
+    canvas.nodes.map((node) => ({ x: node.position_x })),
+    grid
+  );
+  const width = (lastColumn + 1) * grid.column_width;
+  // Anything outside the grid is brought back on load. A node stranded past
+  // the edge — left behind when its milestone was deleted, say — would
+  // otherwise sit where the bounded viewport cannot reach, which reads as the
+  // element having vanished.
+  const clamp = (node: Node): Node => ({
+    ...node,
+    position: clampToGrid(node.position, lanes.length, lastColumn, grid),
+  });
   return {
     version: canvas.version,
     milestones: canvas.milestones ?? [],
     nodes: [
       ...lanes.map((lane, index) => laneToNode(lane, index, laneHeight, width)),
-      ...canvas.nodes.map(apiNodeToFlow),
+      ...canvas.nodes.map(apiNodeToFlow).map(clamp),
     ],
     edges: canvas.edges.map(apiEdgeToFlow),
   };

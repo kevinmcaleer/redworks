@@ -80,6 +80,7 @@ import {
 } from '../utils/canvasMapper';
 import {
   gridBands,
+  gridLastColumn,
   positioningBar,
   resolveDrop,
   type DropTarget,
@@ -217,6 +218,12 @@ function MapEditorCanvas() {
 
   const laneCount = useMemo(() => nodes.filter(isLaneNode).length, [nodes]);
   const elements = useMemo(() => nodes.filter((n) => !isGridNode(n)), [nodes]);
+  // The diagram's right-hand edge: the milestones, or the work if it reaches
+  // further. Everything that bounds the canvas is measured from this.
+  const lastColumn = useMemo(
+    () => gridLastColumn(milestones.length, elements.map((n) => n.position), grid),
+    [milestones.length, elements, grid]
+  );
   // Numbers are derived from the flow, so they are computed for display rather
   // than stored — a stored derived number goes stale the moment anything is
   // inserted. Only the custom ones are saved.
@@ -257,6 +264,35 @@ function MapEditorCanvas() {
       data: { label: column.label, alternate: column.index % 2 === 0 },
     }));
   }, [milestones, laneCount, grid]);
+
+  /**
+   * The diagram's edges, which are also the canvas's.
+   *
+   * The lanes and milestone columns are not objects sitting on an infinite
+   * plane — they are its extent, and there is nothing beyond them. Without
+   * this React Flow gives you an unbounded surface, so a pan wanders off into
+   * empty space and the diagram is simply gone.
+   *
+   * `nodeExtent` stops at the last position an element can legally occupy
+   * rather than at the pixel edge, so a node cannot be left half outside.
+   */
+  const extents = useMemo(() => {
+    const width = (lastColumn + 1) * grid.column_width;
+    const height = Math.max(laneCount, 1) * grid.lane_height;
+    return {
+      translate: [
+        [0, 0],
+        [width, height],
+      ] as [[number, number], [number, number]],
+      node: [
+        [0, 0],
+        [
+          Math.max(0, width - grid.node_width),
+          Math.max(0, height - grid.node_height),
+        ],
+      ] as [[number, number], [number, number]],
+    };
+  }, [grid, lastColumn, laneCount]);
 
   // A note is an artifact, not work: nobody performs it and pinning it to a
   // lane would say it belonged to that participant. So the properties panel is
@@ -541,10 +577,18 @@ function MapEditorCanvas() {
     (_: React.MouseEvent, node: Node) => {
       if (isGridNode(node)) return;
       setDropTarget(
-        resolveDrop(node, node.position, elements, edges, laneCount, grid)
+        resolveDrop(
+          node,
+          node.position,
+          elements,
+          edges,
+          laneCount,
+          grid,
+          milestones.length
+        )
       );
     },
-    [elements, edges, laneCount, grid]
+    [elements, edges, laneCount, grid, milestones.length]
   );
 
   const onNodeDragStop = useCallback(
@@ -555,7 +599,15 @@ function MapEditorCanvas() {
       const origin = dragOrigin.current;
       dragOrigin.current = null;
 
-      const target = resolveDrop(node, node.position, elements, edges, laneCount, grid);
+      const target = resolveDrop(
+        node,
+        node.position,
+        elements,
+        edges,
+        laneCount,
+        grid,
+        milestones.length
+      );
       if (target.rejected) {
         // Snapping back is the point: a generated diagram stays readable
         // because the editor refuses arbitrary placement. React Flow has
@@ -581,7 +633,7 @@ function MapEditorCanvas() {
       });
       markDirty();
     },
-    [elements, edges, laneCount, grid, setNodes, markDirty]
+    [elements, edges, laneCount, grid, milestones.length, setNodes, markDirty]
   );
 
   // ------------------------------------------------------------ palette
@@ -927,6 +979,8 @@ function MapEditorCanvas() {
             multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
             selectNodesOnDrag
             fitView
+            translateExtent={extents.translate}
+            nodeExtent={extents.node}
           >
             <Controls />
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
