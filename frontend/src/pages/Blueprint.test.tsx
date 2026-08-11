@@ -29,10 +29,12 @@ vi.mock('../components/versions/HistoryPanel', () => ({
 
 const get = vi.fn();
 const list = vi.fn();
+const getCallers = vi.fn();
 vi.mock('../services/api', () => ({
   mapsApi: {
     get: (...args: unknown[]) => get(...args),
     list: (...args: unknown[]) => list(...args),
+    getCallers: (...args: unknown[]) => getCallers(...args),
   },
   followsApi: {
     list: () => Promise.resolve([]),
@@ -73,6 +75,7 @@ beforeEach(() => {
     { id: 'parent', name: 'Order to Cash' },
     { id: 'grandparent', name: 'Trading' },
   ]);
+  getCallers.mockReset().mockResolvedValue([]);
 });
 
 afterEach(cleanup);
@@ -255,5 +258,88 @@ describe('the trail through linked processes', () => {
 
     expect(await screen.findByText('Diagram view')).toBeTruthy();
     expect(await screen.findByLabelText('Process hierarchy')).toBeTruthy();
+  });
+});
+
+/**
+ * Opened directly — from search, the Library, or a bookmark — there is no
+ * trail to retrace. Saying what calls it is the only thing that tells a
+ * reader this is a step of something rather than a stray blueprint.
+ */
+describe('what calls this blueprint', () => {
+  const caller = {
+    map_id: 'parent',
+    map_name: 'Order to Cash',
+    node_id: 'n1',
+    node_label: 'Onboard the customer',
+  };
+
+  it('names the step it is called from', async () => {
+    getCallers.mockResolvedValue([caller]);
+
+    renderAt('/maps/map-1/diagram');
+
+    const line = await screen.findByLabelText('Called from');
+    expect(within(line).getByText('Order to Cash — Onboard the customer')).toBeTruthy();
+  });
+
+  it('offers every caller, because a linked process may have several', async () => {
+    getCallers.mockResolvedValue([
+      caller,
+      { ...caller, map_id: 'other', map_name: 'Renewals', node_id: 'n2' },
+    ]);
+
+    renderAt('/maps/map-1/diagram');
+
+    const line = await screen.findByLabelText('Called from');
+    expect(within(line).getByText(/Order to Cash/)).toBeTruthy();
+    expect(within(line).getByText(/Renewals/)).toBeTruthy();
+  });
+
+  it('falls back to the blueprint name when the step has no label', async () => {
+    getCallers.mockResolvedValue([{ ...caller, node_label: null }]);
+
+    renderAt('/maps/map-1/diagram');
+
+    const line = await screen.findByLabelText('Called from');
+    expect(within(line).getByText('Order to Cash')).toBeTruthy();
+  });
+
+  it('goes up to the caller, keeping the view you were on', async () => {
+    getCallers.mockResolvedValue([caller]);
+    renderAt('/maps/map-1/diagram');
+
+    const line = await screen.findByLabelText('Called from');
+    fireEvent.click(within(line).getByText('Order to Cash — Onboard the customer'));
+
+    await waitFor(() => expect(get).toHaveBeenCalledWith('parent'));
+    expect(await screen.findByText('Diagram view')).toBeTruthy();
+  });
+
+  it('says nothing when nothing calls it', async () => {
+    renderAt('/maps/map-1/diagram');
+
+    await screen.findByText('Diagram view');
+    expect(screen.queryByLabelText('Called from')).toBeNull();
+  });
+
+  it('does not ask when the trail already says how you got here', async () => {
+    getCallers.mockResolvedValue([caller]);
+
+    renderAt('/maps/map-1/diagram?trail=parent');
+
+    await screen.findByLabelText('Process hierarchy');
+    expect(screen.queryByLabelText('Called from')).toBeNull();
+    expect(getCallers).not.toHaveBeenCalled();
+  });
+
+  it('still opens the blueprint when the lookup fails', async () => {
+    // A hint, not the page.
+    getCallers.mockRejectedValue(new Error('offline'));
+
+    renderAt('/maps/map-1/diagram');
+
+    expect(await screen.findByText('Diagram view')).toBeTruthy();
+    expect(screen.queryByLabelText('Called from')).toBeNull();
   });
 });
