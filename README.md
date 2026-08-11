@@ -64,7 +64,14 @@ That is not incidental — session tokens live in httpOnly SameSite cookies, so
 serving the API from another host would mean CORS exceptions and looser cookie
 settings for no benefit.
 
-For TLS, real SMTP, OAuth, backups and upgrades, see
+To publish it without opening a port — useful behind CGNAT or on a home
+connection — a Cloudflare Tunnel is wired in behind a compose profile:
+
+```sh
+docker compose --profile tunnel up -d
+```
+
+For that, TLS, real SMTP, OAuth, backups and upgrades, see
 [`design/deployment_tasks.md`](design/deployment_tasks.md).
 
 ## Developing
