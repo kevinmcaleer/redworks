@@ -120,10 +120,24 @@ jobs:
         run: uv sync --locked
 
       - name: Apply migrations
-        # No autogenerate drift check here on purpose: the three GIN full-text
-        # indexes are expression indexes, which alembic cannot compare, so it
-        # re-emits them as drop/recreate on every run. See task #9.
         run: uv run alembic upgrade head
+
+      - name: Check the models match the migrations
+        # The test suite builds its schema with Base.metadata.create_all, so a
+        # model changed without a migration passes every test and only fails
+        # on a real deployment. Autogenerating against the freshly migrated
+        # database above is what catches it: any operation in the result means
+        # the two have diverged.
+        run: |
+          uv run alembic revision --autogenerate -m ci-drift-check \
+            --rev-id ci_drift_check >/dev/null
+          generated=$(ls alembic/versions/ci_drift_check_*.py)
+          if grep -qE '^\s+op\.' "$generated"; then
+            echo "::error::A model has changed without a migration. Alembic would generate:"
+            grep -E '^\s+op\.' "$generated"
+            exit 1
+          fi
+          echo "Models and migrations agree."
 
   frontend:
     name: Frontend tests

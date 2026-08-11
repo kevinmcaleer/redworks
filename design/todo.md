@@ -62,8 +62,9 @@
       part that was missing: the frontend threshold existed in
       vite.config.ts but nothing ran it, and the real figure was 75.7%.
 - [x] Set up CI/CD pipeline — .github/workflows/ci.yml runs backend tests
-      against a Postgres service, `alembic upgrade head` on an empty
-      database, and the frontend suite on Node 22, on every push and PR
+      against a Postgres service, `alembic upgrade head` on an empty database
+      followed by an autogenerate check that the models and migrations still
+      agree, and the frontend suite on Node 22, on every push and PR
 - [x] Document deployment steps in deployment_tasks.md (issue #19)
 - [x] Production environment configuration (docker compose, Caddy TLS, backups)
 
