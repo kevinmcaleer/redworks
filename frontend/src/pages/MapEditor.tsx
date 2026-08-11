@@ -9,6 +9,7 @@ import {
   applyEdgeChanges,
   addEdge,
   useReactFlow,
+  useStore,
   BackgroundVariant,
 } from '@xyflow/react';
 import type { Node, OnConnect, OnEdgesChange, OnNodesChange } from '@xyflow/react';
@@ -95,6 +96,15 @@ import { useCanvas } from '../hooks/useCanvas';
 import { legendsApi, mapsApi, type LegendEntry, type ProcessMap } from '../services/api';
 import * as realtime from '../services/realtime';
 import type { PresencePerson } from '../services/realtime';
+
+/**
+ * How far out the canvas may be zoomed.
+ *
+ * Named rather than left to React Flow's default because the bands are sized
+ * to cover the pane at exactly this zoom: the two numbers have to agree or
+ * zooming out past it would reveal the empty canvas the bands exist to hide.
+ */
+const MIN_ZOOM = 0.4;
 
 /** The classification palette. Muted fills, so labels stay readable on them. */
 const ANALYSIS_COLORS: { value: string; name: string }[] = [
@@ -224,6 +234,29 @@ function MapEditorCanvas() {
     () => gridLastColumn(milestones.length, elements.map((n) => n.position), grid),
     [milestones.length, elements, grid]
   );
+  /**
+   * How much surface the bands have to cover.
+   *
+   * A diagram smaller than the window would otherwise sit in a sea of empty
+   * canvas, and the lanes and columns are supposed to *be* the canvas. So the
+   * bands are drawn to whichever is larger: the grid, or the pane at the
+   * furthest you may zoom out. Elements are still bounded by the grid itself —
+   * only the backdrop stretches.
+   */
+  const paneWidth = useStore((state) => state.width);
+  const paneHeight = useStore((state) => state.height);
+  const cover = useMemo(
+    () => ({
+      width: Math.max((lastColumn + 1) * grid.column_width, paneWidth / MIN_ZOOM),
+      height: Math.max(
+        Math.max(laneCount, 1) * grid.lane_height,
+        paneHeight / MIN_ZOOM
+      ),
+    }),
+    [lastColumn, laneCount, grid, paneWidth, paneHeight]
+  );
+
+
   // Numbers are derived from the flow, so they are computed for display rather
   // than stored — a stored derived number goes stale the moment anything is
   // inserted. Only the custom ones are saved.
@@ -251,7 +284,7 @@ function MapEditorCanvas() {
    */
   const columnNodes = useMemo<Node[]>(() => {
     const { columns } = gridBands([], milestones);
-    const height = Math.max(laneCount, 1) * grid.lane_height;
+    const height = cover.height;
     return columns.map((column) => ({
       id: `column:${column.id}`,
       type: 'milestone-column',
@@ -263,7 +296,7 @@ function MapEditorCanvas() {
       style: { width: grid.column_width, height },
       data: { label: column.label, alternate: column.index % 2 === 0 },
     }));
-  }, [milestones, laneCount, grid]);
+  }, [milestones, cover.height, grid]);
 
   /**
    * The diagram's edges, which are also the canvas's.
@@ -280,10 +313,8 @@ function MapEditorCanvas() {
     const width = (lastColumn + 1) * grid.column_width;
     const height = Math.max(laneCount, 1) * grid.lane_height;
     return {
-      translate: [
-        [0, 0],
-        [width, height],
-      ] as [[number, number], [number, number]],
+      /** The grid proper — what an element may occupy. */
+      grid: { width, height },
       node: [
         [0, 0],
         [
@@ -293,6 +324,28 @@ function MapEditorCanvas() {
       ] as [[number, number], [number, number]],
     };
   }, [grid, lastColumn, laneCount]);
+
+  const translateExtent = useMemo(
+    () =>
+      [
+        [0, 0],
+        [cover.width, cover.height],
+      ] as [[number, number], [number, number]],
+    [cover.width, cover.height]
+  );
+
+  /**
+   * Fit to the elements, never the bands.
+   *
+   * Fit-to-view frames the widest thing on the canvas, and the bands are now
+   * deliberately wider than the diagram. Framing those would zoom out until
+   * the process itself was a smudge — the same failure a fixed 2400-wide lane
+   * caused before.
+   */
+  const fitViewOptions = useMemo(
+    () => ({ padding: 0.05, nodes: elements.map((node) => ({ id: node.id })) }),
+    [elements]
+  );
 
   // A note is an artifact, not work: nobody performs it and pinning it to a
   // lane would say it belonged to that participant. So the properties panel is
@@ -878,6 +931,11 @@ function MapEditorCanvas() {
             nodes={[
               ...columnNodes,
               ...shown.map((node) => {
+                // The lane band is the canvas floor, so it runs the whole way
+                // across rather than stopping at the last column.
+                if (isLaneNode(node)) {
+                  return { ...node, style: { ...node.style, width: cover.width } };
+                }
                 const ring = remoteRings.get(node.id);
                 if (!ring) return node;
                 return {
@@ -979,7 +1037,9 @@ function MapEditorCanvas() {
             multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
             selectNodesOnDrag
             fitView
-            translateExtent={extents.translate}
+            minZoom={MIN_ZOOM}
+            fitViewOptions={fitViewOptions}
+            translateExtent={translateExtent}
             nodeExtent={extents.node}
           >
             <Controls />
