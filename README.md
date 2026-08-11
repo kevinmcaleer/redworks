@@ -103,6 +103,11 @@ suite against a real PostgreSQL service, `alembic upgrade head` against an
 empty database, and the frontend suite on Node 22. Both coverage gates are
 enforced.
 
+CI also autogenerates a migration against the freshly migrated schema and fails
+if it is not empty. The test suite builds its tables with
+`Base.metadata.create_all`, so a model changed without a migration passes every
+test and only breaks on a real deployment; this is what catches it.
+
 ## How it is put together
 
 ```

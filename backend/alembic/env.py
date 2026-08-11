@@ -20,6 +20,24 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
+# The full-text indexes are expression indexes, written as raw SQL in
+# migration 014 because SQLAlchemy's metadata cannot express them. Autogenerate
+# reflects them out of the database, finds nothing in the metadata to match,
+# and proposes dropping and recreating them — every single run, whether or not
+# anything changed. Excluding them by name is what makes an autogenerate
+# comparison mean something.
+#
+# The cost is that a change to one of these definitions will not be detected;
+# it has to be written by hand. That was already true, since they are raw SQL.
+UNCOMPARABLE_INDEXES = frozenset(
+    {"ix_maps_fts", "ix_nodes_fts", "ix_property_values_fts"}
+)
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    """Whether autogenerate should consider this object at all."""
+    return not (type_ == "index" and name in UNCOMPARABLE_INDEXES)
+
 
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
@@ -28,6 +46,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_object=include_object,
     )
 
     with context.begin_transaction():
@@ -43,7 +62,9 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
         )
 
         with context.begin_transaction():
