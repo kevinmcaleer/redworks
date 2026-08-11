@@ -5,6 +5,7 @@ import {
   followsApi,
   mapsApi,
   playbacksApi,
+  type Caller,
   type MapView,
   type Playback,
   type ProcessMap,
@@ -61,6 +62,9 @@ function Blueprint() {
   // trail is short, but it changes on every drill-down and a fetch each would
   // make going down a level slower the deeper you were.
   const [names, setNames] = useState<Record<string, string>>({});
+  // The steps in other blueprints that link to this one. Only wanted when
+  // there is no trail — see where it is fetched.
+  const [callers, setCallers] = useState<Caller[]>([]);
 
   const isViewer = user?.role === 'viewer';
   const [mode, setMode] = useState<'edit' | 'view'>(isViewer ? 'view' : 'edit');
@@ -171,6 +175,31 @@ function Blueprint() {
     };
   }, [trail.length]);
 
+  // Who links here, for a blueprint opened without a trail — from search, the
+  // Library, or a bookmark. Arriving that way used to say nothing about being
+  // a step of anything, which made a subprocess look like a stray blueprint.
+  //
+  // Not fetched when there is a trail: the trail already says how you got
+  // here, and it says which parent, where this can only offer the choice.
+  useEffect(() => {
+    if (!mapId || trail.length) {
+      setCallers([]);
+      return;
+    }
+    let cancelled = false;
+    mapsApi
+      .getCallers(mapId)
+      .then((found) => {
+        if (!cancelled) setCallers(found);
+      })
+      // A hint, not the page. If it cannot be fetched, the blueprint still
+      // opens and simply says nothing about who calls it.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [mapId, trail.length]);
+
   const map = loaded?.map ?? null;
   const error = loaded?.error ?? null;
   const active: MapView = isView(view) ? view : 'discovery';
@@ -266,8 +295,7 @@ function Blueprint() {
 
   return (
     <div className="blueprint">
-      {/* How you got here. Shown only when you came through another process,
-          because a blueprint opened directly has no path to retrace. */}
+      {/* How you got here, when you came through another process. */}
       {trail.length > 0 && (
         <Breadcrumb className="blueprint-trail px-3 pt-2 mb-0" aria-label="Process hierarchy">
           {trail.map((id, index) => (
@@ -280,6 +308,34 @@ function Blueprint() {
           ))}
           <Breadcrumb.Item active>{map?.name ?? 'Here'}</Breadcrumb.Item>
         </Breadcrumb>
+      )}
+
+      {/* Opened directly, but something calls it. A linked process is
+          referenced rather than contained, so there may be several and the
+          blueprint cannot know which one you meant — it offers the choice
+          rather than guessing at a breadcrumb. */}
+      {trail.length === 0 && callers.length > 0 && (
+        <p
+          className="blueprint-callers text-muted small px-3 pt-2 mb-0"
+          aria-label="Called from"
+        >
+          A step of:{' '}
+          {callers.map((caller, index) => (
+            <span key={`${caller.map_id}-${caller.node_id}`}>
+              {index > 0 && ', '}
+              <Button
+                variant="link"
+                size="sm"
+                className="p-0 align-baseline"
+                onClick={() => navigate(`/maps/${caller.map_id}/${active}`)}
+              >
+                {caller.node_label
+                  ? `${caller.map_name} — ${caller.node_label}`
+                  : caller.map_name}
+              </Button>
+            </span>
+          ))}
+        </p>
       )}
 
       <div className="blueprint-header d-flex align-items-center gap-3 px-3 pt-2 border-bottom">

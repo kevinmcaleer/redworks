@@ -54,7 +54,15 @@
 - [x] User login/registration pages (real, plus reset and verification)
 - [x] Organization management UI (admin page)
 - [x] Process map listing and navigation
-- [ ] Map hierarchy visualization
+- [x] Map hierarchy visualization — both directions are now navigable: the
+      trail going down (#29), and "A step of:" on a blueprint opened without
+      one, built from `GET /maps/{id}/callers`. Note the hierarchy is
+      `node.linked_map_id`, a graph rather than a tree — a blueprint can be
+      called from several. `process_maps.parent_map_id` is dead: declared on
+      the model and schemas, never written by anything, and misleading to
+      anyone who finds it first. Drop it or use it.
+      An organisation-wide view of what calls what would need a new endpoint,
+      and belongs with Where Used in the post-parity backlog.
 
 ## Phase 7: Testing & Deployment
 - [x] Set up backend test suite (pytest, hermetic settings via tests/conftest.py)
