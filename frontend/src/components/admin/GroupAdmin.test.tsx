@@ -12,6 +12,7 @@ import type { Group, GroupMember, Member } from '../../services/api';
 
 const list = vi.fn();
 const create = vi.fn();
+const update = vi.fn();
 const remove = vi.fn();
 const groupMembers = vi.fn();
 const addMember = vi.fn();
@@ -22,6 +23,7 @@ vi.mock('../../services/api', () => ({
   groupsApi: {
     list: (...a: unknown[]) => list(...a),
     create: (...a: unknown[]) => create(...a),
+    update: (...a: unknown[]) => update(...a),
     remove: (...a: unknown[]) => remove(...a),
     members: (...a: unknown[]) => groupMembers(...a),
     addMember: (...a: unknown[]) => addMember(...a),
@@ -79,6 +81,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   list.mockResolvedValue(groups);
   create.mockResolvedValue({});
+  update.mockResolvedValue({});
   remove.mockResolvedValue(undefined);
   groupMembers.mockResolvedValue(members);
   orgMembers.mockResolvedValue(people);
@@ -180,6 +183,96 @@ describe('creating a group', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add group' }));
 
     expect(await screen.findByText('That was refused')).toBeTruthy();
+  });
+});
+
+describe('editing a group', () => {
+  async function openEditor() {
+    await renderAdmin();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    return screen.findByRole('dialog');
+  }
+
+  it('opens with what the group is called now', async () => {
+    const dialog = await openEditor();
+
+    expect((within(dialog).getByLabelText('Group name') as HTMLInputElement).value).toBe(
+      'Finance'
+    );
+    expect(
+      (within(dialog).getByLabelText('Group description') as HTMLTextAreaElement).value
+    ).toBe('Money people');
+  });
+
+  it('starts with an empty description when the group has none', async () => {
+    await renderAdmin();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      (within(dialog).getByLabelText('Group description') as HTMLTextAreaElement).value
+    ).toBe('');
+  });
+
+  it('renames it, and reloads so the list is not stale', async () => {
+    const dialog = await openEditor();
+    list.mockClear();
+
+    fireEvent.change(within(dialog).getByLabelText('Group name'), {
+      target: { value: '  Finance & Legal  ' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith('g1', 'Finance & Legal', 'Money people')
+    );
+    await waitFor(() => expect(list).toHaveBeenCalled());
+  });
+
+  it('sets a description on a group that had none', async () => {
+    await renderAdmin();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent.change(within(dialog).getByLabelText('Group description'), {
+      target: { value: 'Everyone on call' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith('g2', 'Solo', 'Everyone on call')
+    );
+  });
+
+  it('will not save a group with no name', async () => {
+    const dialog = await openEditor();
+
+    fireEvent.change(within(dialog).getByLabelText('Group name'), {
+      target: { value: '   ' },
+    });
+
+    expect(
+      within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled')
+    ).toBe(true);
+  });
+
+  it('closes on Cancel without saving', async () => {
+    const dialog = await openEditor();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('reports a refusal', async () => {
+    update.mockRejectedValue(new Error('Name taken'));
+    const dialog = await openEditor();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Name taken')).toBeTruthy();
   });
 });
 

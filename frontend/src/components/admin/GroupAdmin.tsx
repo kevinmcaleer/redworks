@@ -18,6 +18,7 @@ function GroupAdmin() {
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [open, setOpen] = useState<Group | null>(null);
+  const [editing, setEditing] = useState<Group | null>(null);
 
   const load = useCallback(
     () =>
@@ -79,6 +80,14 @@ function GroupAdmin() {
                   variant="outline-secondary"
                   size="sm"
                   className="me-2"
+                  onClick={() => setEditing(group)}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="outline-secondary"
+                  size="sm"
+                  className="me-2"
                   onClick={() => setOpen(group)}
                 >
                   Members
@@ -125,8 +134,86 @@ function GroupAdmin() {
         </Form>
       </Card.Body>
 
+      {editing && (
+        <GroupEditModal
+          group={editing}
+          onClose={() => setEditing(null)}
+          onSave={async (values) => {
+            setEditing(null);
+            await apply(() =>
+              groupsApi.update(editing.id, values.name, values.description)
+            );
+          }}
+        />
+      )}
       {open && <GroupMembersModal group={open} onClose={() => setOpen(null)} onChanged={load} />}
     </Card>
+  );
+}
+
+/**
+ * Rename a group, or say what it is for.
+ *
+ * The description is only editable here. It is worth having: "Finance" tells
+ * whoever grants a space nothing about who is in it, and a group is granted
+ * once and lived with for a long time afterwards.
+ */
+function GroupEditModal({
+  group,
+  onClose,
+  onSave,
+}: {
+  group: Group;
+  onClose: () => void;
+  onSave: (values: { name: string; description: string }) => void;
+}) {
+  const [name, setName] = useState(group.name);
+  const [description, setDescription] = useState(group.description ?? '');
+
+  return (
+    <Modal show onHide={onClose}>
+      <Form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!name.trim()) return;
+          onSave({ name: name.trim(), description: description.trim() });
+        }}
+      >
+        <Modal.Header closeButton>
+          <Modal.Title>Edit group</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <Form.Group className="mb-3">
+            <Form.Label>Name</Form.Label>
+            <Form.Control
+              autoFocus
+              aria-label="Group name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Form.Group>
+          <Form.Group>
+            <Form.Label>Description</Form.Label>
+            <Form.Control
+              as="textarea"
+              rows={2}
+              placeholder="Who is in it, and what they are trusted with"
+              aria-label="Group description"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </Form.Group>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="outline-secondary" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" size="sm" disabled={!name.trim()}>
+            Save
+          </Button>
+        </Modal.Footer>
+      </Form>
+    </Modal>
   );
 }
 

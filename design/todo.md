@@ -15,7 +15,9 @@
 - [x] Create user registration/login endpoints
 - [x] Email verification, password reset, brute-force lockout
 - [x] Create organization management, invitations and the admin page
-- [ ] Team management — Roadmap 14 (#34), alongside spaces
+- [x] Team management — shipped with spaces in Roadmap 14 (#34). Teams are
+      called groups in the UI: `GroupAdmin` on the admin page lists, creates,
+      renames, describes and deletes them, and manages their membership.
 - [x] Implement role-based access control (editor / contributor / viewer + admin)
 - [x] Write auth tests (80%+ coverage) — 207 backend tests, 96%
 
