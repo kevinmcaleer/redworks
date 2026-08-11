@@ -1,73 +1,40 @@
-# React + TypeScript + Vite
+# Redworks frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The React app: the canvas, the three blueprint views, and everything around
+them. See the [root README](../README.md) for what Redworks is and how to run
+the whole stack.
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```sh
+npm ci
+npm run dev        # Vite dev server, expects the API at VITE_API_URL
+npm run test       # eslint + vitest
+npm run coverage   # the same suite, with the 80% thresholds enforced
+npm run build      # tsc -b && vite build
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+**Node 22 or newer is required.** On Node 20, jsdom loads an undici that calls
+`webidl.util.markAsUncloneable`, which does not exist there, and 43 of the test
+files die before running a single assertion — `npm run dev` looks fine while
+the suite is quietly broken. There is an `.nvmrc`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Layout
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
 ```
+src/pages/       one per route; Blueprint.tsx hosts the three views
+src/components/  canvas nodes, the details dialog, the panels
+src/hooks/       auth, canvas state, undo history
+src/services/    the API client and the realtime channel
+src/utils/       pure logic — layout, outline edits, Mermaid, BPMN, rich text
+```
+
+`src/utils/` is where the interesting rules live, and it is tested without a
+DOM: what a connected playback path is, what indenting an outline activity
+means, what Create Diagram lays out. Anything that can be a pure function in
+there rather than a component belongs in there.
+
+## Conventions
+
+See [`agents.md`](../agents.md) at the repository root. The ones that bite most
+often here: Bootstrap for layout over custom CSS, separate files for HTML, CSS
+and JS, and tests for everything — the coverage gate runs in CI and will fail
+the build.
