@@ -8,7 +8,8 @@ import uuid
 
 import pytest
 
-from app.models import Milestone, Node, node_kinds, properties
+from app.models import Milestone, Node, Swimlane, node_kinds, properties
+from app.services import layout
 from app.services import properties as service
 from tests.conftest import SYSTEM_ORG_ID, requires_db
 
@@ -35,6 +36,14 @@ async def _milestone(db_session, map_id) -> Milestone:
     row = Milestone(id=uuid.uuid4(), map_id=map_id, name="Ordering", order_index=0)
     db_session.add(row)
     await db_session.flush()
+    return row
+
+
+async def _lane(db_session, map_id, name, order_index=0) -> Swimlane:
+    row = Swimlane(id=uuid.uuid4(), map_id=map_id, name=name, order_index=order_index)
+    db_session.add(row)
+    await db_session.flush()
+    await db_session.refresh(row)
     return row
 
 
@@ -272,28 +281,56 @@ async def test_answering_participants_moves_the_activity_between_lanes(
     db_session, process_map
 ):
     """One source of truth: the property and the lane cannot disagree."""
+    lane = await _lane(db_session, process_map.id, "Warehouse", 0)
+    finance = await _lane(db_session, process_map.id, "Finance", 1)
     node = await _node(db_session, process_map.id, participant="Warehouse")
+    node.swimlane_id = lane.id
 
     await service.write(
         db_session, properties.NODE, node.id, {properties.PARTICIPANTS: ["Finance"]}
     , SYSTEM_ORG_ID)
 
     assert node.participant == "Finance"
+    assert node.swimlane_id == finance.id
+    # The row moved with the lane; the column — when it happens — did not.
+    assert node.position_y == layout.lane_row_y([lane, finance], finance.id, layout.LANE_HEIGHT)
+    assert node.position_x == 0
     assert (await service.read_all(db_session, properties.NODE, node.id, SYSTEM_ORG_ID))[
         properties.PARTICIPANTS
     ] == ["Finance"]
 
 
+async def test_a_participant_nobody_has_used_grows_a_lane(db_session, process_map):
+    """The canvas's rule, honoured here too: a new name creates a lane."""
+    await _lane(db_session, process_map.id, "Warehouse", 0)
+    node = await _node(db_session, process_map.id, participant="Warehouse")
+
+    await service.write(
+        db_session, properties.NODE, node.id, {properties.PARTICIPANTS: ["AP Clerk"]}
+    , SYSTEM_ORG_ID)
+
+    lanes = list((await db_session.execute(
+        Swimlane.__table__.select().where(Swimlane.map_id == process_map.id)
+    )).mappings())
+    created = next(l for l in lanes if l["name"] == "AP Clerk")
+    # At the bottom, after every lane that already existed.
+    assert created["order_index"] == 1
+    assert node.swimlane_id == created["id"]
+
+
 async def test_clearing_participants_leaves_the_activity_unassigned(
     db_session, process_map
 ):
+    lane = await _lane(db_session, process_map.id, "Warehouse", 0)
     node = await _node(db_session, process_map.id, participant="Warehouse")
+    node.swimlane_id = lane.id
 
     await service.write(
         db_session, properties.NODE, node.id, {properties.PARTICIPANTS: []}
     , SYSTEM_ORG_ID)
 
     assert node.participant is None
+    assert node.swimlane_id is None
 
 
 async def test_a_second_participant_does_not_silently_win(db_session, process_map):

@@ -96,6 +96,18 @@ def lane_height_for(
     return max(LANE_HEIGHT, needed)
 
 
+def lane_row_y(lanes: list[Swimlane], lane_id: object, lane_height: float) -> float:
+    """The y of the first row of the given lane, in display order.
+
+    For placing a single node into a lane without relaying the whole map: the
+    participant coupling moves a node's row while leaving its column — when
+    it happens — alone.
+    """
+    ordered = _sorted_lanes(lanes)
+    index = next((i for i, lane in enumerate(ordered) if lane.id == lane_id), 0)
+    return _lane_y(index, lane_height)
+
+
 def _sorted_milestones(milestones: list[Milestone]) -> list[Milestone]:
     return sorted(milestones, key=lambda m: (m.order_index, m.created_at, m.id))
 
