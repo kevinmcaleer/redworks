@@ -170,16 +170,12 @@ function clickNode(id: string) {
   });
 }
 
-let uuidCounter = 0;
-
 beforeEach(() => {
   vi.clearAllMocks();
-  uuidCounter = 0;
-  // Deterministic ids make the saved payload assertable.
-  vi.stubGlobal('crypto', {
-    ...globalThis.crypto,
-    randomUUID: () => `uuid-${++uuidCounter}`,
-  });
+  // The editor must keep working where `crypto.randomUUID` does not exist —
+  // any plain-HTTP origin that is not localhost — so these tests take the
+  // API away rather than stubbing it (issue: Add blanked the page there).
+  vi.stubGlobal('crypto', { randomUUID: undefined });
   getCanvas.mockResolvedValue(withRoot);
   saveCanvas.mockResolvedValue({});
   usedBy.mockResolvedValue([]);
@@ -262,7 +258,8 @@ describe('an empty artifact', () => {
     expect(payload.version).toBe(3);
     expect(payload.nodes).toEqual([
       {
-        local_id: 'new-uuid-1',
+        // The exact id is the id helper's business; new-ness is the contract.
+        local_id: expect.stringMatching(/^new-\d+$/),
         kind: 'decision',
         subtype: 'decision',
         label: 'Root decision',
@@ -281,12 +278,14 @@ describe('growing the tree', () => {
 
     await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
     const [, payload] = saveCanvas.mock.calls[0];
-    const added = payload.nodes.find((n: { local_id: string }) => n.local_id === 'new-uuid-1');
+    const added = payload.nodes.find((n: { local_id: string }) =>
+      n.local_id.startsWith('new-')
+    );
     expect(added).toMatchObject({ subtype: 'decision', label: 'New decision' });
     // The dependency runs from the new element up to the decision it feeds.
     expect(payload.edges).toContainEqual({
-      local_id: 'new-edge-uuid-2',
-      source_local_id: 'new-uuid-1',
+      local_id: expect.stringMatching(/^new-edge-\d+$/),
+      source_local_id: added.local_id,
       target_local_id: 'n1',
     });
   });
@@ -299,7 +298,7 @@ describe('growing the tree', () => {
     await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
     const [, payload] = saveCanvas.mock.calls[0];
     expect(
-      payload.nodes.find((n: { local_id: string }) => n.local_id === 'new-uuid-1')
+      payload.nodes.find((n: { local_id: string }) => n.local_id.startsWith('new-'))
     ).toMatchObject({ subtype: 'input', label: 'New data input' });
   });
 

@@ -11,10 +11,24 @@ function renderToolbar(over: Partial<React.ComponentProps<typeof Toolbar>> = {})
     saveState: 'idle' as SaveState,
     onAddSwimlane: vi.fn(),
     onSaveNow: vi.fn(),
+    onPaletteDrop: vi.fn(),
     ...over,
   };
   render(<Toolbar {...props} />);
   return props;
+}
+
+/**
+ * jsdom does not implement PointerEvent, so fireEvent would fall back to a
+ * plain Event and silently discard clientX/clientY from the init dict. They
+ * have to be defined on the event object directly.
+ */
+function pointerEvent(target: Document | Element, type: string, x: number, y: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clientX', { value: x });
+  Object.defineProperty(event, 'clientY', { value: y });
+  Object.defineProperty(event, 'button', { value: 0 });
+  fireEvent(target, event);
 }
 
 describe('Toolbar', () => {
@@ -40,15 +54,65 @@ describe('Toolbar', () => {
     }
   });
 
-  it('sets the node type on drag start', () => {
+  it('says what a chip is for before it is touched', () => {
     renderToolbar();
-    const setData = vi.fn();
 
-    fireEvent.dragStart(screen.getByTestId('palette-activity/normal'), {
-      dataTransfer: { setData, effectAllowed: '' },
+    expect(
+      screen.getByTestId('palette-activity/normal').getAttribute('title')
+    ).toBe('Task — drag onto the canvas');
+  });
+
+  it('a drag grows a ghost that sticks to the pointer', () => {
+    renderToolbar();
+
+    pointerEvent(screen.getByTestId('palette-activity/normal'), 'pointerdown', 10, 10);
+    // Still within the click threshold: pressing is not yet dragging.
+    expect(screen.queryByTestId('palette-drag-ghost')).toBeNull();
+
+    pointerEvent(document, 'pointermove', 60, 80);
+    const ghost = screen.getByTestId('palette-drag-ghost') as HTMLElement;
+    expect(ghost.textContent).toBe('Task');
+    expect(ghost.style.left).toBe('60px');
+    expect(ghost.style.top).toBe('80px');
+
+    pointerEvent(document, 'pointermove', 200, 150);
+    expect(ghost.style.left).toBe('200px');
+    expect(ghost.style.top).toBe('150px');
+  });
+
+  it('releasing the drag reports the type and the drop point', () => {
+    const props = renderToolbar();
+
+    pointerEvent(screen.getByTestId('palette-activity/service'), 'pointerdown', 10, 10);
+    pointerEvent(document, 'pointermove', 300, 200);
+    pointerEvent(document, 'pointerup', 300, 200);
+
+    expect(props.onPaletteDrop).toHaveBeenCalledWith('activity/service', {
+      x: 300,
+      y: 200,
     });
+    expect(screen.queryByTestId('palette-drag-ghost')).toBeNull();
+  });
 
-    expect(setData).toHaveBeenCalledWith('application/reactflow', 'activity/normal');
+  it('a plain click is not a drag', () => {
+    const props = renderToolbar();
+
+    pointerEvent(screen.getByTestId('palette-activity/normal'), 'pointerdown', 10, 10);
+    pointerEvent(document, 'pointerup', 10, 10);
+
+    expect(props.onPaletteDrop).not.toHaveBeenCalled();
+  });
+
+  it('Escape abandons the drag', () => {
+    const props = renderToolbar();
+
+    pointerEvent(screen.getByTestId('palette-activity/normal'), 'pointerdown', 10, 10);
+    pointerEvent(document, 'pointermove', 60, 80);
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByTestId('palette-drag-ghost')).toBeNull();
+    pointerEvent(document, 'pointerup', 60, 80);
+    expect(props.onPaletteDrop).not.toHaveBeenCalled();
   });
 
   it('adds a swimlane', () => {

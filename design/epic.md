@@ -346,6 +346,26 @@ lane, creating it if nobody has used the name yet.
 back where the algorithm says. A pinned node is out of the flow entirely — it
 does not even take a slot in its cell's stack.
 
+### The grid is the canvas
+
+The lanes and milestone columns are not objects on an endless plane — they are
+the canvas's extent, and there is nothing beyond them. Panning and element
+placement both stop at the diagram's edges, and when the diagram is smaller
+than the window the bands stretch to cover the rest of the pane, so there is
+no bare canvas to see. Only the backdrop stretches: elements are still bounded
+by the grid itself, and the stretched bands are exempt from that element bound
+— clamping a band's box into it would shove the band off the grid, milestone
+name and all.
+
+Opening a diagram frames the grid — not the elements, which start a little
+below the top edge where the milestone names live, and not the bands, which
+are deliberately wider than the diagram. The frame is then pinned inside the
+canvas's edges rather than centred, because React Flow constrains only
+gestures: a centred fit would open with bare canvas above the top lane that
+snapped away on the first scroll. The room a fit has to spare all falls below
+and to the right, where the bands cover it. The fit-view button reframes the
+same way.
+
 ### Undo
 
 Session-scoped undo and redo over whole snapshots of the canvas, at least fifty
@@ -421,6 +441,17 @@ nobody asked for.
 - **The palette** carries every type, grouped by kind. Boundary events are not
   in it: they attach to an activity, and one dropped on empty canvas is not a
   thing.
+- **A chip is dragged out with the pointer**, not HTML5 drag-and-drop: the
+  page draws the chip stuck to the cursor, so a drag visibly *is* one, where
+  native drag showed only the browser's faint snapshot — or nothing — at the
+  browser's discretion. A press that never moves past the click threshold is a
+  click and adds nothing, releasing anywhere but the canvas abandons the drag,
+  and each chip's tooltip says what dragging it will do.
+- **A connection may end anywhere on an element**, not only on its handle
+  dots — those are eight pixels wide, and a line that must end on one is a
+  game of darts. Released on the body, the line flows into the element's
+  beginning; dragged backwards out of a target handle, it leaves the
+  element's end — which is what the direction of the drag already said.
 - **Right-click an element** to change its type in place — within its own kind
   only, because converting across kinds changes what the element *is* while
   keeping its connections, and a gateway with one outgoing path is not a
@@ -658,7 +689,11 @@ to gain nothing. So `app/services/properties.py` reads and writes the column
 when asked about Participants on an activity — one place, which is what single
 source of truth means — and migration 010 copies the existing values across so
 the property is populated for work documented before it existed. Editing
-Participants in the dialog still moves the activity between lanes.
+Participants in the dialog still moves the activity between lanes: the write
+applies the lane coupling on the server — reusing a lane by exact name,
+creating one at the bottom for a new name, moving the node's row and leaving
+its column alone — so every writer of the property keeps the diagram true,
+including the Documentation view, which has no canvas open to do it for them.
 
 ### Problems have a severity *and* a frequency
 

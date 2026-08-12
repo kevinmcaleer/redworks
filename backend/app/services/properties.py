@@ -27,11 +27,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     ElementPropertyValue,
     HiddenProperty,
+    Milestone,
     Node,
     PropertyDefinition,
+    Swimlane,
     properties,
 )
 from app.services import glossary as glossary_service
+from app.services import layout
 
 
 class NotInGlossary(Exception):
@@ -381,11 +384,54 @@ async def _write_participant(
     node = await db.get(Node, node_id)
     if node is not None:
         node.participant = first
+        await _move_to_lane(db, node, first)
 
     if first:
         await glossary_service.capture(
             db, organization_id, properties.PARTICIPANTS, first
         )
+
+
+async def _move_to_lane(db: AsyncSession, node: Node, participant: str | None) -> None:
+    """The lane coupling, for a participant written through the Details tab.
+
+    A lane *is* a participant, and the canvas moves a node the moment one is
+    typed on it. Writing the same fact here and leaving the node where it sat
+    would make the two separately true — the one thing the coupling exists to
+    prevent. Same rules as the canvas: an existing lane is reused by exact
+    name, a new name creates a lane at the bottom, and the move changes the
+    node's row while leaving its column — when it happens — alone.
+    """
+    if not participant:
+        node.swimlane_id = None
+        return
+
+    lanes = list(
+        (await db.execute(select(Swimlane).where(Swimlane.map_id == node.map_id))).scalars()
+    )
+    lane = next((l for l in lanes if (l.name or "").strip() == participant), None)
+    if lane is None:
+        lane = Swimlane(
+            map_id=node.map_id,
+            name=participant,
+            order_index=max((l.order_index for l in lanes), default=-1) + 1,
+        )
+        db.add(lane)
+        await db.flush()
+        # The display order ties on created_at, which only the database fills.
+        await db.refresh(lane)
+        lanes.append(lane)
+
+    node.swimlane_id = lane.id
+
+    milestones = list(
+        (await db.execute(select(Milestone).where(Milestone.map_id == node.map_id))).scalars()
+    )
+    peers = list(
+        (await db.execute(select(Node).where(Node.map_id == node.map_id))).scalars()
+    )
+    height = layout.lane_height_for(peers, milestones, lanes)
+    node.position_y = layout.lane_row_y(lanes, lane.id, height)
 
 
 def cycle_time(answers: dict) -> float | None:

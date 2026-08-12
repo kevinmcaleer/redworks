@@ -1,6 +1,6 @@
 // Deliberately not imported from './api': tests mock that module wholesale,
 // and the socket layer must keep working however the HTTP layer is doubled.
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 /**
  * The client's single WebSocket: connect once, hear everything.
@@ -23,8 +23,12 @@ let wantedMapId: string | null = null;
 let retryDelay = 1000;
 
 function wsUrl(): string {
-  const base = API_BASE_URL.replace(/^http/, 'ws');
-  return `${base.replace(/\/api$/, '')}/api/ws`;
+  // The base is usually relative (the API lives on the app's own origin), so
+  // it is resolved against the page before the scheme is swapped — the
+  // WebSocket constructor does not accept a relative URL everywhere.
+  const base = new URL(API_BASE_URL, window.location.href);
+  base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${base.href.replace(/\/api\/?$/, '')}/api/ws`;
 }
 
 function send(message: Record<string, unknown>): void {
