@@ -50,10 +50,16 @@ const flowHandlers: {
   onPaneContextMenu?: (e: unknown) => void;
 } = {};
 
+/** The pane size the mocked store reports. */
+const PANE_WIDTH = 800;
+const PANE_HEIGHT = 600;
+
 /** The bounds React Flow was handed — the canvas's edges. */
 const flowExtents: {
   translateExtent?: [[number, number], [number, number]];
   nodeExtent?: [[number, number], [number, number]];
+  minZoom?: number;
+  fitViewOptions?: { padding?: number; nodes?: { id: string }[] };
 } = {};
 
 vi.mock('@xyflow/react', () => ({
@@ -74,6 +80,8 @@ vi.mock('@xyflow/react', () => ({
     onPaneContextMenu,
     translateExtent,
     nodeExtent,
+    minZoom,
+    fitViewOptions,
   }: {
     children?: ReactNode;
     nodes?: FlowNode[];
@@ -91,9 +99,13 @@ vi.mock('@xyflow/react', () => ({
     onPaneContextMenu?: (e: unknown) => void;
     translateExtent?: [[number, number], [number, number]];
     nodeExtent?: [[number, number], [number, number]];
+    minZoom?: number;
+    fitViewOptions?: { padding?: number; nodes?: { id: string }[] };
   }) => {
     flowExtents.translateExtent = translateExtent;
     flowExtents.nodeExtent = nodeExtent;
+    flowExtents.minZoom = minZoom;
+    flowExtents.fitViewOptions = fitViewOptions;
     flowHandlers.onNodeDragStart = onNodeDragStart;
     flowHandlers.onNodeDrag = onNodeDrag;
     flowHandlers.onNodeDragStop = onNodeDragStop;
@@ -124,6 +136,10 @@ vi.mock('@xyflow/react', () => ({
   },
   ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   useReactFlow: () => ({ screenToFlowPosition }),
+  // The pane's measured size, which the real store supplies. A fixed size
+  // keeps the band-covering maths deterministic here.
+  useStore: (selector: (state: { width: number; height: number }) => unknown) =>
+    selector({ width: PANE_WIDTH, height: PANE_HEIGHT }),
   Controls: () => null,
   Background: () => null,
   Handle: () => null,
@@ -1561,27 +1577,56 @@ describe('the edges of the canvas', () => {
       ],
     });
 
-  it('bounds panning to the diagram itself', async () => {
+  /** The grid this fixture describes, which the bands must cover at least. */
+  const gridWidth = 4 * DEFAULT_GRID.column_width;
+  const gridHeight = 2 * DEFAULT_GRID.lane_height;
+
+  it('bounds panning to the surface the bands cover', async () => {
     getCanvas.mockResolvedValue(bounded());
     await renderLoaded();
 
     const [[left, top], [right, bottom]] = flowExtents.translateExtent!;
     expect(left).toBe(0);
     expect(top).toBe(0);
-    // Two lanes deep, and wide enough to hold the furthest activity.
-    expect(bottom).toBe(2 * DEFAULT_GRID.lane_height);
-    expect(right).toBeGreaterThanOrEqual(830 + DEFAULT_GRID.node_width);
+    // The pane is larger than this small diagram, so the covered surface —
+    // and therefore the pannable area — is the pane at full zoom-out.
+    expect(right).toBe(PANE_WIDTH / flowExtents.minZoom!);
+    expect(bottom).toBe(PANE_HEIGHT / flowExtents.minZoom!);
   });
 
-  it('stops a node at the last position it can legally occupy', async () => {
+  it('never covers less than the diagram itself', async () => {
+    getCanvas.mockResolvedValue(bounded());
+    await renderLoaded();
+
+    const [, [right, bottom]] = flowExtents.translateExtent!;
+    expect(right).toBeGreaterThanOrEqual(gridWidth);
+    expect(bottom).toBeGreaterThanOrEqual(gridHeight);
+  });
+
+  it('stops an element at the last position the grid allows, not the covered edge', async () => {
+    /**
+     * The backdrop stretches to fill the window; the grid does not. An element
+     * may only sit inside the grid, or it would be out on the part of the band
+     * that exists purely to hide empty canvas.
+     */
     getCanvas.mockResolvedValue(bounded());
     await renderLoaded();
 
     const [, [maxX, maxY]] = flowExtents.nodeExtent!;
-    const [, [right, bottom]] = flowExtents.translateExtent!;
-    // Short of the pixel edge, so an element cannot be left half outside.
-    expect(maxX).toBe(right - DEFAULT_GRID.node_width);
-    expect(maxY).toBe(bottom - DEFAULT_GRID.node_height);
+    expect(maxX).toBe(gridWidth - DEFAULT_GRID.node_width);
+    expect(maxY).toBe(gridHeight - DEFAULT_GRID.node_height);
+  });
+
+  it('fits the view to the elements, never to the bands', async () => {
+    /**
+     * Fit-to-view frames the widest thing on the canvas, and the bands are
+     * deliberately wider than the diagram. Framing those would zoom out until
+     * the process was a smudge.
+     */
+    getCanvas.mockResolvedValue(bounded());
+    await renderLoaded();
+
+    const framed = flowExtents.fitViewOptions!.nodes!.map((n) => n.id).sort();
+    expect(framed).toEqual(['a', 'z']);
   });
 });
-
