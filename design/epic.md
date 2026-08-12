@@ -447,6 +447,11 @@ nobody asked for.
   browser's discretion. A press that never moves past the click threshold is a
   click and adds nothing, releasing anywhere but the canvas abandons the drag,
   and each chip's tooltip says what dragging it will do.
+- **A connection may end anywhere on an element**, not only on its handle
+  dots — those are eight pixels wide, and a line that must end on one is a
+  game of darts. Released on the body, the line flows into the element's
+  beginning; dragged backwards out of a target handle, it leaves the
+  element's end — which is what the direction of the drag already said.
 - **Right-click an element** to change its type in place — within its own kind
   only, because converting across kinds changes what the element *is* while
   keeping its connections, and a gateway with one outgoing path is not a

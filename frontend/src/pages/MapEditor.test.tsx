@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -59,6 +60,7 @@ const flowHandlers: {
   onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
   onPaneContextMenu?: (e: unknown) => void;
   onInit?: () => void;
+  onConnectEnd?: (e: unknown, state: unknown) => void;
 } = {};
 
 /** The pane size the mocked store reports. */
@@ -89,6 +91,7 @@ vi.mock('@xyflow/react', () => ({
     onEdgeDoubleClick,
     onPaneContextMenu,
     onInit,
+    onConnectEnd,
     translateExtent,
     nodeExtent,
     minZoom,
@@ -108,6 +111,7 @@ vi.mock('@xyflow/react', () => ({
     onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
     onPaneContextMenu?: (e: unknown) => void;
     onInit?: () => void;
+    onConnectEnd?: (e: unknown, state: unknown) => void;
     translateExtent?: [[number, number], [number, number]];
     nodeExtent?: [[number, number], [number, number]];
     minZoom?: number;
@@ -130,6 +134,7 @@ vi.mock('@xyflow/react', () => ({
     flowHandlers.onEdgeContextMenu = onEdgeContextMenu;
     flowHandlers.onEdgeDoubleClick = onEdgeDoubleClick;
     flowHandlers.onPaneContextMenu = onPaneContextMenu;
+    flowHandlers.onConnectEnd = onConnectEnd;
     return (
       // The class is what the palette-drop hit test looks for under the
       // pointer, exactly as the real component carries it.
@@ -188,7 +193,10 @@ vi.mock('@xyflow/react', () => ({
       return change ? { ...node, selected: change.selected } : node;
     }),
   applyEdgeChanges: (_c: unknown, edges: unknown) => edges,
-  addEdge: (_c: unknown, edges: unknown) => edges,
+  addEdge: (
+    connection: { source: string; target: string },
+    edges: { source: string; target: string }[]
+  ) => [...edges, { id: `edge-${connection.source}-${connection.target}`, ...connection }],
 }));
 
 // The dialog has its own tests; here only which target it is opened for matters.
@@ -516,6 +524,102 @@ describe('MapEditor drag and drop', () => {
     pointerEvent(document, 'pointerup', 0, 0);
 
     expect(screenToFlowPosition).not.toHaveBeenCalled();
+  });
+});
+
+describe('drawing a connection', () => {
+  const pair = () =>
+    canvas({
+      swimlanes: [apiLane('l1', 'Ops', 0)],
+      nodes: [
+        apiNode('a', { label: 'First', swimlane_id: 'l1', position_x: 310, position_y: 60 }),
+        apiNode('z', { label: 'Second', swimlane_id: 'l1', position_x: 830, position_y: 60 }),
+      ],
+    });
+
+  /** Release a connection line over the element with this id, or over nothing. */
+  function releaseOver(
+    id: string | null,
+    from: { id: string; handleType: 'source' | 'target' }
+  ) {
+    if (id) {
+      const el = document.createElement('div');
+      el.className = 'react-flow__node';
+      el.setAttribute('data-id', id);
+      document.elementFromPoint = () => el;
+    } else {
+      document.elementFromPoint = () => document.body;
+    }
+    // Inside act, so the edge lands in state before the save reads it.
+    act(() => {
+      flowHandlers.onConnectEnd!(
+        { clientX: 400, clientY: 300 },
+        {
+          isValid: false,
+          fromNode: { id: from.id },
+          fromHandle: { type: from.handleType, id: null },
+        }
+      );
+    });
+  }
+
+  async function savedEdges() {
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveCanvas).toHaveBeenCalled());
+    return saveCanvas.mock.calls[0][1].edges;
+  }
+
+  it("a line released on an element's body flows into its beginning", async () => {
+    /**
+     * The handles are eight-pixel dots; a line that must end on one is a
+     * game of darts. Anywhere on the element is the element.
+     */
+    getCanvas.mockResolvedValue(pair());
+    await renderLoaded();
+
+    releaseOver('z', { id: 'a', handleType: 'source' });
+
+    const edges = await savedEdges();
+    expect(edges).toHaveLength(1);
+    expect(edges[0]).toMatchObject({ source_local_id: 'a', target_local_id: 'z' });
+  });
+
+  it("dragged backwards out of a target, the line leaves the element's end", async () => {
+    getCanvas.mockResolvedValue(pair());
+    await renderLoaded();
+
+    releaseOver('z', { id: 'a', handleType: 'target' });
+
+    const edges = await savedEdges();
+    expect(edges).toHaveLength(1);
+    expect(edges[0]).toMatchObject({ source_local_id: 'z', target_local_id: 'a' });
+  });
+
+  it('released on a note, it connects nothing — nobody performs a note', async () => {
+    getCanvas.mockResolvedValue(
+      canvas({
+        swimlanes: [apiLane('l1', 'Ops', 0)],
+        nodes: [
+          apiNode('a', { label: 'First', swimlane_id: 'l1' }),
+          apiNode('memo', { kind: 'annotation', subtype: 'text', label: 'A note' }),
+        ],
+      })
+    );
+    await renderLoaded();
+
+    releaseOver('memo', { id: 'a', handleType: 'source' });
+
+    expect(await savedEdges()).toHaveLength(0);
+  });
+
+  it('released on empty canvas or its own element, it connects nothing', async () => {
+    getCanvas.mockResolvedValue(pair());
+    await renderLoaded();
+
+    releaseOver(null, { id: 'a', handleType: 'source' });
+    releaseOver('a', { id: 'a', handleType: 'source' });
+
+    expect(await savedEdges()).toHaveLength(0);
   });
 });
 

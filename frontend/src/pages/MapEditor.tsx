@@ -18,6 +18,7 @@ import type {
   CoordinateExtent,
   Node,
   OnConnect,
+  OnConnectEnd,
   OnEdgesChange,
   OnNodesChange,
 } from '@xyflow/react';
@@ -529,6 +530,51 @@ function MapEditorCanvas() {
       markDirty();
     },
     [setEdges, markDirty]
+  );
+
+  /**
+   * A connection dropped on an element's body rather than on a handle.
+   *
+   * The handles are eight-pixel dots, and a line that must end on one is a
+   * game of darts nobody asked to play. Releasing anywhere on an element
+   * connects to it — into its beginning when the line was dragged out of a
+   * source, out of its end when the line was dragged backwards out of a
+   * target, which is what the direction of the drag already said.
+   */
+  const onConnectEnd: OnConnectEnd = useCallback(
+    (event, state) => {
+      // Landed on a handle: `onConnect` has already made this connection.
+      if (state.isValid || !state.fromNode || !state.fromHandle) return;
+
+      const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+      const under = document
+        .elementFromPoint(point.clientX, point.clientY)
+        ?.closest('.react-flow__node');
+      const targetId = under?.getAttribute('data-id');
+      
+      if (!targetId || targetId === state.fromNode.id) return;
+
+      const landed = elements.find((node) => node.id === targetId);
+      // Lanes and bands are not flow, and nobody performs a note.
+      if (!landed || isAnnotation(landed)) return;
+
+      onConnect(
+        state.fromHandle.type === 'source'
+          ? {
+              source: state.fromNode.id,
+              sourceHandle: state.fromHandle.id ?? null,
+              target: targetId,
+              targetHandle: null,
+            }
+          : {
+              source: targetId,
+              sourceHandle: null,
+              target: state.fromNode.id,
+              targetHandle: state.fromHandle.id ?? null,
+            }
+      );
+    },
+    [elements, onConnect]
   );
 
   // -------------------------------------------------- element vocabulary
@@ -1050,6 +1096,7 @@ function MapEditorCanvas() {
               )
             }
             onConnect={onConnect}
+            onConnectEnd={onConnectEnd}
             onNodeDragStart={onNodeDragStart}
             onNodeDrag={onNodeDrag}
             onNodeDragStop={onNodeDragStop}
