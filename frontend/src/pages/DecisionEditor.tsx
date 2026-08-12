@@ -9,6 +9,9 @@ import {
   type CanvasSaveNode,
 } from '../services/api';
 import { layoutDecisionTree } from '../utils/decisionLayout';
+// Not `crypto.randomUUID`: that does not exist on insecure origins, and an
+// editor that throws when opened over plain HTTP is a poor trade.
+import { newLocalId } from '../utils/outline';
 import { nodeTypes } from '../components/nodes';
 import DetailsDialog from '../components/details/DetailsDialog';
 import DecisionTableEditor from '../components/decisions/DecisionTableEditor';
@@ -111,7 +114,7 @@ function DecisionEditor({ mapId }: { mapId: string }) {
         ? selectedId
         : decisions[0]?.id;
 
-    const localId = `new-${crypto.randomUUID()}`;
+    const localId = newLocalId();
     nodes.push({
       local_id: localId,
       kind: 'decision',
@@ -122,7 +125,7 @@ function DecisionEditor({ mapId }: { mapId: string }) {
     });
     if (target) {
       edges.push({
-        local_id: `new-edge-${crypto.randomUUID()}`,
+        local_id: newLocalId('new-edge'),
         source_local_id: localId,
         target_local_id: target,
       });
@@ -135,7 +138,7 @@ function DecisionEditor({ mapId }: { mapId: string }) {
   const addRoot = async () => {
     const { nodes, edges } = currentPayload();
     nodes.push({
-      local_id: `new-${crypto.randomUUID()}`,
+      local_id: newLocalId(),
       kind: 'decision',
       subtype: 'decision',
       label: 'Root decision',

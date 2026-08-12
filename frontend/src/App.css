@@ -96,10 +96,41 @@ html, body, #root {
   background: #fff;
   font-size: 0.8rem;
   white-space: nowrap;
+  /* A drag must never start selecting the chip's label text, and on touch
+   * it must beat the browser's own scroll gesture. */
+  user-select: none;
+  touch-action: none;
 }
 
 .node-palette-item:hover {
   background: #e9ecef;
+}
+
+.node-palette-item:active {
+  cursor: grabbing;
+}
+
+/* The chip stuck to the cursor while a palette drag is in flight. */
+.palette-drag-ghost {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #0d6efd;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  z-index: 2000;
+}
+
+/* Everything keeps the grabbing cursor for the whole drag, wherever the
+ * pointer wanders — flickering back per-element would read as letting go. */
+body.palette-dragging,
+body.palette-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
 }
 
 /* React Flow custom styles */

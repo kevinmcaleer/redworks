@@ -5,6 +5,9 @@ import {
   type DecisionRule,
   type DecisionTableColumn,
 } from '../../services/api';
+// Not `crypto.randomUUID`: that does not exist on insecure origins, and an
+// editor that throws when opened over plain HTTP is a poor trade.
+import { newLocalId } from '../../utils/outline';
 
 interface DecisionTableEditorProps {
   mapId: string;
@@ -64,7 +67,7 @@ function DecisionTableEditor({
   const addColumn = () => {
     setColumns((current) => [
       ...current,
-      { id: crypto.randomUUID(), label: '', input_node_id: null },
+      { id: newLocalId('col'), label: '', input_node_id: null },
     ]);
   };
 

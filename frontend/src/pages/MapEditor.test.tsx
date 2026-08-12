@@ -4,12 +4,14 @@ import {
   render,
   screen,
   fireEvent,
-  createEvent,
   waitFor,
   within,
   cleanup,
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+// The real fit maths, from the package the mocked @xyflow/react re-exports it
+// from — the tests must predict what the editor asks for, not restate it.
+import { getViewportForBounds } from '@xyflow/system';
 import { DEFAULT_GRID } from '../utils/diagramGrid';
 import type { ReactNode } from 'react';
 
@@ -23,6 +25,13 @@ const screenToFlowPosition = vi.fn(({ x, y }: { x: number; y: number }) => ({
   y: (y - 15) / 2,
 }));
 
+/** What the editor asked the viewport to become — the initial fit lands here. */
+const setViewport = vi.fn();
+
+/** The viewport the editor believes it has; tests move it per scenario. */
+let mockViewport = { x: 0, y: 0, zoom: 1 };
+const getViewport = vi.fn(() => ({ ...mockViewport }));
+
 // React Flow renders a real canvas with viewport measurement, which jsdom
 // cannot provide. Only the drop plumbing and node list matter here.
 type FlowNode = {
@@ -30,6 +39,7 @@ type FlowNode = {
   type?: string;
   position?: { x: number; y: number };
   data?: { label?: string };
+  extent?: [[number, number], [number, number]];
 };
 
 /**
@@ -48,6 +58,7 @@ const flowHandlers: {
   onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
   onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
   onPaneContextMenu?: (e: unknown) => void;
+  onInit?: () => void;
 } = {};
 
 /** The pane size the mocked store reports. */
@@ -59,15 +70,14 @@ const flowExtents: {
   translateExtent?: [[number, number], [number, number]];
   nodeExtent?: [[number, number], [number, number]];
   minZoom?: number;
-  fitViewOptions?: { padding?: number; nodes?: { id: string }[] };
+  maxZoom?: number;
+  elevateNodesOnSelect?: boolean;
 } = {};
 
 vi.mock('@xyflow/react', () => ({
   ReactFlow: ({
     children,
     nodes,
-    onDrop,
-    onDragOver,
     onNodeDragStart,
     onNodeDrag,
     onNodeDragStop,
@@ -78,15 +88,15 @@ vi.mock('@xyflow/react', () => ({
     onEdgeContextMenu,
     onEdgeDoubleClick,
     onPaneContextMenu,
+    onInit,
     translateExtent,
     nodeExtent,
     minZoom,
-    fitViewOptions,
+    maxZoom,
+    elevateNodesOnSelect,
   }: {
     children?: ReactNode;
     nodes?: FlowNode[];
-    onDrop?: (e: React.DragEvent) => void;
-    onDragOver?: (e: React.DragEvent) => void;
     onNodeDragStart?: (e: unknown, node: FlowNode) => void;
     onNodeDrag?: (e: unknown, node: FlowNode) => void;
     onNodeDragStop?: (e: unknown, node: FlowNode) => void;
@@ -97,15 +107,19 @@ vi.mock('@xyflow/react', () => ({
     onEdgeContextMenu?: (e: unknown, edge: { id: string }) => void;
     onEdgeDoubleClick?: (e: unknown, edge: { id: string; label?: string }) => void;
     onPaneContextMenu?: (e: unknown) => void;
+    onInit?: () => void;
     translateExtent?: [[number, number], [number, number]];
     nodeExtent?: [[number, number], [number, number]];
     minZoom?: number;
-    fitViewOptions?: { padding?: number; nodes?: { id: string }[] };
+    maxZoom?: number;
+    elevateNodesOnSelect?: boolean;
   }) => {
     flowExtents.translateExtent = translateExtent;
     flowExtents.nodeExtent = nodeExtent;
     flowExtents.minZoom = minZoom;
-    flowExtents.fitViewOptions = fitViewOptions;
+    flowExtents.maxZoom = maxZoom;
+    flowExtents.elevateNodesOnSelect = elevateNodesOnSelect;
+    flowHandlers.onInit = onInit;
     flowHandlers.onNodeDragStart = onNodeDragStart;
     flowHandlers.onNodeDrag = onNodeDrag;
     flowHandlers.onNodeDragStop = onNodeDragStop;
@@ -117,7 +131,9 @@ vi.mock('@xyflow/react', () => ({
     flowHandlers.onEdgeDoubleClick = onEdgeDoubleClick;
     flowHandlers.onPaneContextMenu = onPaneContextMenu;
     return (
-      <div data-testid="canvas" onDrop={onDrop} onDragOver={onDragOver}>
+      // The class is what the palette-drop hit test looks for under the
+      // pointer, exactly as the real component carries it.
+      <div data-testid="canvas" className="react-flow">
         <ul data-testid="node-list">
           {(nodes ?? []).map((n) => (
             <li
@@ -125,6 +141,7 @@ vi.mock('@xyflow/react', () => ({
               data-type={n.type}
               data-x={n.position?.x}
               data-y={n.position?.y}
+              data-extent={n.extent ? String(n.extent) : undefined}
             >
               {n.data?.label ?? n.id}
             </li>
@@ -135,12 +152,26 @@ vi.mock('@xyflow/react', () => ({
     );
   },
   ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  useReactFlow: () => ({ screenToFlowPosition }),
+  useReactFlow: () => ({ screenToFlowPosition, setViewport, getViewport }),
   // The pane's measured size, which the real store supplies. A fixed size
   // keeps the band-covering maths deterministic here.
   useStore: (selector: (state: { width: number; height: number }) => unknown) =>
     selector({ width: PANE_WIDTH, height: PANE_HEIGHT }),
-  Controls: () => null,
+  getViewportForBounds,
+  Controls: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  ControlButton: ({
+    children,
+    onClick,
+    title,
+  }: {
+    children?: ReactNode;
+    onClick?: () => void;
+    title?: string;
+  }) => (
+    <button type="button" title={title} onClick={onClick}>
+      {children}
+    </button>
+  ),
   Background: () => null,
   Handle: () => null,
   Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' },
@@ -302,20 +333,39 @@ function renderEditor() {
 }
 
 /**
- * jsdom does not implement DragEvent, so fireEvent falls back to a plain Event
- * and silently discards clientX/clientY from the init dict. They have to be
- * defined on the event object directly.
+ * jsdom does not implement PointerEvent, so fireEvent would fall back to a
+ * plain Event and silently discard clientX/clientY from the init dict. They
+ * have to be defined on the event object directly.
  */
-function dropNode(type: string, clientX: number, clientY: number) {
-  const target = screen.getByTestId('canvas');
-  const event = createEvent.drop(target, { dataTransfer: { getData: () => type } });
-  Object.defineProperty(event, 'clientX', { value: clientX });
-  Object.defineProperty(event, 'clientY', { value: clientY });
+function pointerEvent(target: Document | Element, type: string, x: number, y: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clientX', { value: x });
+  Object.defineProperty(event, 'clientY', { value: y });
+  Object.defineProperty(event, 'button', { value: 0 });
   fireEvent(target, event);
 }
 
+/**
+ * The palette drag as the pointer performs it: press a chip, move past the
+ * click threshold, release at the drop point. jsdom has no layout, so what
+ * the browser would find under the release point is supplied directly.
+ */
+function dropNode(type: string, clientX: number, clientY: number, over?: Element) {
+  document.elementFromPoint = () => over ?? screen.getByTestId('canvas');
+  pointerEvent(screen.getByTestId(`palette-${type}`), 'pointerdown', 0, 0);
+  pointerEvent(document, 'pointermove', clientX, clientY);
+  pointerEvent(document, 'pointerup', clientX, clientY);
+}
+
 beforeEach(() => {
+  // The editor must keep working where `crypto.randomUUID` does not exist —
+  // any plain-HTTP origin that is not localhost — so every add-element flow
+  // here runs without it (issue: Add swimlane blanked the page there).
+  vi.stubGlobal('crypto', { randomUUID: undefined });
   screenToFlowPosition.mockClear();
+  setViewport.mockClear();
+  getViewport.mockClear();
+  mockViewport = { x: 0, y: 0, zoom: 1 };
   get.mockReset().mockResolvedValue(theMap);
   getCanvas.mockReset().mockResolvedValue(canvas());
   saveCanvas.mockReset().mockResolvedValue({
@@ -420,7 +470,7 @@ describe('MapEditor drag and drop', () => {
   it('converts the drop point through the viewport transform', async () => {
     await renderLoaded();
 
-    dropNode('task', 500, 300);
+    dropNode('activity/normal', 500, 300);
 
     expect(screenToFlowPosition).toHaveBeenCalledWith({ x: 500, y: 300 });
   });
@@ -428,7 +478,7 @@ describe('MapEditor drag and drop', () => {
   it('does not apply a hardcoded offset', async () => {
     await renderLoaded();
 
-    dropNode('task', 500, 300);
+    dropNode('activity/normal', 500, 300);
 
     const [received] = screenToFlowPosition.mock.calls[0];
     expect(received.x).not.toBe(500 - 250);
@@ -445,11 +495,25 @@ describe('MapEditor drag and drop', () => {
     expect(await list.findByText('Decision')).toBeTruthy();
   });
 
-  it('ignores a drop carrying no node type', async () => {
+  it('ignores a release outside the canvas', async () => {
+    /**
+     * The drag ends wherever the pointer happens to be, and letting go over
+     * the toolbar or a side panel is an abandoned drag — not an insert
+     * hidden behind whatever the pointer was over.
+     */
     await renderLoaded();
 
-    const target = screen.getByTestId('canvas');
-    fireEvent(target, createEvent.drop(target, { dataTransfer: { getData: () => '' } }));
+    dropNode('activity/normal', 500, 300, document.body);
+
+    expect(screenToFlowPosition).not.toHaveBeenCalled();
+    expect(within(screen.getByTestId('node-list')).queryByText('Task')).toBeNull();
+  });
+
+  it('treats a press without movement as a click, not a drop', async () => {
+    await renderLoaded();
+
+    pointerEvent(screen.getByTestId('palette-activity/normal'), 'pointerdown', 0, 0);
+    pointerEvent(document, 'pointerup', 0, 0);
 
     expect(screenToFlowPosition).not.toHaveBeenCalled();
   });
@@ -459,14 +523,14 @@ describe('MapEditor saving', () => {
   it('marks unsaved changes as soon as an edit happens', async () => {
     await renderLoaded();
 
-    dropNode('task', 100, 100);
+    dropNode('activity/normal', 100, 100);
 
     expect(await screen.findByText(/unsaved changes/i)).toBeTruthy();
   });
 
   it('saves on demand and reports success', async () => {
     await renderLoaded();
-    dropNode('task', 100, 100);
+    dropNode('activity/normal', 100, 100);
 
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -502,7 +566,7 @@ describe('MapEditor saving', () => {
   it('reports a save failure', async () => {
     saveCanvas.mockRejectedValue(new Error('Server exploded'));
     await renderLoaded();
-    dropNode('task', 100, 100);
+    dropNode('activity/normal', 100, 100);
 
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
@@ -514,7 +578,7 @@ describe('MapEditor conflict recovery', () => {
   async function conflict() {
     saveCanvas.mockRejectedValue(new FakeApiError(409, 'Stale canvas: map is at version 3'));
     await renderLoaded();
-    dropNode('task', 100, 100);
+    dropNode('activity/normal', 100, 100);
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await screen.findByText(/someone else saved this map first/i);
   }
@@ -564,6 +628,11 @@ describe('the diagram grid', () => {
       .querySelectorAll('[data-type="milestone-column"]');
     expect(columns).toHaveLength(1);
     expect(columns[0].textContent).toBe('Capture');
+    // Its own extent, or the element bound would clamp the stretched band
+    // upward and carry the milestone's name off the top of the grid.
+    expect(columns[0].getAttribute('data-extent')).toBe(
+      '-Infinity,-Infinity,Infinity,Infinity'
+    );
   });
 
   it('keeps the grid decoration out of the save payload', async () => {
@@ -692,6 +761,49 @@ describe('activity properties', () => {
     expect(
       payload.nodes.find((n: { local_id: string }) => n.local_id === 'a').participant
     ).toBe('Legal');
+  });
+
+  it('follows the activity when its new lane lands below the fold', async () => {
+    /**
+     * A new lane appears at the bottom of the grid, which is often off
+     * screen — the move would read as the activity vanishing. The view pans
+     * to the landing spot, at the same zoom, pinned inside the canvas the
+     * way the opening fit is.
+     */
+    getCanvas.mockResolvedValue(oneActivity());
+    await renderLoaded();
+    flowHandlers.onNodeClick!({}, { id: 'a' });
+    mockViewport = { x: 0, y: 0, zoom: 2.5 };
+
+    const field = await screen.findByDisplayValue('Ops');
+    fireEvent.change(field, { target: { value: 'Legal' } });
+    fireEvent.blur(field);
+
+    expect(setViewport).toHaveBeenCalledWith({ x: 0, y: -375, zoom: 2.5 });
+  });
+
+  it('leaves the view alone when the landing lane is already on screen', async () => {
+    getCanvas.mockResolvedValue(oneActivity());
+    await renderLoaded();
+    flowHandlers.onNodeClick!({}, { id: 'a' });
+
+    const field = await screen.findByDisplayValue('Ops');
+    fireEvent.change(field, { target: { value: 'Legal' } });
+    fireEvent.blur(field);
+
+    expect(setViewport).not.toHaveBeenCalled();
+  });
+
+  it('selection must not lift a lane over the activities inside it', async () => {
+    /**
+     * React Flow raises a selected node above everything. For a lane that
+     * means covering every activity it holds — each further click hits the
+     * lane again and the diagram reads as dead.
+     */
+    getCanvas.mockResolvedValue(oneActivity());
+    await renderLoaded();
+
+    expect(flowExtents.elevateNodesOnSelect).toBe(false);
   });
 
   it('pins an activity so Reset Layout will leave it alone', async () => {
@@ -1617,16 +1729,87 @@ describe('the edges of the canvas', () => {
     expect(maxY).toBe(gridHeight - DEFAULT_GRID.node_height);
   });
 
-  it('fits the view to the elements, never to the bands', async () => {
+  /** What fitting the grid alone would give, before the editor pins it. */
+  const gridFit = () =>
+    getViewportForBounds(
+      { x: 0, y: 0, width: gridWidth, height: gridHeight },
+      PANE_WIDTH,
+      PANE_HEIGHT,
+      flowExtents.minZoom!,
+      flowExtents.maxZoom!,
+      0.05
+    );
+
+  it('opens with the grid pinned to the pane corner, not floating in space', async () => {
     /**
-     * Fit-to-view frames the widest thing on the canvas, and the bands are
-     * deliberately wider than the diagram. Framing those would zoom out until
-     * the process was a smudge.
+     * A fit centres whatever axis has room to spare, and React Flow applies
+     * `translateExtent` only to gestures — so a diagram shorter than the
+     * pane opened with bare canvas above the top lane, and the milestone
+     * names off the top of the frame, until the first scroll snapped the
+     * viewport back inside the extent.
      */
     getCanvas.mockResolvedValue(bounded());
     await renderLoaded();
 
-    const framed = flowExtents.fitViewOptions!.nodes!.map((n) => n.id).sort();
-    expect(framed).toEqual(['a', 'z']);
+    flowHandlers.onInit!();
+
+    const fitted = gridFit();
+    // This wide, short fixture leaves spare room on both axes, so an
+    // unpinned fit would centre it — a gap above and to the left.
+    expect(fitted.x).toBeGreaterThan(0);
+    expect(fitted.y).toBeGreaterThan(0);
+    expect(setViewport).toHaveBeenCalledWith({ x: 0, y: 0, zoom: fitted.zoom });
+  });
+
+  it('frames the grid at its own zoom, never the stretched bands', async () => {
+    /**
+     * The bands cover the pane at full zoom-out by design. Fitting those
+     * would open every small diagram at MIN_ZOOM, a smudge in the corner.
+     */
+    getCanvas.mockResolvedValue(bounded());
+    await renderLoaded();
+
+    flowHandlers.onInit!();
+
+    const { zoom } = setViewport.mock.calls[0][0];
+    expect(zoom).toBe(gridFit().zoom);
+    expect(zoom).toBeGreaterThan(flowExtents.minZoom!);
+  });
+
+  it('the fit button reframes the same way opening does', async () => {
+    /**
+     * React Flow's own fit button frames the elements and centres the
+     * leftover axis — reopening the gap the pinned fit exists to close — so
+     * the editor supplies its own.
+     */
+    getCanvas.mockResolvedValue(bounded());
+    await renderLoaded();
+    flowHandlers.onInit!();
+
+    fireEvent.click(screen.getByTitle('fit view'));
+
+    expect(setViewport).toHaveBeenCalledTimes(2);
+    expect(setViewport.mock.calls[1][0]).toEqual(setViewport.mock.calls[0][0]);
+  });
+
+  it('exempts the bands from the element bound', async () => {
+    /**
+     * `nodeExtent` says where an element may sit. A band is deliberately
+     * bigger than that bound, and without an extent of its own React Flow
+     * clamps the band's box inside it — shoving a stretched column hundreds
+     * of pixels above the grid, milestone name and all.
+     */
+    getCanvas.mockResolvedValue(bounded());
+    await renderLoaded();
+
+    const lanes = screen
+      .getByTestId('node-list')
+      .querySelectorAll('[data-type="swimlane"]');
+    expect(lanes.length).toBeGreaterThan(0);
+    for (const lane of lanes) {
+      expect(lane.getAttribute('data-extent')).toBe(
+        '-Infinity,-Infinity,Infinity,Infinity'
+      );
+    }
   });
 });

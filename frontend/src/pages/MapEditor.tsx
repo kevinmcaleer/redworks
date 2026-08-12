@@ -4,15 +4,23 @@ import {
   ReactFlow,
   ReactFlowProvider,
   Controls,
+  ControlButton,
   Background,
   applyNodeChanges,
   applyEdgeChanges,
   addEdge,
+  getViewportForBounds,
   useReactFlow,
   useStore,
   BackgroundVariant,
 } from '@xyflow/react';
-import type { Node, OnConnect, OnEdgesChange, OnNodesChange } from '@xyflow/react';
+import type {
+  CoordinateExtent,
+  Node,
+  OnConnect,
+  OnEdgesChange,
+  OnNodesChange,
+} from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Alert, Button, Spinner } from 'react-bootstrap';
 import Toolbar from '../components/Toolbar';
@@ -72,6 +80,10 @@ import {
   toggleCollapsed,
   unlinkProcess,
 } from '../utils/hierarchy';
+// The id helper the discovery outline already uses, for the same reason:
+// `crypto.randomUUID` does not exist on insecure origins, and an editor that
+// throws when opened over plain HTTP is a poor trade for prettier ids.
+import { newLocalId } from '../utils/outline';
 import {
   isGridNode,
   isLaneNode,
@@ -106,6 +118,23 @@ import type { PresencePerson } from '../services/realtime';
  */
 const MIN_ZOOM = 0.4;
 
+/** How far in. React Flow's own default, named so the initial fit agrees. */
+const MAX_ZOOM = 2;
+
+/**
+ * The bands' own movement bound: none.
+ *
+ * `nodeExtent` says where an *element* may sit, and a band is deliberately
+ * bigger than that bound — it stretches past the grid to cover the pane.
+ * Without its own extent React Flow clamps the band's box into the element
+ * bound, which shoves a stretched column hundreds of pixels above the grid
+ * and takes the milestone name at its top along with it.
+ */
+const BAND_EXTENT: CoordinateExtent = [
+  [-Infinity, -Infinity],
+  [Infinity, Infinity],
+];
+
 /** The classification palette. Muted fills, so labels stay readable on them. */
 const ANALYSIS_COLORS: { value: string; name: string }[] = [
   { value: '#fecaca', name: 'Red' },
@@ -129,7 +158,7 @@ function MapEditorCanvas() {
     { kind: 'node' | 'milestone' | 'map'; id: string } | null
   >(null);
   const [linkable, setLinkable] = useState<ProcessMap[]>([]);
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, setViewport, getViewport } = useReactFlow();
   const [mermaidCollapsed, setMermaidCollapsed] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
@@ -292,6 +321,7 @@ function MapEditorCanvas() {
       draggable: false,
       selectable: false,
       deletable: false,
+      extent: BAND_EXTENT,
       zIndex: -2,
       style: { width: grid.column_width, height },
       data: { label: column.label, alternate: column.index % 2 === 0 },
@@ -335,16 +365,76 @@ function MapEditorCanvas() {
   );
 
   /**
-   * Fit to the elements, never the bands.
+   * Frame the grid, and pin the frame inside the canvas's edges.
    *
-   * Fit-to-view frames the widest thing on the canvas, and the bands are now
-   * deliberately wider than the diagram. Framing those would zoom out until
-   * the process itself was a smudge — the same failure a fixed 2400-wide lane
-   * caused before.
+   * The grid rather than the elements or the bands: the bands are
+   * deliberately wider than the diagram, so framing those would zoom out
+   * until the process was a smudge, and the elements alone start a little
+   * below the grid's top edge, so framing those crops the milestone names
+   * off the top.
+   *
+   * The pinning is the other half. A fit centres whatever axis has room to
+   * spare, and React Flow applies `translateExtent` only to gestures — so a
+   * diagram shorter than the pane opened with bare canvas above the top
+   * lane that snapped away on the first scroll. Clamped to the extent, the
+   * spare room all falls below and to the right of the grid, which is
+   * exactly where the bands stretch to cover.
    */
-  const fitViewOptions = useMemo(
-    () => ({ padding: 0.05, nodes: elements.map((node) => ({ id: node.id })) }),
-    [elements]
+  const fitToGrid = useCallback(() => {
+    const fitted = getViewportForBounds(
+      { x: 0, y: 0, width: extents.grid.width, height: extents.grid.height },
+      paneWidth,
+      paneHeight,
+      MIN_ZOOM,
+      MAX_ZOOM,
+      0.05
+    );
+    void setViewport({
+      x: Math.min(fitted.x, 0),
+      y: Math.min(fitted.y, 0),
+      zoom: fitted.zoom,
+    });
+  }, [extents.grid, paneWidth, paneHeight, setViewport]);
+
+  /**
+   * Pan so a moved element stays in sight.
+   *
+   * Naming a participant can send an activity to a brand-new lane at the
+   * bottom of the grid — often below the fold, where the move reads as the
+   * activity vanishing rather than landing somewhere. Following it, at the
+   * same zoom and pinned inside the canvas like the opening fit, turns the
+   * move into something the eye can track. A landing spot already on screen
+   * is left alone.
+   */
+  const followElement = useCallback(
+    (position: { x: number; y: number }) => {
+      const { x: tx, y: ty, zoom } = getViewport();
+      const left = tx + position.x * zoom;
+      const top = ty + position.y * zoom;
+      if (
+        left >= 0 &&
+        top >= 0 &&
+        left + grid.node_width * zoom <= paneWidth &&
+        top + grid.node_height * zoom <= paneHeight
+      ) {
+        return;
+      }
+
+      // An instant jump, not an animation: the same mechanism the opening
+      // fit uses, which is known to land regardless of what else the canvas
+      // is doing. The panel stays open and the selection ring shows where
+      // the activity went.
+      const centered = {
+        x: paneWidth / 2 - (position.x + grid.node_width / 2) * zoom,
+        y: paneHeight / 2 - (position.y + grid.node_height / 2) * zoom,
+      };
+      void setViewport({
+        x: Math.min(Math.max(centered.x, paneWidth - cover.width * zoom), 0),
+        y: Math.min(Math.max(centered.y, paneHeight - cover.height * zoom), 0),
+        zoom,
+      });
+    },
+    [getViewport, setViewport, grid, paneWidth, paneHeight, cover]
   );
 
   // A note is an artifact, not work: nobody performs it and pinning it to a
@@ -491,7 +581,7 @@ function MapEditorCanvas() {
           label: `Attach ${entry.label.replace('Boundary ', '')} event`,
           onSelect: () =>
             applyEdit(
-              addBoundaryEvent(nodes, node.id, entry.type, `new-${crypto.randomUUID()}`)
+              addBoundaryEvent(nodes, node.id, entry.type, newLocalId())
             ),
         });
       }
@@ -525,7 +615,7 @@ function MapEditorCanvas() {
               nodes: [
                 ...nodes,
                 newAnnotation(
-                  `new-${crypto.randomUUID()}`,
+                  newLocalId(),
                   { x: node.position.x + 200, y: node.position.y - 60 },
                   node.id
                 ),
@@ -691,24 +781,20 @@ function MapEditorCanvas() {
 
   // ------------------------------------------------------------ palette
 
-  const onDragOver = useCallback((event: React.DragEvent) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-  }, []);
+  const onPaletteDrop = useCallback(
+    (type: string, at: { x: number; y: number }) => {
+      // Only a release over the canvas adds anything. The palette's drag ends
+      // wherever the pointer happens to be, and letting go over the toolbar
+      // or a side panel is an abandoned drag — not an insert hidden behind
+      // whatever the pointer was over.
+      if (!document.elementFromPoint(at.x, at.y)?.closest('.react-flow')) return;
 
-  const onDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-
-      const type = event.dataTransfer.getData('application/reactflow');
-      if (!type) return;
-
-      const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+      const position = screenToFlowPosition({ x: at.x, y: at.y });
       // The palette's own wording, so dropping "Decision" makes a node that
       // says Decision rather than one that says "exclusive".
       const paletteLabel = NODE_PALETTE.find((entry) => entry.type === type)?.label;
       const newNode: Node = {
-        id: `new-${crypto.randomUUID()}`,
+        id: newLocalId(),
         type,
         position,
         data: { label: paletteLabel ?? type },
@@ -729,7 +815,7 @@ function MapEditorCanvas() {
           [...nodes, newNode],
           edges,
           newNode.id,
-          (index) => `new-${crypto.randomUUID()}-${index}`
+          (index) => `${newLocalId()}-${index}`
         );
         applyEdit(branched);
         return;
@@ -745,7 +831,7 @@ function MapEditorCanvas() {
     setNodes((nds) => {
       const laneNodes = nds.filter(isLaneNode).length;
       const lane: Node = {
-        id: laneNodeId(`new-${crypto.randomUUID()}`),
+        id: laneNodeId(newLocalId()),
         type: 'swimlane',
         position: { x: 0, y: laneNodes * grid.lane_height },
         draggable: false,
@@ -882,6 +968,7 @@ function MapEditorCanvas() {
           errorMessage={saveError}
           onAddSwimlane={onAddSwimlane}
           onSaveNow={() => void saveNow()}
+          onPaletteDrop={onPaletteDrop}
           onUndo={undo}
           onRedo={redo}
           canUndo={canUndo}
@@ -934,7 +1021,11 @@ function MapEditorCanvas() {
                 // The lane band is the canvas floor, so it runs the whole way
                 // across rather than stopping at the last column.
                 if (isLaneNode(node)) {
-                  return { ...node, style: { ...node.style, width: cover.width } };
+                  return {
+                    ...node,
+                    extent: BAND_EXTENT,
+                    style: { ...node.style, width: cover.width },
+                  };
                 }
                 const ring = remoteRings.get(node.id);
                 if (!ring) return node;
@@ -1020,8 +1111,6 @@ function MapEditorCanvas() {
               const mouse = event as unknown as MouseEvent;
               setCanvasMenu({ x: mouse.clientX, y: mouse.clientY });
             }}
-            onDragOver={onDragOver}
-            onDrop={onDrop}
             nodeTypes={nodeTypes}
             // Marquee on a plain drag of the pane, with the modifier for
             // adding to a selection. Panning moves to the middle button and
@@ -1036,13 +1125,34 @@ function MapEditorCanvas() {
             panOnScroll
             multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
             selectNodesOnDrag
-            fitView
+            // A selected node normally rises above everything, which for a
+            // *lane* means covering every activity in it — each further
+            // click then hits the lane again and the diagram reads as dead.
+            // Nothing here needs the lift: stacked activities sit 80px
+            // apart and never overlap.
+            elevateNodesOnSelect={false}
+            onInit={fitToGrid}
             minZoom={MIN_ZOOM}
-            fitViewOptions={fitViewOptions}
+            maxZoom={MAX_ZOOM}
             translateExtent={translateExtent}
             nodeExtent={extents.node}
           >
-            <Controls />
+            {/* React Flow's own fit button frames the elements and centres
+                the leftover axis, reopening the gap above the grid that
+                `fitToGrid` exists to close — so it is replaced with one that
+                fits the same way opening does. */}
+            <Controls showFitView={false}>
+              <ControlButton onClick={fitToGrid} title="fit view" aria-label="fit view">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 32 30"
+                  width="12"
+                  height="12"
+                >
+                  <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94a.919.919 0 01-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
+                </svg>
+              </ControlButton>
+            </Controls>
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
           </ReactFlow>
 
@@ -1064,8 +1174,12 @@ function MapEditorCanvas() {
           pinned={(selected.data as { pinned?: boolean }).pinned === true}
           readOnly={false}
           onParticipantChange={(participant) => {
-            setNodes((nds) => assignParticipant(nds, selected.id, participant, grid).nodes);
+            const moved = assignParticipant(nodes, selected.id, participant, grid);
+            setNodes(moved.nodes);
             markDirty();
+            // The move may be to a lane below the fold; follow it there.
+            const landed = moved.nodes.find((node) => node.id === selected.id);
+            if (landed) followElement(landed.position);
           }}
           onTogglePin={() => {
             setNodes((nds) => togglePin(nds, selected.id));
@@ -1102,7 +1216,7 @@ function MapEditorCanvas() {
                   y: canvasMenu.y,
                 });
                 applyEdit({
-                  nodes: [...nodes, newAnnotation(`new-${crypto.randomUUID()}`, at)],
+                  nodes: [...nodes, newAnnotation(newLocalId(), at)],
                 });
               },
             },
@@ -1225,7 +1339,7 @@ function MapEditorCanvas() {
                     edges,
                     edgeMenu.edgeId,
                     clipboard,
-                    () => `new-${crypto.randomUUID()}`
+                    () => newLocalId()
                   )
                 );
               },
@@ -1258,7 +1372,7 @@ function MapEditorCanvas() {
               label: `Insert ${entry.label}`,
               disabled: wouldBreakStartRule(elements, entry.type),
               onSelect: () => {
-                const id = `new-${crypto.randomUUID()}`;
+                const id = newLocalId();
                 const inserted = insertOnEdge(
                   nodes,
                   edges,
@@ -1273,7 +1387,7 @@ function MapEditorCanvas() {
                         inserted.nodes,
                         inserted.edges ?? edges,
                         id,
-                        (index) => `new-${crypto.randomUUID()}-${index}`
+                        (index) => `${newLocalId()}-${index}`
                       )
                     : inserted
                 );

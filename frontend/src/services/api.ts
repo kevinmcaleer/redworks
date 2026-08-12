@@ -1,4 +1,7 @@
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+// Relative by default: the API is served from the app's own origin — by the
+// reverse proxy in production and by Vite's dev proxy in `npm run dev` — so
+// there is no CORS to configure and session cookies stay first-party.
+export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 /**
  * An HTTP error carrying its status, so callers can distinguish a stale-save
