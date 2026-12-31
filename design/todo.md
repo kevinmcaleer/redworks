@@ -152,6 +152,12 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 Post-parity backlog (Visio import, policies, Where Used, approval workflow,
 AI features, etc.) is recorded in epic #1 with deferral reasons.
 
+## Installable app
+- [x] Manifest, icons and an Install option in the account menu
+- [x] Service worker: opens offline, never stores API data
+- [x] Update notice, offline notice and a retry page in place of the login page
+- [ ] Editing offline, with changes queued until the network is back
+
 ## Design system
 - [x] Review the app's styling: stock Bootstrap, ~60 hand-written colours
 - [x] Tokens for colour, type, space, radius, shadow (`styles/tokens.css`)

@@ -5,6 +5,7 @@ import { authApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import BrandMark from './BrandMark';
 import NotificationsBell from './NotificationsBell';
+import InstallMenuItem from '../pwa/InstallMenuItem';
 import OrganizationSwitcher from './OrganizationSwitcher';
 
 /** Pages for now and then, kept in the account menu. */
@@ -110,6 +111,7 @@ function Layout() {
                   </NavDropdown.Item>
                 )}
                 <NavDropdown.Divider />
+                <InstallMenuItem />
                 <NavDropdown.Item onClick={() => void handleSignOut()}>
                   Sign out
                 </NavDropdown.Item>

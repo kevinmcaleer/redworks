@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Spinner } from 'react-bootstrap';
 import { useAuth } from '../hooks/useAuth';
+import ServerUnreachable from './ServerUnreachable';
 
 /**
  * Gate for routes that need a session.
@@ -10,7 +11,7 @@ import { useAuth } from '../hooks/useAuth';
  * every reload.
  */
 function RequireAuth() {
-  const { user, loading } = useAuth();
+  const { user, loading, unreachable, refreshUser } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -23,6 +24,10 @@ function RequireAuth() {
         <p className="text-muted mt-2 mb-0">Checking your session…</p>
       </div>
     );
+  }
+
+  if (!user && unreachable) {
+    return <ServerUnreachable onRetry={refreshUser} />;
   }
 
   if (!user) {

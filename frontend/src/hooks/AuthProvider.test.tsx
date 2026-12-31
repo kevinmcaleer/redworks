@@ -89,6 +89,20 @@ describe('AuthProvider', () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['no network', new TypeError('Failed to fetch'), true],
+    ['a restarting server', new FakeApiError(502, 'Bad gateway'), true],
+    ['a signed-out answer', new FakeApiError(401, 'Not authenticated'), false],
+  ])('knows whether the server answered: %s', async (_name, failure, unreachable) => {
+    me.mockRejectedValue(failure);
+    const { result } = await renderAuth();
+    expect(result.current.unreachable).toBe(unreachable);
+
+    me.mockResolvedValue(USER);
+    await act(() => result.current.refreshUser());
+    expect(result.current.unreachable).toBe(false);
+  });
+
   it('logs an unexpected failure', async () => {
     me.mockRejectedValue(new FakeApiError(500, 'Boom'));
 

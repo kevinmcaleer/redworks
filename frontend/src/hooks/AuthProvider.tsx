@@ -9,6 +9,11 @@ import {
 } from '../services/api';
 import { AuthContext, type AuthState } from './authContext';
 
+/** No network, or a proxy answering for a server that is down or restarting. */
+function gotNoAnswer(err: unknown): boolean {
+  return !(err instanceof ApiError) || [502, 503, 504].includes(err.status);
+}
+
 /**
  * Holds the signed-in user.
  *
@@ -19,15 +24,18 @@ import { AuthContext, type AuthState } from './authContext';
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unreachable, setUnreachable] = useState(false);
 
   const loadUser = useCallback(async () => {
     try {
       setUser(await authApi.me());
+      setUnreachable(false);
     } catch (err) {
       // A 401 here is the normal signed-out case, not a failure.
       if (!(err instanceof ApiError && err.isUnauthenticated)) {
         console.error('Could not load the current user', err);
       }
+      setUnreachable(gotNoAnswer(err));
       setUser(null);
     } finally {
       setLoading(false);
@@ -71,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       loading,
+      unreachable,
       isVerified: user?.email_verified_at != null,
       isAdmin: user?.is_admin === true,
       can: (required) => roleAllows(user?.role ?? undefined, required),
@@ -79,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       refreshUser: loadUser,
     }),
-    [user, loading, signIn, signUp, signOut, loadUser]
+    [user, loading, unreachable, signIn, signUp, signOut, loadUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
