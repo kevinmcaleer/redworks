@@ -42,7 +42,7 @@ describe('AppSwitcher', () => {
 
     expect(screen.getByText('Redworks').closest('[aria-current="true"]')).toBeTruthy();
     expect(screen.getByText('Redworks').closest('a')).toBeNull();
-    expect(screen.getByText('Tables').closest('a')).toBeNull();
+    expect(screen.getByText('Wellyboot BI').closest('a')).toBeNull();
   });
 
   it('shows the shared list once it arrives', async () => {
