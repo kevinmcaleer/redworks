@@ -183,5 +183,6 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Processes page as a table, searchable by system
 - [x] Two items in the main menu; everything else under More, Share or the account
 - [x] A future state linked to the current one, with what changed
+- [x] Drag steps between phases, and lanes into another order
 - [ ] Load a list of systems from a file; merge two entries
 - [ ] Levels: open a phase as its own process (#62)

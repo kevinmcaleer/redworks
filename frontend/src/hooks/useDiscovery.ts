@@ -42,7 +42,10 @@ interface UseDiscoveryResult {
 }
 
 function toOutline(discovery: Discovery): Outline {
-  return withLocalIds(discovery.milestones, discovery.unassigned);
+  return {
+    ...withLocalIds(discovery.milestones, discovery.unassigned),
+    laneOrder: discovery.lane_order,
+  };
 }
 
 /** Somewhere to start typing. It is saved with the first thing typed. */
@@ -147,6 +150,7 @@ export function useDiscovery(
           version: versionRef.current,
           milestones: outlineRef.current.milestones,
           unassigned: outlineRef.current.unassigned,
+          lane_order: outlineRef.current.laneOrder,
         });
         // Only the ids are taken from the answer. Adopting the whole outline
         // would be simpler, but it would undo any keystroke that arrived while

@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useDrag } from '../../hooks/useDrag';
 import {
   DECISION_HEIGHT,
   DECISION_WIDTH,
@@ -12,6 +13,7 @@ import {
 } from '../../utils/swimlaneLayout';
 import type { MapViewProps } from './DiscoveryBoard';
 import type { CaptureStep } from '../../utils/capture';
+import DragGhost from './DragGhost';
 import { marksFor, type MarkedChange } from './marks';
 import StepMarks from './StepMarks';
 
@@ -21,6 +23,23 @@ const LARGEST = 1.15;
 interface SwimlaneMapProps extends MapViewProps {
   /** Shrink or grow the map to this width; null draws it at its own size. */
   fitWidth: number | null;
+  /** Lanes as they were dragged, top first. */
+  laneOrder?: string[];
+  /** Put a lane before another, or last. Every lane is named, in order. */
+  onMoveLane?: (lanes: string[], lane: string, before: string | null) => void;
+}
+
+const NO_ROLE = 'Who does this?';
+
+/** The lane a drop would go above; null for below them all. */
+function laneAt(names: HTMLElement | null, y: number): { before: string | null } {
+  const below = [...(names?.querySelectorAll<HTMLElement>('[data-lane]') ?? [])].find(
+    (lane) => {
+      const { top, height } = lane.getBoundingClientRect();
+      return y < top + height / 2;
+    }
+  );
+  return { before: below?.dataset.lane ?? null };
 }
 
 /** How it happens: every step in the lane of whoever does it. */
@@ -34,8 +53,29 @@ function SwimlaneMap({
   onOpenStep,
   onAddAfter,
   fitWidth,
+  laneOrder,
+  onMoveLane,
 }: SwimlaneMapProps) {
-  const layout = useMemo(() => layoutSwimlanes(phases), [phases]);
+  const layout = useMemo(() => layoutSwimlanes(phases, laneOrder), [phases, laneOrder]);
+  const namesRef = useRef<HTMLDivElement>(null);
+  const lanes = layout.lanes.map((lane) => lane.role ?? '');
+  const { drag, start } = useDrag<{ before: string | null }>({
+    targetAt: (_, y) => laneAt(namesRef.current, y),
+    onDrop: (lane, { before }) => onMoveLane?.(lanes, lane, before),
+  });
+  const dropY =
+    drag?.target &&
+    (layout.lanes.find((lane) => (lane.role ?? '') === drag.target?.before)?.y ??
+      layout.height);
+
+  /** Alt and an arrow moves a lane, as it does a step in the table. */
+  const handleLaneKey = (event: React.KeyboardEvent, index: number) => {
+    const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (!event.altKey || !by) return;
+    event.preventDefault();
+    if (index + by < 0) return;
+    onMoveLane?.(lanes, lanes[index], lanes[by < 0 ? index - 1 : index + 2] ?? null);
+  };
   const entries = new Map(
     phases.flatMap((phase) => phase.steps).map((entry) => [entry.id, entry])
   );
@@ -47,20 +87,47 @@ function SwimlaneMap({
     : 1;
 
   return (
-    <div className="ws-map" style={{ zoom }}>
-      <div className="ws-lane-names" style={{ width: LANE_NAMES_WIDTH }}>
+    <div className={`ws-map${drag ? ' is-dragging' : ''}`} style={{ zoom }}>
+      <div
+        className="ws-lane-names"
+        style={{ width: LANE_NAMES_WIDTH }}
+        ref={namesRef}
+      >
         <div className="ws-lane-head" style={{ height: HEADER_HEIGHT }}>
           Role
         </div>
-        {layout.lanes.map((lane) => (
-          <div
-            key={lane.role ?? ''}
-            className={`ws-lane-name${lane.role ? '' : ' is-missing'}`}
-            style={{ height: lane.height }}
-          >
-            {lane.role ?? 'Who does this?'}
-          </div>
-        ))}
+        {layout.lanes.map((lane, index) => {
+          const name = lane.role ?? '';
+          const look = {
+            className: [
+              'ws-lane-name',
+              !lane.role && 'is-missing',
+              onMoveLane && 'is-movable',
+              name === drag?.id && 'is-lifted',
+            ]
+              .filter(Boolean)
+              .join(' '),
+            style: { height: lane.height },
+          };
+          return onMoveLane ? (
+            <button
+              key={name}
+              type="button"
+              {...look}
+              data-lane={name}
+              title="Drag to move this lane, or press Alt and an arrow key"
+              onPointerDown={(event) => start(event, name)}
+              onKeyDown={(event) => handleLaneKey(event, index)}
+            >
+              {lane.role ?? NO_ROLE}
+            </button>
+          ) : (
+            <div key={name} {...look}>
+              {lane.role ?? NO_ROLE}
+            </div>
+          );
+        })}
+        {dropY != null && <div className="ws-drop-lane" style={{ top: dropY }} />}
       </div>
       <div className="ws-flow" style={{ width: layout.width, height: layout.height }}>
         <div className="ws-band" style={{ top: 0, height: HEADER_HEIGHT }} />
@@ -110,6 +177,12 @@ function SwimlaneMap({
             />
           );
         })}
+        {dropY != null && <div className="ws-drop-lane" style={{ top: dropY }} />}
+        {drag && (
+          <DragGhost x={drag.x} y={drag.y}>
+            {drag.id || NO_ROLE}
+          </DragGhost>
+        )}
         {layout.labels.map((label) => (
           <span
             key={`${label.x}-${label.y}`}

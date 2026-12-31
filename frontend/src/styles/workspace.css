@@ -389,6 +389,71 @@
   text-transform: uppercase;
 }
 
+/* --------------------------------------------------------------- dragging */
+
+.is-movable {
+  cursor: grab;
+}
+
+.is-dragging,
+.is-dragging * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.is-lifted {
+  opacity: 0.4;
+}
+
+.ws-ghost {
+  position: fixed;
+  z-index: 1050;
+  max-width: 240px;
+  padding: var(--rw-space-1) var(--rw-space-2);
+  overflow: hidden;
+  background: var(--rw-color-surface);
+  border: 1px solid var(--rw-color-focus);
+  border-radius: var(--rw-radius-md);
+  box-shadow: var(--rw-shadow-md);
+  font-size: var(--rw-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ws-card,
+.ws-drop-end {
+  position: relative;
+}
+
+/* The line sits in the gap above a card, so nothing moves to make room. */
+.ws-card.is-drop-before::before,
+.ws-drop-end::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--rw-space-1) * -1 - 2px);
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: var(--rw-color-focus);
+  border-radius: 2px;
+}
+
+.ws-drop-end::before {
+  top: 3px;
+}
+
+.ws-drop-lane {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 4;
+  height: 3px;
+  margin-top: -2px;
+  background: var(--rw-color-focus);
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------ process map */
 
 .ws-map {
@@ -428,6 +493,16 @@
   color: var(--rw-color-link-hover);
   line-height: var(--rw-leading-tight);
   overflow-wrap: anywhere;
+}
+
+button.ws-lane-name {
+  width: 100%;
+  border-width: 0 0 1px;
+  text-align: left;
+}
+
+button.ws-lane-name:hover {
+  box-shadow: inset 3px 0 0 var(--rw-color-focus);
 }
 
 .ws-lane-name.is-missing {

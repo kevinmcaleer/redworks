@@ -101,6 +101,7 @@ def discovery_read(process_map: ProcessMap, snapshot: Snapshot) -> DiscoveryRead
             for milestone in view.milestones
         ],
         unassigned=roots_in(None),
+        lane_order=snapshot.payload["map"].get("lane_order", []),
         hand_drawn=is_hand_made(view.nodes, view.edges),
     )
 
