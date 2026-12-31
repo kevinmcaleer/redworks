@@ -13,6 +13,7 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 const resendVerification = vi.fn();
 vi.mock('../services/api', () => ({
   authApi: { resendVerification: (...a: unknown[]) => resendVerification(...a) },
+  organizationsApi: { mine: () => Promise.resolve([]) },
   // The navbar bell loads its own slice; empty is enough here.
   notificationsApi: {
     list: () => Promise.resolve({ notifications: [], unread: 0 }),
@@ -48,6 +49,23 @@ function renderLayout(state: Partial<AuthState> = {}) {
 }
 
 describe('Layout', () => {
+  it('leads with processes, and systems and roles', () => {
+    renderLayout();
+
+    expect(screen.getByRole('link', { name: 'Processes' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Systems and roles' })).toBeTruthy();
+  });
+
+  it('keeps the other pages in the account menu', () => {
+    renderLayout();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kev' }));
+
+    for (const page of ['Library', 'Search', 'Activity', 'Glossary', 'People and settings']) {
+      expect(screen.getByRole('link', { name: page })).toBeTruthy();
+    }
+  });
+
   it('shows the brand', () => {
     renderLayout();
 

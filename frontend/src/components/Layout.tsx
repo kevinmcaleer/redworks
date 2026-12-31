@@ -5,6 +5,15 @@ import { authApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import BrandMark from './BrandMark';
 import NotificationsBell from './NotificationsBell';
+import OrganizationSwitcher from './OrganizationSwitcher';
+
+/** Pages for now and then, kept in the account menu. */
+const ELSEWHERE = [
+  { to: '/library', label: 'Library' },
+  { to: '/search', label: 'Search' },
+  { to: '/activity', label: 'Activity' },
+  { to: '/glossary', label: 'Glossary' },
+];
 
 function VerificationBanner() {
   const { user, isVerified } = useAuth();
@@ -65,27 +74,14 @@ function Layout() {
           <Navbar.Toggle aria-controls="main-navbar" />
           <Navbar.Collapse id="main-navbar">
             <Nav className="me-auto">
+              <OrganizationSwitcher />
               {/* NavLink, so the page you are on carries the red underline. */}
               <Nav.Link as={NavLink} to="/" end>
-                Home
+                Processes
               </Nav.Link>
-              <Nav.Link as={NavLink} to="/library">
-                Library
+              <Nav.Link as={NavLink} to="/systems">
+                Systems and roles
               </Nav.Link>
-              <Nav.Link as={NavLink} to="/glossary">
-                Glossary
-              </Nav.Link>
-              <Nav.Link as={NavLink} to="/search">
-                Search
-              </Nav.Link>
-              <Nav.Link as={NavLink} to="/activity">
-                Activity
-              </Nav.Link>
-              {isAdmin && (
-                <Nav.Link as={NavLink} to="/admin">
-                  Organization
-                </Nav.Link>
-              )}
             </Nav>
             <Nav>
               <NotificationsBell />
@@ -102,6 +98,17 @@ function Layout() {
                     </div>
                   )}
                 </NavDropdown.ItemText>
+                <NavDropdown.Divider />
+                {ELSEWHERE.map((page) => (
+                  <NavDropdown.Item key={page.to} as={Link} to={page.to}>
+                    {page.label}
+                  </NavDropdown.Item>
+                ))}
+                {isAdmin && (
+                  <NavDropdown.Item as={Link} to="/admin">
+                    People and settings
+                  </NavDropdown.Item>
+                )}
                 <NavDropdown.Divider />
                 <NavDropdown.Item onClick={() => void handleSignOut()}>
                   Sign out

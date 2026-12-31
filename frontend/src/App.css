@@ -576,14 +576,106 @@ body.palette-dragging * {
   background: var(--rw-color-selected);
 }
 
-/* The trail of blueprints you came through to get here. */
-.blueprint-trail {
+/* The way back up, then the name, which is edited where it is read. */
+.process-trail {
+  display: flex;
+  align-items: center;
+  gap: var(--rw-space-2);
+  color: var(--rw-color-text-muted);
   font-size: var(--rw-text-sm);
 }
 
-.blueprint-trail .breadcrumb-item:not(.active) {
-  color: var(--rw-color-link);
-  cursor: pointer;
+.process-name {
+  width: 300px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px var(--rw-space-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--rw-radius-md);
+  font-size: var(--rw-text-lg);
+  font-weight: var(--rw-weight-semibold);
+}
+
+h1.process-name {
+  width: auto;
+}
+
+input.process-name:hover {
+  border-color: var(--rw-color-border-strong);
+}
+
+.process-callers {
+  margin: 0;
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+}
+
+.blueprint-banner {
+  margin: 0;
+  padding: var(--rw-space-2) var(--rw-space-4);
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.blueprint-tabs {
+  padding: var(--rw-space-1) var(--rw-space-4) 0;
+  background: var(--rw-color-surface);
+  border-bottom: 1px solid var(--rw-color-border);
+}
+
+.mermaid-source .mermaid-pane {
+  width: 100%;
+  height: 60vh;
+  border: 1px solid var(--rw-color-border);
+}
+
+/* Lists read as tables: processes, and systems and roles. */
+.data-table {
+  overflow: hidden;
+  background: var(--rw-color-surface);
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-md);
+}
+
+.data-table .table {
+  min-width: 760px;
+  margin: 0;
+}
+
+.data-table th[scope='row'] {
+  font-weight: var(--rw-weight-medium);
+}
+
+.data-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* A field that looks like text until it is pointed at. */
+.quiet-field {
+  margin: -6px 0 -6px -10px;
+  padding: 6px 10px;
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.quiet-field:hover {
+  border-color: var(--rw-color-border-strong);
+}
+
+.quiet-field:focus {
+  background-color: var(--rw-color-surface);
+}
+
+.navbar .organization-switcher {
+  align-self: center;
+  margin-right: var(--rw-space-2);
+}
+
+.navbar .organization-switcher .dropdown-toggle {
+  padding: 3px var(--rw-space-3);
+  border: 1px solid var(--rw-color-text-inverse-muted);
+  border-radius: var(--rw-radius-md);
 }
 
 /* --------------------------------------------------------- element details */

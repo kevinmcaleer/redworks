@@ -13,12 +13,14 @@ const list = vi.fn();
 const create = vi.fn();
 const update = vi.fn();
 const remove = vi.fn();
+const overview = vi.fn();
 vi.mock('../services/api', () => ({
   mapsApi: {
     list: (...a: unknown[]) => list(...a),
     create: (...a: unknown[]) => create(...a),
     update: (...a: unknown[]) => update(...a),
     delete: (...a: unknown[]) => remove(...a),
+    overview: () => overview(),
   },
   // The auth harness imports this from the same module.
   roleAllows: (role: string | undefined, required: string) => {
@@ -58,6 +60,7 @@ function renderHome(state: Partial<import('../hooks/authContext').AuthState> = {
 }
 
 beforeEach(() => {
+  overview.mockReset().mockResolvedValue([]);
   navigate.mockReset();
   list.mockReset().mockResolvedValue([]);
   create.mockReset();
@@ -90,16 +93,9 @@ describe('Home', () => {
 
     renderHome();
 
-    await screen.findByText(/no process blueprints yet/i);
+    await screen.findByText(/no processes yet/i);
     expect(screen.queryByText('Support Ticket Flow')).toBeNull();
     expect(list).toHaveBeenCalled();
-  });
-
-  it('shows an empty state with a create prompt', async () => {
-    renderHome();
-
-    expect(await screen.findByText(/no process blueprints yet/i)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /create your first blueprint/i })).toBeTruthy();
   });
 
   it('shows an error with a retry that refetches', async () => {
@@ -115,67 +111,72 @@ describe('Home', () => {
     expect(await screen.findByText('Customer Onboarding')).toBeTruthy();
   });
 
-  it('says why a map could not be created inside the dialog', async () => {
-    create.mockRejectedValue(new Error('Confirm your email address first'));
-    renderHome();
-    await screen.findByText(/no process blueprints yet/i);
-
-    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Payroll' } });
-    fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
-
-    const problem = await screen.findByText(/confirm your email address first/i);
-    expect(screen.getByRole('dialog').contains(problem)).toBe(true);
-  });
-
-  it('creates a map and navigates to it', async () => {
+  it('starts a process straight away, ready to be named', async () => {
     create.mockResolvedValue(map({ id: 'new-1' }));
-
     renderHome();
-    await screen.findByText(/no process blueprints yet/i);
+    await screen.findByText(/no processes yet/i);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Payroll' } });
-    fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'New process' }));
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith({ name: 'Payroll' }));
-    expect(navigate).toHaveBeenCalledWith('/maps/new-1');
-  });
-
-  it('trims whitespace from a new map name', async () => {
-    create.mockResolvedValue(map({ id: 'new-1' }));
-
-    renderHome();
-    await screen.findByText(/no process blueprints yet/i);
-
-    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: '  Padded  ' } });
-    fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
-
-    await waitFor(() => expect(create).toHaveBeenCalledWith({ name: 'Padded' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('/maps/new-1', { state: { isNew: true } })
+    );
+    expect(create).toHaveBeenCalledWith({ name: 'Untitled process' });
   });
 
   it('reports a failed creation without navigating', async () => {
-    create.mockRejectedValue(new Error('Name already taken'));
-
+    create.mockRejectedValue(new Error('Confirm your email address first'));
     renderHome();
-    await screen.findByText(/no process blueprints yet/i);
+    await screen.findByText(/no processes yet/i);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Dup' } });
-    fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'New process' }));
 
-    expect(await screen.findByText(/name already taken/i)).toBeTruthy();
+    expect(await screen.findByText(/confirm your email address first/i)).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('opens a map', async () => {
+  it('links to each process', async () => {
     list.mockResolvedValue([map()]);
 
     renderHome();
-    fireEvent.click(await screen.findByRole('button', { name: /open/i }));
 
-    expect(navigate).toHaveBeenCalledWith('/maps/m1');
+    const link = await screen.findByRole('link', { name: 'Customer Onboarding' });
+    expect(link.getAttribute('href')).toBe('/maps/m1');
+  });
+
+  it('says how big each process is, what it uses and what hurts', async () => {
+    list.mockResolvedValue([map(), map({ id: 'm2', name: 'Payroll' })]);
+    overview.mockResolvedValue([
+      { map_id: 'm1', steps: 7, pain_points: 3, severe: 1, systems: ['SAP APO', 'Excel'] },
+      { map_id: 'm2', steps: 0, pain_points: 0, severe: 0, systems: [] },
+    ]);
+
+    renderHome();
+
+    expect(await screen.findByText('SAP APO, Excel')).toBeTruthy();
+    expect(screen.getByText('7')).toBeTruthy();
+    expect(screen.getByText('3 open, 1 severe')).toBeTruthy();
+    expect(screen.getByText('None open')).toBeTruthy();
+  });
+
+  it('finds a process by its name or by a system it uses', async () => {
+    list.mockResolvedValue([map(), map({ id: 'm2', name: 'Payroll' })]);
+    overview.mockResolvedValue([
+      { map_id: 'm1', steps: 1, pain_points: 0, severe: 0, systems: ['SAP APO'] },
+    ]);
+    renderHome();
+    await screen.findByText('SAP APO');
+    const search = screen.getByRole('searchbox');
+
+    fireEvent.change(search, { target: { value: 'apo' } });
+    expect(screen.queryByText('Payroll')).toBeNull();
+    expect(screen.getByText('Customer Onboarding')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'pay' } });
+    expect(screen.getByText('Payroll')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    expect(screen.getByText(/nothing matches/i)).toBeTruthy();
   });
 
   it('renames a map in place', async () => {
@@ -184,7 +185,7 @@ describe('Home', () => {
 
     renderHome();
     fireEvent.click(await screen.findByRole('button', { name: /rename/i }));
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Renamed' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } });
     fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(update).toHaveBeenCalledWith('m1', { name: 'Renamed' }));
@@ -234,17 +235,10 @@ describe('what a viewer is offered', () => {
 
     renderHome({ user: { ...makeUser(), role: 'viewer', is_admin: false } });
 
-    expect(await screen.findByRole('button', { name: /open/i })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Customer Onboarding' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /rename/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /new blueprint/i })).toBeNull();
-  });
-
-  it('offers no create prompt in the empty state', async () => {
-    renderHome({ user: { ...makeUser(), role: 'viewer', is_admin: false } });
-
-    await screen.findByText(/no process blueprints yet/i);
-    expect(screen.queryByRole('button', { name: /create your first blueprint/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New process' })).toBeNull();
   });
 
   it('still offers everything to an editor', async () => {
@@ -253,6 +247,6 @@ describe('what a viewer is offered', () => {
     renderHome();
 
     expect(await screen.findByRole('button', { name: /rename/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /new blueprint/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'New process' })).toBeTruthy();
   });
 });

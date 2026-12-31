@@ -194,15 +194,30 @@ omits is deleted.
 - Roadmap 16's real-time element-level operations build on this same `version`
   column rather than replacing the save path.
 
+### Systems, roles and organisations
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` / `POST` | `/api/organizations` | The organisations you belong to; start another |
+| `POST` | `/api/organizations/switch` | Work in a different one |
+| `GET` / `POST` | `/api/catalogue/{systems\|roles}` | The organisation's list, with where each is used; add to it |
+| `PUT` | `/api/catalogue/{systems\|roles}/{id}` | Rename, other names, status |
+| `GET` | `/api/maps/overview` | Steps, systems and open pain points per process |
+
 ## The process blueprint
 
-A blueprint is one process seen three ways, not three documents:
+A blueprint is one process seen several ways, not several documents:
 
 | View | What it is |
 |---|---|
-| **Discovery Map** | Milestones across, activities stacked beneath — capture at interview speed |
-| **Process Diagram** | The same activities as a graph, with events and gateways |
-| **Documentation** | Placeholder until Roadmap 11 (#31) |
+| **Discovery map** (`discovery`) | What happens in each phase, with who and which systems summed up below |
+| **Process map** (`map`) | How it happens: every step in the lane of whoever does it |
+| **Detailed diagram** (`diagram`) | The BPMN editor, for shapes and lines the capture table cannot describe |
+| **Documentation** (`documentation`) | The same content as a readable document |
+
+The first two are the workspace, below. The others are under **More**, with
+versions, history, playbacks, the legend, analysis and the Mermaid source.
+Publishing, the published version, the link and the exports are under **Share**.
 
 `/maps/{id}/{view}`, defaulting to the Discovery Map because capture comes
 before drawing. Each view loads and saves its own slice — the outline and the
@@ -210,36 +225,60 @@ graph are different shapes of the same activities and one loader would serve
 both badly — but they share the map's `version`, so editing one while the other
 is open conflicts rather than one silently winning.
 
-### The discovery map
+### The workspace
 
-Milestones answer "where in the process are we"; swimlanes answer "who does
-it". Separate tables, because a process has both at once.
+One screen per process (`pages/Workspace.tsx`). On the left, the **capture
+table**: step, who does it, which system, grouped by phase. On the right, the
+discovery map or the process map. Both are drawn from the outline the table
+edits, so there is one model, nothing to regenerate and nothing to keep in step.
 
-**Capture is keyboard-first.** Cards are always-editable fields rather than
-labels you must first ask to edit, because typing in an interview has to land
-somewhere immediately:
+**Capture is keyboard-first**, because the person using it is listening to
+somebody at the same time:
 
-| Key | In a milestone header | On an activity |
-|---|---|---|
-| Enter | Start the next stage | Add a sibling below |
-| Tab | Move into the stage, creating its first activity | Make it a step of the one above |
-| Shift+Tab | — | Promote it to sit after its parent |
-| Shift+Delete | — | Remove it and everything under it |
-| Escape | — | Back to the milestone header |
+| Key | Does |
+|---|---|
+| Enter | The next step, or a new one if none is waiting |
+| Tab | The next box: step, who, system |
+| Typing on a who or system cell | Opens the list, already searching |
+| Alt + up / down | Moves the step, on into the next phase at the end |
+| Alt + right / left | Makes it part of the step above, or brings it back out |
+| Backspace in an empty step | Removes it, unless there are steps inside it |
 
-Plain Backspace edits the text: backspacing over a label must not delete the
-activity it is on. Right-click offers copy, insert-copied and delete; a copy
-carries the description and data, not just the label, and is copied again on
-insert so pasting twice yields two activities.
+A step worded as a question ("Is the data complete?") is a **decision**. Its
+"yes" is the next step; the step panel asks where "no" goes. That is kept as
+`no_to` in the step's `data`, and reaches the detailed diagram as a line
+labelled "No" (`edge_type = "branch"`). **Paste a list** reads one step per line,
+from text or from spreadsheet cells.
 
-Dragging moves activities between stages and reorders both. Dragging an
-activity **up into the header row** says "this is a stage, not a task", and the
-things that were steps of it become what happens during that stage; dragging a
-stage down onto a column is the reverse.
+**The process map is a pure drawing** (`utils/swimlaneLayout.ts`): one column per
+top-level step, one lane per role in order of first mention, and a last lane,
+"Who does this?", for steps nobody has been named for. Steps inside another
+are shown as "2 inside". Shapes drawn by hand are not on it, and it says so
+when there are any.
 
-The outline panel and the board render the same object and call the same
-setter, so "synced" is not a thing that has to be maintained — a rename in one
-*is* a rename in the other.
+**Undo** covers everything in the table. A deleted step comes back with its id,
+and so with its pain points and documentation.
+
+### Pain points
+
+Recorded on a step as problems (see *Problems have a severity and a frequency*).
+The score is severity times frequency, each from 1 to 4, and pain points are
+numbered worst first across the process. The same numbers appear on both maps.
+From 8 up they are marked in red.
+
+### Systems and roles
+
+One list of systems and one of roles for each organisation. They are the
+glossary's `systems` and `participants` terms, so everything already recorded
+against a step still counts; `aliases` and `lifecycle` were added to the term.
+
+- **Anyone can add one**, on the page or by typing it while mapping. A name
+  typed while mapping joins the list when the step is saved, and is marked
+  "Added while mapping" so that somebody can tidy it later.
+- **Other names find the same entry.** With "APO" listed under SAP APO, typing
+  or pasting "APO" records SAP APO.
+- **Renaming** changes every process that uses it. Editors only.
+- **Retired** entries are no longer offered; steps that use them keep them.
 
 ### What an outline save may not do
 
@@ -265,7 +304,8 @@ taken. Roadmap 06 (#26) replaces that with real auto-layout.
 
 ## Create Diagram
 
-One click turns the outline into a swimlane diagram. Everything the diagram
+The outline becomes a swimlane diagram the first time one is needed: on opening
+the detailed diagram, or on taking a version or an export. Everything the diagram
 needs is already implied by what the interview captured, so generation is a
 *reading* of the outline rather than a second authoring step:
 
@@ -296,7 +336,7 @@ the job on a diagram that already exists (`services/outline_sync.py`):
 | Remove a step | The line either side of it is joined up |
 | Change who does it, or its stage | It moves to that lane or column |
 | Move it inside another step | It leaves the main flow for that subprocess |
-| Reorder steps | Nothing, until *Regenerate diagram* |
+| Reorder steps | Nothing |
 
 Only the steps that changed move. The rest shift only when a lane band grows or
 shrinks around them, and a step always lands on a free row. Where the flow
@@ -306,16 +346,16 @@ branch would be a guess.
 This replaces the earlier one-directional stance, which copied Blueworks Live.
 In practice new steps did appear, unconnected and on top of others.
 
-**Regenerating** lays the diagram out again, discarding manual layout. It also
+`POST /api/maps/{id}/diagram` on a diagram that exists lays it out again,
+discarding manual layout. The app no longer has a button for it, because the
+process map always follows the table. It also
 rebuilds the flow in reading order, unless the flow has been shaped by hand: a
 gateway, an intermediate event, a labelled path or a drawn line. The outline
 cannot hold any of those, so that flow is kept (`services/flow.py`). Lines that
 Redworks wrote carry `edge_type = "flow"`; anything else was drawn or imported.
 
-`process_maps.diagram_generated_at` records when it last happened. The Discovery
-Map view reads it to decide whether its button says *Create diagram* or
-*Regenerate diagram*, and to explain the stance in place rather than leaving it
-to be discovered.
+`process_maps.diagram_generated_at` records when it last happened, and is null
+until there is a diagram.
 
 ### Auto-layout
 
@@ -891,13 +931,11 @@ get the same rendering with `?published=true`.
 
 ### View / Edit mode
 
-The blueprint header carries the toggle (`Blueprint.tsx`). Edit is the working
-copy; View is the published snapshot, rendered read-only — a plain outline, a
-non-editable diagram through the same node renderers, and the Documentation
-view with its editing affordances gone. Viewers have no toggle: View is all
-there is for them. The Versions panel (snapshot list: create, restore with
-confirm, publish/unpublish, delete-unless-published) and the History panel
-hang off the same header for editors.
+Editors work on the working copy, and **Share > See the published version**
+shows the published snapshot, read-only, as viewers see it. Viewers only have
+that one. The Versions panel (snapshot list: create, restore with confirm,
+publish/unpublish, delete-unless-published) and the History panel are under
+**More** for editors. Pain points are not part of the published maps.
 
 ### Revision history
 
@@ -1354,6 +1392,12 @@ never inlined in Python. Everything the API needs today is expressible through
 the ORM; `map_element_counts.sql` is the worked example and is executed by a
 test so it cannot silently rot.
 
+**Belonging to several.** `users.current_organization_id` is the one you are
+working in; without it, the earliest membership. The switcher in the top bar
+changes it and reloads the app, because everything on the screen belongs to the
+organisation being left. Accepting an invitation switches to the new one. Anyone
+with a verified address can start another organisation, and is its first admin.
+
 ## Frontend
 
 React 19 + TypeScript + Vite, Bootstrap via react-bootstrap, React Flow
@@ -1420,12 +1464,12 @@ saved, which makes the source unreadable. `frontend/src/utils/mermaidGenerator.t
 and `backend/app/services/mermaid.py` are deliberate mirrors, each with
 equivalent tests so a drift between them fails a build.
 
-## North Star: IBM Blueworks Live Parity
+## Origins: IBM Blueworks Live
 
-Redworks is explicitly modelled on IBM Blueworks Live, and the goal is
-eventual feature parity (decided 2026-08-02). The delivery roadmap lives as
-19 sequenced sub-issues of GitHub epic #1 (issues #21-#39), built from a
-sourced 98-feature survey of Blueworks Live:
+Redworks started as a match for IBM Blueworks Live, feature for feature. That
+goal was dropped on 2026-12-31: Blueworks Live is an inspiration, and the aim is
+the quickest and clearest way to map a process. The first version was built from
+19 sequenced sub-issues of GitHub epic #1 (issues #21-#39):
 
 1. **Foundation** (#21-#24) — real API + tests, wired persistent canvas,
    auth (httpOnly JWT + OAuth + recovery), organizations/roles/deployment

@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useState } from 'react';
 import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
 
 class FakeApiError extends Error {
@@ -28,8 +29,9 @@ const { newActivity, newMilestone } = await import('../utils/outline');
 const { trackSave } = await import('../utils/pendingSaves');
 
 /** Drives the hook from a few buttons, so tests exercise it the way a view does. */
-function Harness() {
-  const { outline, update, saveState, saveNow } = useDiscovery('map-1');
+function Harness({ published = false }: { published?: boolean }) {
+  const { outline, edit, undo, canUndo, savedIdOf, saveState, saveNow } = useDiscovery('map-1', published);
+  const [found, setFound] = useState('');
 
   return (
     <div>
@@ -49,25 +51,39 @@ function Harness() {
           const activity = newActivity('First');
           activity.local_id = 'a-local';
           milestone.activities = [activity];
-          update({ milestones: [milestone], unassigned: [] });
+          edit(() => ({ milestones: [milestone], unassigned: [] }));
         }}
       >
         capture
       </button>
       <button
         onClick={() =>
-          update({
-            milestones: outline.milestones.map((m) => ({
-              ...m,
-              activities: m.activities.map((a) => ({ ...a, label: `${a.label} edited` })),
-            })),
-            unassigned: outline.unassigned,
-          })
+          edit(
+            (current) => ({
+              milestones: current.milestones.map((m) => ({
+                ...m,
+                activities: m.activities.map((a) => ({
+                  ...a,
+                  label: `${a.label} edited`,
+                })),
+              })),
+              unassigned: current.unassigned,
+            }),
+            'typing'
+          )
         }
       >
         edit
       </button>
       <button onClick={() => void saveNow()}>save now</button>
+      <button disabled={!canUndo} onClick={undo}>
+        undo
+      </button>
+      <button onClick={() => void savedIdOf('a-local').then((id) => setFound(id ?? ''))}>
+        find id
+      </button>
+      <span data-testid="found">{found}</span>
+      <span data-testid="phases">{outline.milestones.length}</span>
     </div>
   );
 }
@@ -255,5 +271,77 @@ describe('saving the outline', () => {
     render(<Harness />);
 
     await waitFor(() => expect(getDiscovery).toHaveBeenCalled());
+  });
+});
+
+const SAVED = {
+  map_id: 'map-1',
+  version: 2,
+  milestones: [],
+  unassigned: [],
+  milestone_ids: { 'm-local': 'm-uuid' },
+  activity_ids: { 'a-local': 'a-uuid' },
+};
+
+describe('somewhere to start', () => {
+  it('opens an empty process with one phase and one step waiting', async () => {
+    await loaded();
+
+    await waitFor(() => expect(screen.getByTestId('phases').textContent).toBe('1'));
+    expect(screen.getByTestId('state').textContent).toBe('idle');
+  });
+
+  it('leaves an empty published version empty, and never edits it', async () => {
+    render(<Harness published />);
+    await waitFor(() => expect(getDiscovery).toHaveBeenCalledWith('map-1', true));
+
+    fireEvent.click(screen.getByText('capture'));
+
+    expect(screen.getByTestId('phases').textContent).toBe('0');
+  });
+});
+
+describe('undo', () => {
+  it('takes back a run of typing as one change', async () => {
+    saveDiscovery.mockResolvedValue(SAVED);
+    await loaded();
+    fireEvent.click(screen.getByText('capture'));
+    fireEvent.click(screen.getByText('edit'));
+    fireEvent.click(screen.getByText('edit'));
+    expect(screen.getByTestId('labels').textContent).toBe('First edited edited');
+
+    fireEvent.click(screen.getByText('undo'));
+
+    expect(screen.getByTestId('labels').textContent).toBe('First');
+  });
+
+  it('keeps the ids of steps saved since', async () => {
+    /** Without them the next save would store the same step a second time. */
+    saveDiscovery.mockResolvedValue(SAVED);
+    await loaded();
+    fireEvent.click(screen.getByText('capture'));
+    fireEvent.click(screen.getByText('edit'));
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_DEBOUNCE_MS);
+    });
+    await waitFor(() => expect(screen.getByTestId('ids').textContent).toBe('a-uuid'));
+
+    fireEvent.click(screen.getByText('undo'));
+
+    expect(screen.getByTestId('labels').textContent).toBe('First');
+    expect(screen.getByTestId('ids').textContent).toBe('a-uuid');
+  });
+});
+
+describe('the saved id of a step', () => {
+  it('saves a new step first, so it has one', async () => {
+    saveDiscovery.mockResolvedValue(SAVED);
+    await loaded();
+    fireEvent.click(screen.getByText('capture'));
+
+    fireEvent.click(screen.getByText('find id'));
+
+    await waitFor(() => expect(screen.getByTestId('found').textContent).toBe('a-uuid'));
+    expect(saveDiscovery).toHaveBeenCalledTimes(1);
   });
 });

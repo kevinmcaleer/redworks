@@ -1,15 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, mapsApi, type Discovery } from '../services/api';
+import { ApiError, mapsApi, type Discovery, type Problem } from '../services/api';
 import type { SaveState } from '../components/Toolbar';
-import { applyIds, EMPTY_OUTLINE, withLocalIds, type Outline } from '../utils/outline';
+import {
+  applyIds,
+  EMPTY_OUTLINE,
+  findActivity,
+  newActivity,
+  newMilestone,
+  withLocalIds,
+  type Outline,
+} from '../utils/outline';
 import { savesSettled, trackSave } from '../utils/pendingSaves';
 
 export const SAVE_DEBOUNCE_MS = 800;
+const UNDO_LIMIT = 50;
 
 interface UseDiscoveryResult {
   outline: Outline;
-  /** Replace the outline and schedule a save. One call per user gesture. */
-  update: (next: Outline) => void;
+  /**
+   * Change the outline and schedule a save. One call per user gesture.
+   *
+   * Edits in a row with the same `gesture` undo as one, so undoing a rename
+   * takes back the name rather than its last letter.
+   */
+  edit: (change: (current: Outline) => Outline, gesture?: string) => void;
+  undo: () => void;
+  canUndo: boolean;
+  /** Pain points by step id. They save on their own, outside the outline. */
+  problems: Record<string, Problem[]>;
+  setProblems: (stepId: string, problems: Problem[]) => void;
+  /** The diagram says more than the outline can. */
+  handDrawn: boolean;
+  /** The saved id of a step, saving first if it is too new to have one. */
+  savedIdOf: (localId: string) => Promise<string | null>;
   loading: boolean;
   loadError: string | null;
   saveState: SaveState;
@@ -22,6 +45,15 @@ function toOutline(discovery: Discovery): Outline {
   return withLocalIds(discovery.milestones, discovery.unassigned);
 }
 
+/** Somewhere to start typing. It is saved with the first thing typed. */
+function orBlankPage(outline: Outline): Outline {
+  if (outline.milestones.length > 0 || outline.unassigned.length > 0) return outline;
+  return {
+    milestones: [{ ...newMilestone(), activities: [newActivity()] }],
+    unassigned: [],
+  };
+}
+
 /**
  * Owns the discovery map's persistence: load, debounced save, 409 recovery.
  *
@@ -30,17 +62,34 @@ function toOutline(discovery: Discovery): Outline {
  * into one hook would mean a parameterised save path that neither view could
  * be read in isolation.
  *
- * `update` takes the whole outline rather than offering add/move/rename
- * operations. The editor rebuilds it from an immutable helper on every
- * keystroke, so a single setter keeps the state and the save payload trivially
- * the same thing.
+ * `edit` takes a function over the whole outline rather than offering
+ * add/move/rename operations. Those are the immutable helpers in
+ * `utils/outline`, so a single setter keeps the state and the save payload
+ * trivially the same thing.
+ *
+ * With `published`, it reads what viewers see and nothing can be edited.
  */
-export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
+export function useDiscovery(
+  mapId: string | undefined,
+  published = false
+): UseDiscoveryResult {
   const [outline, setOutline] = useState<Outline>(EMPTY_OUTLINE);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  const [problems, setAllProblems] = useState<Record<string, Problem[]>>({});
+  const [handDrawn, setHandDrawn] = useState(false);
+  const [history, setHistory] = useState<Outline[]>([]);
+
+  const gestureRef = useRef<string | undefined>(undefined);
+  // Every id the server has handed out, so a restored outline names the steps
+  // that were saved after it was put aside.
+  const assignedRef = useRef<{
+    milestones: Record<string, string>;
+    activities: Record<string, string>;
+  }>({ milestones: {}, activities: {} });
 
   const versionRef = useRef(1);
   const outlineRef = useRef<Outline>(EMPTY_OUTLINE);
@@ -59,8 +108,14 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
     try {
       // The view just left may still be saving its last edit.
       await savesSettled(mapId);
-      const discovery = await mapsApi.getDiscovery(mapId);
-      setOutline(toOutline(discovery));
+      const discovery = published
+        ? await mapsApi.getDiscovery(mapId, true)
+        : await mapsApi.getDiscovery(mapId);
+      const loaded = toOutline(discovery);
+      setOutline(published ? loaded : orBlankPage(loaded));
+      setAllProblems(discovery.problems ?? {});
+      setHandDrawn(discovery.hand_drawn ?? false);
+      setHistory([]);
       versionRef.current = discovery.version;
       conflictRef.current = false;
       setSaveState('idle');
@@ -70,7 +125,7 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
     } finally {
       setLoading(false);
     }
-  }, [mapId]);
+  }, [mapId, published]);
 
   useEffect(() => {
     void load();
@@ -97,9 +152,16 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
         // would be simpler, but it would undo any keystroke that arrived while
         // the request was in flight — which on a slow connection is exactly the
         // "my typing disappeared" bug.
-        setOutline((current) =>
-          applyIds(current, saved.milestone_ids, saved.activity_ids)
+        const assigned = assignedRef.current;
+        Object.assign(assigned.milestones, saved.milestone_ids);
+        Object.assign(assigned.activities, saved.activity_ids);
+        const named = applyIds(
+          outlineRef.current,
+          saved.milestone_ids,
+          saved.activity_ids
         );
+        outlineRef.current = named;
+        setOutline(named);
         versionRef.current = saved.version;
         setSaveState('saved');
       } catch (err) {
@@ -122,7 +184,7 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
     });
   }, [mapId]);
 
-  const update = useCallback(
+  const replace = useCallback(
     (next: Outline) => {
       setOutline(next);
       outlineRef.current = next;
@@ -141,12 +203,52 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
     [save]
   );
 
+  const edit = useCallback(
+    (change: (current: Outline) => Outline, gesture?: string) => {
+      const before = outlineRef.current;
+      const next = change(before);
+      if (next === before || published) return;
+
+      if (gesture === undefined || gesture !== gestureRef.current) {
+        setHistory((past) => [...past.slice(1 - UNDO_LIMIT), before]);
+      }
+      gestureRef.current = gesture;
+      replace(next);
+    },
+    [replace, published]
+  );
+
+  const undo = useCallback(() => {
+    const previous = history[history.length - 1];
+    if (!previous) return;
+    const { milestones, activities } = assignedRef.current;
+    setHistory(history.slice(0, -1));
+    gestureRef.current = undefined;
+    replace(applyIds(previous, milestones, activities));
+  }, [history, replace]);
+
+  const setProblems = useCallback((stepId: string, next: Problem[]) => {
+    setAllProblems((current) => ({ ...current, [stepId]: next }));
+  }, []);
+
   const saveNow = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
     if (conflictRef.current) return;
     await save();
   }, [save]);
+
+  const savedIdOf = useCallback(
+    async (localId: string) => {
+      const idNow = () => findActivity(outlineRef.current, localId)?.id ?? null;
+      if (!idNow()) {
+        await saveNow();
+        if (mapId) await savesSettled(mapId);
+      }
+      return idNow();
+    },
+    [saveNow, mapId]
+  );
 
   const reload = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -171,7 +273,13 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
 
   return {
     outline,
-    update,
+    edit,
+    undo,
+    canUndo: history.length > 0,
+    problems,
+    setProblems,
+    handDrawn,
+    savedIdOf,
     loading,
     loadError,
     saveState,

@@ -3,21 +3,26 @@
 A process mapping tool for the people who do the work, not for the people who
 own a modelling suite.
 
-Redworks is modelled on IBM Blueworks Live: capture a process as an outline in
-a workshop, turn it into a BPMN diagram with one click, then document, analyse,
-version and publish it. The outline and the diagram are two views of the same
-thing, so the workshop notes never drift from the picture.
+Type what happens, who does it and in which system, and two maps draw themselves
+as you type: a discovery map of what happens in each phase, and a swimlane
+process map of how. Then record what hurts, document it, version it and publish
+it. IBM Blueworks Live was the inspiration.
 
-One deliberate divergence from Blueworks: **Mermaid export**. A blueprint can
+**Mermaid export** means a process can
 leave as Mermaid source and live in a git repository next to the code it
 describes.
 
 ## What it does
 
-**Three views of one blueprint.** The *Discovery Map* is the outline you fill
-in during a workshop — milestones across the top, activities beneath them. The
-*Process Diagram* is that outline laid out as BPMN, generated rather than
-redrawn. *Documentation* is the same content as a readable document.
+**One table, two maps.** The capture table is filled in from the keyboard during
+an interview or a workshop. The *discovery map* and the *process map* are drawn
+from it, so neither has to be kept up to date. A detailed BPMN diagram and a
+readable document are there when they are needed.
+
+**One list of systems and roles for each organisation**, offered as you type and
+added to as you go, with every step that uses each one.
+
+**Pain points**, ranked by how bad and how often, and numbered on both maps.
 
 **A curated BPMN vocabulary** — five task types, three gateways and a limited
 event subset with boundary events. Most of BPMN is deliberately missing, on the
@@ -148,9 +153,8 @@ need their own infrastructure.
 
 ## Status
 
-Core Blueworks parity is done — all nineteen roadmap chunks are implemented,
-tested and merged. What was deliberately deferred, and why, is recorded in the
-post-parity backlog in [issue #1](https://github.com/kevinmcaleer/redworks/issues/1).
+The nineteen chunks of the first roadmap are implemented, tested and merged.
+What comes next is in [`design/todo.md`](design/todo.md).
 
 The bpmn-js and SQLite prototype this repository started as is preserved at the
 tag `prototype-bpmn-js`.
