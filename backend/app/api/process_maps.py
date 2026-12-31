@@ -29,12 +29,16 @@ from app.schemas import (
     ProcessMapUpdate,
     SubprocessCreate,
 )
+from app.schemas.overview import (
+    MapOverviewRead,
+)
 from app.services import canvas as canvas_service
 from app.services import discovery as discovery_service
 from app.services import generation as generation_service
 from app.services import hierarchy as hierarchy_service
 from app.services import mermaid as mermaid_service
 from app.services import numbering as numbering_service
+from app.services import overview as overview_service
 from app.services import published as published_service
 from app.services import revisions as revisions_service
 from app.services import snapshots as snapshots_service
@@ -122,6 +126,27 @@ async def list_maps(
             update={"tags": tag_names.get(process_map.id, [])}
         )
         for process_map in maps
+    ]
+
+
+@router.get("/overview", response_model=list[MapOverviewRead])
+async def list_overviews(
+    db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
+) -> list[MapOverviewRead]:
+    """Steps, systems and pain points per process, from the working versions.
+
+    Empty for a viewer, who only reads what is published.
+    """
+    from app.services import spaces as spaces_service
+
+    if membership.role == roles.VIEWER:
+        return []
+    maps = await spaces_service.visible_maps(db, membership, include_archived=True)
+    overviews = await overview_service.read(db, [row.id for row in maps])
+    return [
+        MapOverviewRead(map_id=map_id, **vars(overview))
+        for map_id, overview in overviews.items()
     ]
 
 

@@ -291,6 +291,7 @@ async def generate_diagram(db: AsyncSession, process_map: ProcessMap) -> datetim
     promote_parents(ordered)
     start, end = await _ensure_events(db, process_map.id, nodes)
     await _ensure_flow(db, process_map.id, nodes, ordered, start, end)
+    await flow_service.draw_branches(db, process_map.id, ordered)
 
     _, all_nodes, all_lanes = await _load(db, process_map.id)
     layout_service.apply_layout(all_nodes, milestones, all_lanes)

@@ -10,10 +10,12 @@ disagree about what "third" means.
 """
 import uuid
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
 
 from app.models import node_kinds
+from app.schemas.details import ProblemRead
 
 # A guard, not a design limit. Real processes nest two or three deep; anything
 # approaching this is a runaway client, and recursion has to stop somewhere
@@ -41,6 +43,8 @@ class DiscoveryActivity(BaseModel):
     # Who does the work. Captured in the outline because that is where it is
     # known, and read by Create Diagram to derive the swimlanes.
     participant: str | None = Field(default=None, max_length=255)
+    #: What it is done in. Left out of a save, a step keeps the systems it has.
+    systems: list[Annotated[str, Field(max_length=255)]] | None = None
     subtype: str = Field(default=node_kinds.NORMAL, max_length=50)
     linked_map_id: uuid.UUID | None = None
     data: dict = Field(default_factory=dict)
@@ -101,6 +105,11 @@ class DiscoveryRead(BaseModel):
     milestones: list[DiscoveryMilestone]
     unassigned: list[DiscoveryActivity]
     updated_at: datetime | None = None
+    #: The diagram has shapes or lines the outline cannot describe, so drawing
+    #: one from the outline would leave some of it out.
+    hand_drawn: bool = False
+    #: What goes wrong, by step id. Working version only.
+    problems: dict[uuid.UUID, list[ProblemRead]] = Field(default_factory=dict)
 
 
 class DiscoverySaveResult(DiscoveryRead):

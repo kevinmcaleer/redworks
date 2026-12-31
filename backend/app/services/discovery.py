@@ -22,7 +22,15 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Edge, ImprovementArea, Milestone, Node, ProcessMap, node_kinds
+from app.models import (
+    Edge,
+    ImprovementArea,
+    Milestone,
+    Node,
+    ProcessMap,
+    node_kinds,
+    properties,
+)
 from app.schemas.discovery import (
     DiscoveryActivity,
     DiscoveryMilestone,
@@ -30,7 +38,10 @@ from app.schemas.discovery import (
     DiscoverySave,
     DiscoverySaveResult,
 )
+from app.services import details as details_service
+from app.services import flow as flow_service
 from app.services import glossary as glossary_service
+from app.services import properties as properties_service
 from app.services.outline_sync import OutlineSync
 
 # Where a newly captured activity lands on the diagram. The discovery map has
@@ -60,16 +71,20 @@ async def _milestones(db: AsyncSession, map_id: uuid.UUID) -> list[Milestone]:
     return list(rows)
 
 
-def _to_activity(node: Node, by_parent: dict) -> DiscoveryActivity:
+def _to_activity(node: Node, by_parent: dict, systems: dict) -> DiscoveryActivity:
     return DiscoveryActivity(
         id=node.id,
         label=node.label or "",
         description=node.description,
         participant=node.participant,
+        systems=systems.get(node.id, []),
         subtype=node.subtype,
         linked_map_id=node.linked_map_id,
         data=node.data,
-        children=[_to_activity(child, by_parent) for child in by_parent.get(node.id, [])],
+        children=[
+            _to_activity(child, by_parent, systems)
+            for child in by_parent.get(node.id, [])
+        ],
     )
 
 
@@ -80,15 +95,36 @@ def _group_by_parent(nodes: list[Node]) -> dict:
     return grouped
 
 
+async def _systems(
+    db: AsyncSession, process_map: ProcessMap, node_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[str]]:
+    """The systems each step is done in, one query for the whole outline."""
+    answers = await properties_service.read_many(
+        db, [(properties.NODE, node_id) for node_id in node_ids],
+        process_map.organization_id,
+    )
+    return {
+        node_id: given.get(properties.SYSTEMS, [])
+        for (_, node_id), given in answers.items()
+    }
+
+
+async def _is_hand_drawn(db: AsyncSession, map_id: uuid.UUID) -> bool:
+    nodes = list(await db.scalars(select(Node).where(Node.map_id == map_id)))
+    edges = list(await db.scalars(select(Edge).where(Edge.map_id == map_id)))
+    return flow_service.is_hand_made(nodes, edges)
+
+
 async def load_discovery(db: AsyncSession, process_map: ProcessMap) -> DiscoveryRead:
     """Read the outline: milestones in order, each with its activity tree."""
     milestones = await _milestones(db, process_map.id)
     activities = await _activities(db, process_map.id)
     by_parent = _group_by_parent(activities)
+    systems = await _systems(db, process_map, [node.id for node in activities])
 
     def roots_in(milestone_id: uuid.UUID | None) -> list[DiscoveryActivity]:
         return [
-            _to_activity(node, by_parent)
+            _to_activity(node, by_parent, systems)
             for node in by_parent.get(None, [])
             if node.milestone_id == milestone_id
         ]
@@ -107,6 +143,8 @@ async def load_discovery(db: AsyncSession, process_map: ProcessMap) -> Discovery
         ],
         unassigned=roots_in(None),
         updated_at=process_map.updated_at,
+        hand_drawn=await _is_hand_drawn(db, process_map.id),
+        problems=await details_service.problems_by_step(db, process_map.id),
     )
 
 
@@ -129,33 +167,54 @@ class _Outline:
         self.kept_milestones: set[uuid.UUID] = set()
 
     def claim_node(self, node_id: uuid.UUID | None) -> Node | None:
-        """The stored node an id refers to, or None if it is new to us.
-
-        An id naming a node on another map is refused rather than ignored: it
-        is a client bug, and silently creating a duplicate would hide it.
-        """
-        if node_id is None:
-            return None
+        """The stored node an id refers to, or None if there is not one."""
         node = self.nodes.get(node_id)
-        if node is None:
-            raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_CONTENT,
-                f"Activity {node_id} is not on this map",
-            )
-        self.kept_nodes.add(node_id)
+        if node is not None:
+            self.kept_nodes.add(node_id)
         return node
 
     def claim_milestone(self, milestone_id: uuid.UUID | None) -> Milestone | None:
-        if milestone_id is None:
-            return None
         milestone = self.milestones.get(milestone_id)
-        if milestone is None:
+        if milestone is not None:
+            self.kept_milestones.add(milestone_id)
+        return milestone
+
+
+def _every_activity(payload: DiscoverySave) -> list[DiscoveryActivity]:
+    """The activities of a save at any depth."""
+
+    def walk(activities: list[DiscoveryActivity]):
+        for activity in activities:
+            yield activity
+            yield from walk(activity.children)
+
+    groups = [*(m.activities for m in payload.milestones), payload.unassigned]
+    return [activity for group in groups for activity in walk(group)]
+
+
+async def _refuse_foreign_ids(
+    db: AsyncSession, outline: _Outline, payload: DiscoverySave
+) -> None:
+    """An id may name something on this map, or something no longer anywhere.
+
+    The second is an undone delete, and it comes back under the id it had — so
+    the problems and answers recorded against it are its own again. An id on
+    another map is a client bug, and creating a duplicate would hide it.
+    """
+    activity_ids = {a.id for a in _every_activity(payload) if a.id}
+    milestone_ids = {m.id for m in payload.milestones if m.id}
+    for model, name, unknown in (
+        (Node, "Activity", activity_ids - outline.nodes.keys()),
+        (Milestone, "Milestone", milestone_ids - outline.milestones.keys()),
+    ):
+        if not unknown:
+            continue
+        foreign = await db.scalar(select(model.id).where(model.id.in_(unknown)).limit(1))
+        if foreign is not None:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT,
-                f"Milestone {milestone_id} is not on this map",
+                f"{name} {foreign} is not on this map",
             )
-        self.kept_milestones.add(milestone_id)
-        return milestone
 
 
 def _placement(milestone_index: int, row: int, depth: int) -> tuple[float, float]:
@@ -175,6 +234,7 @@ class _Writer:
         self.outline = outline
         self.row = 0
         self.activity_ids: dict[str, uuid.UUID] = {}
+        self.written: list[tuple[Node, list[str] | None]] = []
         # Where activities already sit. A new one is placed by its position in
         # the outline, but existing ones keep the coordinates they were given
         # when *they* were new — so inserting in the middle shifts every row
@@ -204,7 +264,7 @@ class _Writer:
             if node is None:
                 x, y = self._free_spot(milestone_index, depth)
                 node = Node(
-                    id=uuid.uuid4(),
+                    id=activity.id or uuid.uuid4(),
                     map_id=self.map_id,
                     kind=node_kinds.ACTIVITY,
                     subtype=activity.subtype,
@@ -226,6 +286,7 @@ class _Writer:
             node.parent_node_id = parent_id
             node.order_index = order_index
 
+            self.written.append((node, activity.systems))
             if activity.local_id is not None:
                 self.activity_ids[activity.local_id] = node.id
 
@@ -288,17 +349,34 @@ async def _delete_dropped(db: AsyncSession, outline: _Outline) -> None:
     await db.flush()
 
 
-def _spoken_participants(payload: DiscoverySave):
-    """Every participant the outline mentions, at any depth."""
+def _resolve_branches(writer: _Writer) -> None:
+    """Point every "if no, go to" at the id its step ended up with.
 
-    def walk(activities: list[DiscoveryActivity]):
-        for activity in activities:
-            yield activity.participant
-            yield from walk(activity.children)
+    A client names the step by its own handle, since the step may be as new as
+    the decision. One that names a step no longer here is forgotten.
+    """
+    on_map = {str(node.id) for node, _ in writer.written}
+    for node, _ in writer.written:
+        spoken = node.data.get(node_kinds.NO_TO)
+        if spoken is None:
+            continue
+        target = str(writer.activity_ids.get(spoken, spoken))
+        rest = {k: v for k, v in node.data.items() if k != node_kinds.NO_TO}
+        node.data = {**rest, node_kinds.NO_TO: target} if target in on_map else rest
 
-    for milestone in payload.milestones:
-        yield from walk(milestone.activities)
-    yield from walk(payload.unassigned)
+
+async def _write_systems(
+    db: AsyncSession, process_map: ProcessMap, writer: _Writer
+) -> None:
+    """Record the systems of the steps whose systems changed."""
+    stored = await _systems(db, process_map, [node.id for node, _ in writer.written])
+    for node, systems in writer.written:
+        if systems is None or systems == stored.get(node.id, []):
+            continue
+        await properties_service.write(
+            db, properties.NODE, node.id, {properties.SYSTEMS: systems},
+            process_map.organization_id,
+        )
 
 
 async def save_discovery(
@@ -317,13 +395,18 @@ async def save_discovery(
     outline = _Outline(
         await _activities(db, map_id), await _milestones(db, map_id)
     )
+    await _refuse_foreign_ids(db, outline, payload)
     writer = _Writer(db, map_id, outline)
     milestone_ids: dict[str, uuid.UUID] = {}
 
     for index, milestone_payload in enumerate(payload.milestones):
         milestone = outline.claim_milestone(milestone_payload.id)
         if milestone is None:
-            milestone = Milestone(id=uuid.uuid4(), map_id=map_id, name=milestone_payload.name)
+            milestone = Milestone(
+                id=milestone_payload.id or uuid.uuid4(),
+                map_id=map_id,
+                name=milestone_payload.name,
+            )
             db.add(milestone)
         milestone.name = milestone_payload.name
         milestone.color = milestone_payload.color
@@ -334,8 +417,10 @@ async def save_discovery(
         writer.write_tree(milestone_payload.activities, milestone.id, index)
 
     writer.write_tree(payload.unassigned, None, len(payload.milestones))
+    _resolve_branches(writer)
 
     await db.flush()
+    await _write_systems(db, process_map, writer)
     if sync is not None:
         await sync.close_gaps(_dropped_nodes(outline))
     await _delete_dropped(db, outline)
@@ -343,7 +428,7 @@ async def save_discovery(
         await sync.bring_in()
 
     await glossary_service.capture_participants(
-        db, process_map.organization_id, _spoken_participants(payload)
+        db, process_map.organization_id, (a.participant for a in _every_activity(payload))
     )
 
     process_map.version += 1
