@@ -1523,6 +1523,15 @@ saved, which makes the source unreadable. `frontend/src/utils/mermaidGenerator.t
 and `backend/app/services/mermaid.py` are deliberate mirrors, each with
 equivalent tests so a drift between them fails a build.
 
+### Power Tools switcher
+
+`AppSwitcher` sits before the wordmark and links to Kev's other tools. It shows
+the list bundled in `services/powerTools.ts` at once, and reads the shared list
+at `https://kevspowertools.com/apps.json` each time it opens, keeping the bundled
+one when that fails. The shared list lives in the kevspowertools.com repo
+(`site/apps.json`), so tools are added there. Only https addresses on Kev's own
+sites are accepted, and tools outside kevspowertools.com open in a new tab.
+
 ## Origins: IBM Blueworks Live
 
 Redworks started as a match for IBM Blueworks Live, feature for feature. That
