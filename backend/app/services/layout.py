@@ -108,6 +108,65 @@ def lane_row_y(lanes: list[Swimlane], lane_id: object, lane_height: float) -> fl
     return _lane_y(index, lane_height)
 
 
+def column_x_for(node: Node, milestones: list[Milestone]) -> float:
+    """The x of a step's milestone column, after the leading event column."""
+    order = _order_of(_sorted_milestones(milestones))
+    return _column_x(1 + order.get(node.milestone_id, len(order)))
+
+
+def _rows_in(lane_height: float) -> int:
+    """How many stacked activities a band of this height holds."""
+    return int((lane_height - LANE_HEIGHT) // STACK_SPACING) + 1
+
+
+def _overlaps(x: float, y: float, other: Node) -> bool:
+    width = other.width if other.width is not None else NODE_WIDTH
+    height = other.height if other.height is not None else NODE_HEIGHT
+    return (
+        x < other.position_x + width
+        and other.position_x < x + NODE_WIDTH
+        and y < other.position_y + height
+        and other.position_y < y + NODE_HEIGHT
+    )
+
+
+def free_row_y(
+    node: Node, others: list[Node], lanes: list[Swimlane], lane_height: float
+) -> float:
+    """The first row of the node's lane where it would cover nothing.
+
+    A crowded lane can be full of things the band does not grow for, such as a
+    gateway. Covering one of those is then preferred to covering a step.
+    """
+    first = lane_row_y(lanes, node.swimlane_id, lane_height)
+    rows = [first + row * STACK_SPACING for row in range(_rows_in(lane_height))]
+    in_the_way = [n for n in others if n.attached_to_node_id != node.id]
+    steps = [n for n in in_the_way if n.kind == node_kinds.ACTIVITY]
+
+    for obstacles in (in_the_way, steps):
+        for y in rows:
+            if not any(_overlaps(node.position_x, y, other) for other in obstacles):
+                return y
+    return first
+
+
+def overflows_lane(node: Node, lanes: list[Swimlane], lane_height: float) -> bool:
+    """Whether a step sits below the last row its own lane now has."""
+    if node.kind != node_kinds.ACTIVITY or node.pinned or node.swimlane_id is None:
+        return False
+    first = lane_row_y(lanes, node.swimlane_id, lane_height)
+    return node.position_y > first + (_rows_in(lane_height) - 1) * STACK_SPACING
+
+
+def resize_lanes(nodes: list[Node], before: float, after: float) -> None:
+    """Keep everything in its band when all the bands change height."""
+    if before == after:
+        return
+    for node in nodes:
+        if not node.pinned:
+            node.position_y += (node.position_y // before) * (after - before)
+
+
 def _sorted_milestones(milestones: list[Milestone]) -> list[Milestone]:
     return sorted(milestones, key=lambda m: (m.order_index, m.created_at, m.id))
 

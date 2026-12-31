@@ -285,14 +285,32 @@ captured; recreating them would throw that away to save a join. Lanes are
 matched by name, so one the user reordered by hand is not renumbered, and one
 they made and filled is not generation's to delete.
 
-### Sync is one-directional
+### The outline keeps the diagram current
 
-**Editing the discovery map after generating does not change the diagram.**
-Running Create Diagram again is how you pull changes through, and it is a
-deliberate act because it discards manual layout. This matches Blueworks Live's
-verified behaviour, and it is the only stance that lets the diagram be a thing
-you own: a process you have arranged, pinned and annotated is not something an
-edit three screens away should quietly rewrite.
+The outline and the diagram share their steps, so saving the outline finishes
+the job on a diagram that already exists (`services/outline_sync.py`):
+
+| In the outline | On the diagram |
+|---|---|
+| Add a step | It joins the flow beside its neighbours, in its participant's lane |
+| Remove a step | The line either side of it is joined up |
+| Change who does it, or its stage | It moves to that lane or column |
+| Move it inside another step | It leaves the main flow for that subprocess |
+| Reorder steps | Nothing, until *Regenerate diagram* |
+
+Only the steps that changed move. The rest shift only when a lane band grows or
+shrinks around them, and a step always lands on a free row. Where the flow
+branches on both sides of a new step it is left unconnected, because choosing a
+branch would be a guess.
+
+This replaces the earlier one-directional stance, which copied Blueworks Live.
+In practice new steps did appear, unconnected and on top of others.
+
+**Regenerating** lays the diagram out again, discarding manual layout. It also
+rebuilds the flow in reading order, unless the flow has been shaped by hand: a
+gateway, an intermediate event, a labelled path or a drawn line. The outline
+cannot hold any of those, so that flow is kept (`services/flow.py`). Lines that
+Redworks wrote carry `edge_type = "flow"`; anything else was drawn or imported.
 
 `process_maps.diagram_generated_at` records when it last happened. The Discovery
 Map view reads it to decide whether its button says *Create diagram* or
@@ -1434,8 +1452,8 @@ Architectural decisions locked by the roadmap:
   with an explicit remapping; later chunks extend data, never restructure.
 - **Snapshots (#32):** payloads carry a `schema_version` so later chunks can
   extend them without stranding old snapshots.
-- **Diagram sync stance:** discovery-map edits after Create Diagram do NOT
-  auto-propagate — this matches verified Blueworks behaviour.
+- **Diagram sync stance:** revised. Outline edits reach an existing diagram;
+  see *The outline keeps the diagram current*.
 
 ## Notes
 

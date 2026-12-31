@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/useAuth';
 import { generateDiscoveryMermaid } from '../utils/mermaidGenerator';
 import type { SaveState } from '../components/Toolbar';
 import '../styles/discovery.css';
+import { savesSettled } from '../utils/pendingSaves';
 
 function SaveIndicator({ state, message }: { state: SaveState; message?: string | null }) {
   switch (state) {
@@ -81,6 +82,7 @@ function DiscoveryView({
       // Saved first: generation reads the outline from the database, so
       // anything still sitting in the debounce would not be in the diagram.
       await saveNow();
+      await savesSettled(mapId);
       await mapsApi.createDiagram(mapId);
       onDiagramCreated?.();
     } catch (err) {
@@ -134,7 +136,7 @@ function DiscoveryView({
                 disabled={generating}
                 title={
                   diagramGeneratedAt
-                    ? 'Rebuild the diagram from this outline, discarding manual layout'
+                    ? 'Lay the diagram out again from this outline, discarding manual layout'
                     : 'Turn this outline into a process diagram'
                 }
               >
@@ -170,9 +172,9 @@ function DiscoveryView({
 
       {diagramGeneratedAt && (
         <Alert variant="light" className="m-0 rounded-0 py-2 small border-bottom mb-0">
-          A diagram was generated from this outline. Later edits here do not change
-          it — use <strong>Regenerate diagram</strong> to pull them through, which
-          discards any manual layout.
+          Steps you add, rename or remove here also change on the diagram.{' '}
+          <strong>Regenerate diagram</strong> tidies the layout and follows this order,
+          but keeps the flow as it is if you have added decisions or drawn lines.
         </Alert>
       )}
 

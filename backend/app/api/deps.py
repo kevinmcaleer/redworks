@@ -90,7 +90,7 @@ async def get_verified_user(user: User = Depends(get_current_user)) -> User:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             "Confirm your email address before making changes. "
-            "Request a new link from your account page.",
+            "Use Resend link at the top of the page if you need a new one.",
         )
     return user
 

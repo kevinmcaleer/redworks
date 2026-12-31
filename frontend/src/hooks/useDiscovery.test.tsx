@@ -25,6 +25,7 @@ vi.mock('../services/api', () => ({
 
 const { useDiscovery, SAVE_DEBOUNCE_MS } = await import('./useDiscovery');
 const { newActivity, newMilestone } = await import('../utils/outline');
+const { trackSave } = await import('../utils/pendingSaves');
 
 /** Drives the hook from a few buttons, so tests exercise it the way a view does. */
 function Harness() {
@@ -143,7 +144,7 @@ describe('saving the outline', () => {
      * was sent, and anything typed in between would vanish.
      */
     let release: (value: unknown) => void = () => {};
-    saveDiscovery.mockImplementation(
+    saveDiscovery.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           release = resolve;
@@ -217,6 +218,35 @@ describe('saving the outline', () => {
     unmount();
 
     await waitFor(() => expect(saveDiscovery).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not save again on leaving when everything is saved', async () => {
+    saveDiscovery.mockResolvedValue({ version: 2, milestone_ids: {}, activity_ids: {} });
+    await loaded();
+    fireEvent.click(screen.getByText('capture'));
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_DEBOUNCE_MS);
+    });
+    await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('saved'));
+    expect(saveDiscovery).toHaveBeenCalledTimes(1);
+
+    cleanup();
+
+    expect(saveDiscovery).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the other view to finish saving before it loads', async () => {
+    let finish!: () => void;
+    void trackSave('map-1', () => new Promise<void>((done) => (finish = done)));
+
+    render(<Harness />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+    expect(getDiscovery).not.toHaveBeenCalled();
+
+    finish();
+    await waitFor(() => expect(getDiscovery).toHaveBeenCalled());
   });
 
   it('reports a load failure', async () => {

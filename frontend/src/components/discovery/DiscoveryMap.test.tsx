@@ -1,9 +1,15 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import { useState } from 'react';
 import DiscoveryMap from './DiscoveryMap';
-import { EMPTY_OUTLINE, type Outline } from '../../utils/outline';
+import {
+  addFirstActivity,
+  addMilestone,
+  EMPTY_OUTLINE,
+  renameActivity,
+  type Outline,
+} from '../../utils/outline';
 
 vi.mock('../../styles/discovery.css', () => ({}));
 
@@ -38,6 +44,12 @@ function Harness({
       onOpenLinked={onOpenLinked}
     />
   );
+}
+
+function buildOne(): Outline {
+  const { outline, milestone } = addMilestone(EMPTY_OUTLINE);
+  const { outline: next, activity } = addFirstActivity(outline, milestone.local_id);
+  return renameActivity(next, activity.local_id, 'Take the order');
 }
 
 function milestoneInputs(): HTMLInputElement[] {
@@ -178,6 +190,16 @@ describe('capturing keyboard-only', () => {
     typeIntoFocused('Second');
 
     expect(milestoneInputs().map((i) => i.value)).toEqual(['First', 'Second']);
+  });
+
+  it('leaves the caret in "Who does it?" when that is what was clicked', () => {
+    const seed = buildOne();
+    render(<Harness initial={seed} />);
+    const who = screen.getByLabelText('Participant for Take the order');
+
+    act(() => who.focus());
+
+    expect(document.activeElement).toBe(who);
   });
 
   it('Tab into a stage that already has activities focuses the first one', () => {

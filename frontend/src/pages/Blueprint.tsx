@@ -204,13 +204,17 @@ function Blueprint() {
   const error = loaded?.error ?? null;
   const active: MapView = isView(view) ? view : 'discovery';
 
-  const refresh = () => {
-    setReloadKey((key) => key + 1);
+  const refreshMap = () => {
     if (!mapId) return;
     mapsApi
       .get(mapId)
       .then((fresh) => setLoaded({ mapId, map: fresh, error: null }))
       .catch(() => undefined);
+  };
+
+  const refresh = () => {
+    setReloadKey((key) => key + 1);
+    refreshMap();
   };
 
   if (loading) {
@@ -489,9 +493,11 @@ function Blueprint() {
                 <DiscoveryView
                   mapId={mapId}
                   diagramGeneratedAt={map?.diagram_generated_at ?? null}
-                  onDiagramCreated={() =>
-                    navigate(`/maps/${mapId}/diagram${location.search}`)
-                  }
+                  onDiagramCreated={() => {
+                    // So the outline knows it has a diagram when you return.
+                    refreshMap();
+                    navigate(`/maps/${mapId}/diagram${location.search}`);
+                  }}
                   onOpenLinked={(linked) =>
                     mapId && navigate(drillPath(trail, mapId, linked, 'discovery'))
                   }

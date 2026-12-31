@@ -83,6 +83,18 @@
       behind the Cloudflare Tunnel
 - [ ] First public deployment: tunnel, Resend domain and `.env` on the node
 
+## First ten minutes (2026-12-31)
+
+Found by mapping a small process as a new user.
+
+- [x] "Who does it?" keeps the caret on the first click
+- [x] Saving a step's details no longer moves it onto another step
+- [x] Steps added in the outline join the diagram, connected and in a free row
+- [x] Regenerate diagram keeps decisions and hand-drawn lines
+- [x] Right-click menus stay inside the window
+- [x] A refused "New blueprint" says why inside the dialog
+- [x] Switching views no longer reports a conflict with yourself
+
 ## Code review fixes (2026-08-02)
 
 Full findings tracked as GitHub issues #2-#20, indexed by epic #1.

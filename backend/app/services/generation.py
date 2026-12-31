@@ -16,16 +16,17 @@ step:
 * **Columns** are the milestones, unchanged.
 
 Regeneration is deliberately destructive of the *generated* parts only: it
-rewrites flow edges and the start/end pair, and leaves the activities alone.
+rewrites the flow it generated and the start/end pair, and leaves the activities
+alone. A flow someone has shaped by hand — a decision, a labelled path, a drawn
+line — is kept, because the outline has no way to say it again.
 Activities carry their descriptions, their participants and anything else the
 outline captured, and rebuilding them from scratch would throw that away to
 save a join.
 
-**Sync is one-directional.** Editing the discovery map after generating does
-not silently rewrite the diagram; the diagram is a thing you then own. Running
-Create Diagram again is how you pull changes through, and it is a deliberate
-act because it discards manual layout. This matches Blueworks Live's behaviour
-and is stated in design/epic.md.
+**The outline keeps the diagram current, not the other way round.** Steps
+added, removed, or given to someone else in the outline are carried across when
+it is saved (see ``services/outline_sync.py``). Running Create Diagram again
+puts the layout and the reading order back to what the outline says.
 """
 import uuid
 from datetime import datetime
@@ -34,6 +35,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Edge, Milestone, Node, ProcessMap, Swimlane, node_kinds
+from app.services import flow as flow_service
 from app.services import layout as layout_service
 from app.services.security import now
 
@@ -65,7 +67,7 @@ async def _load(db: AsyncSession, map_id: uuid.UUID):
     return milestones, nodes, lanes
 
 
-def _flow_order(activities: list[Node], milestones: list[Milestone]) -> list[Node]:
+def flow_order(activities: list[Node], milestones: list[Milestone]) -> list[Node]:
     """The order the outline reads in: milestone by milestone, parents first.
 
     A child is a step of its parent, so it comes directly after it — the same
@@ -104,7 +106,7 @@ def _flow_order(activities: list[Node], milestones: list[Milestone]) -> list[Nod
     return ordered
 
 
-def _participant_of(node: Node) -> str:
+def participant_of(node: Node) -> str:
     return (node.participant or "").strip() or UNASSIGNED_LANE
 
 
@@ -121,7 +123,7 @@ async def _ensure_lanes(
 
     wanted: list[str] = []
     for node in activities:
-        name = _participant_of(node)
+        name = participant_of(node)
         if name not in wanted:
             wanted.append(name)
 
@@ -191,9 +193,7 @@ async def _rebuild_flow(
     level above runs straight past it. Chaining them into the main flow would
     mean collapsing a subprocess broke the line through the diagram.
 
-    Only edges this service generated are replaced. There is no other kind yet
-    — Roadmap 08 adds hand-drawn connections — so this deletes all of them,
-    which is honest now and will need a marker then.
+    Only for a flow the outline can describe in full; see ``_ensure_flow``.
     """
     await db.execute(delete(Edge).where(Edge.map_id == map_id))
     await db.flush()
@@ -212,7 +212,37 @@ async def _rebuild_flow(
     await db.flush()
 
 
-def _nested_chains(activities: list[Node]) -> list[list[Node]]:
+async def _ensure_flow(
+    db: AsyncSession,
+    map_id: uuid.UUID,
+    nodes: list[Node],
+    ordered: list[Node],
+    start: Node,
+    end: Node,
+) -> None:
+    """Rebuild a flow the outline describes, or keep one shaped by hand.
+
+    The outline is a list, so it cannot hold a decision. Rebuilding a branched
+    flow from it would delete every line of the branch; such a flow is kept,
+    and only steps with no line at all are brought into it.
+    """
+    # The main flow runs through the top level only; nested steps run in their
+    # own chain inside the subprocess they belong to.
+    top_level = [n for n in ordered if n.parent_node_id is None]
+    nested = nested_chains(ordered)
+
+    flow = await flow_service.Flow.load(db, map_id)
+    if not flow_service.is_hand_made(nodes, flow.edges):
+        await _rebuild_flow(db, map_id, [[start, *top_level, end], *nested])
+        return
+
+    flow_service.join_new_steps(
+        flow, [top_level, *nested], start, {n.id for n in ordered}
+    )
+    await db.flush()
+
+
+def nested_chains(activities: list[Node]) -> list[list[Node]]:
     """One chain per parent, through the steps nested under it.
 
     Outline nesting *is* subprocess structure: pressing Tab on a step says it
@@ -231,7 +261,7 @@ def _nested_chains(activities: list[Node]) -> list[list[Node]]:
     return chains
 
 
-def _promote_parents(activities: list[Node]) -> None:
+def promote_parents(activities: list[Node]) -> None:
     """An activity with steps inside it is a subprocess, and is drawn as one.
 
     Only a plain task is promoted. Someone who said a step is a User task and
@@ -253,21 +283,14 @@ async def generate_diagram(db: AsyncSession, process_map: ProcessMap) -> datetim
     milestones, nodes, lanes = await _load(db, process_map.id)
     activities = [n for n in nodes if n.kind == node_kinds.ACTIVITY]
 
-    ordered = _flow_order(activities, milestones)
+    ordered = flow_order(activities, milestones)
     lane_by_name = await _ensure_lanes(db, process_map.id, ordered, lanes)
     for node in ordered:
-        node.swimlane_id = lane_by_name[_participant_of(node)].id
+        node.swimlane_id = lane_by_name[participant_of(node)].id
 
-    _promote_parents(ordered)
+    promote_parents(ordered)
     start, end = await _ensure_events(db, process_map.id, nodes)
-    # The main flow runs through the top level only; nested steps run in their
-    # own chain inside the subprocess they belong to.
-    top_level = [n for n in ordered if n.parent_node_id is None]
-    await _rebuild_flow(
-        db,
-        process_map.id,
-        [[start, *top_level, end], *_nested_chains(ordered)],
-    )
+    await _ensure_flow(db, process_map.id, nodes, ordered, start, end)
 
     _, all_nodes, all_lanes = await _load(db, process_map.id)
     layout_service.apply_layout(all_nodes, milestones, all_lanes)
