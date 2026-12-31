@@ -4,12 +4,26 @@
 # Given a hostname, Caddy obtains and renews a Let's Encrypt certificate on
 # its own — which is most of why it is here rather than nginx.
 
+{
+	servers {
+		# Behind the tunnel every request comes from the cloudflared container,
+		# so its address says nothing about the visitor. Cloudflare names them in
+		# Cf-Connecting-Ip, which is believed only from a private address: a
+		# client connecting from the internet cannot set its own.
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip
+	}
+}
+
 {$SITE_ADDRESS} {
 	encode gzip
 
 	# The API first: a more specific matcher than the catch-all below.
 	handle /api/* {
-		reverse_proxy backend:8000
+		reverse_proxy backend:8000 {
+			# The sign-up and password-reset limits count by this address.
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	# Everything else is the single-page app.

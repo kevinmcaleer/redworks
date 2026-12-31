@@ -1,7 +1,6 @@
 # Redworks — the whole stack.
 #
 #   docker compose up -d --build
-#   docker compose exec backend alembic upgrade head
 #
 # Then open http://localhost:8080 (app) and http://localhost:8025 (Mailpit).
 #
@@ -10,7 +9,8 @@
 # the API from a different host would need CORS exceptions and looser cookie
 # settings for no benefit.
 #
-# For TLS on a real hostname, see design/deployment_tasks.md.
+# This builds from source, for development. A node runs the images CI publishes,
+# by adding docker-compose.prod.yml — see design/deployment_tasks.md.
 
 name: redworks
 
@@ -39,13 +39,13 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: 1
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
     ports:
-      # Exposed so the inbox is reachable from the host. In production this
-      # is replaced by real SMTP credentials and the service removed.
+      # Reachable from this machine only: the inbox holds password-reset links
+      # and has no login. docker-compose.prod.yml leaves the service out.
       #
       # A Homebrew-installed Mailpit already owns 8025, and the two are
       # alternatives rather than companions: stop that one
       # (`brew services stop mailpit`) or set MAILPIT_PORT to something free.
-      - "${MAILPIT_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
     restart: unless-stopped
 
   backend:
@@ -68,6 +68,8 @@ services:
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-Redworks <no-reply@redworks.local>}
       REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-true}
       OAUTH_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_CLIENT_ID:-}

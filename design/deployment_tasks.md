@@ -68,14 +68,14 @@ loop.
 
 ## 4. Migrations
 
-Deliberately **not** run automatically on container start: an image that
-migrates on boot races itself the moment it is scaled past one replica.
+Run automatically: `backend/docker-entrypoint.sh` applies `alembic upgrade head`
+before the server starts, on the first start and after every update. If a
+migration fails the server does not start, and the reason is in
+`docker compose logs backend`.
 
-```bash
-docker compose exec backend alembic upgrade head
-```
+This assumes one backend replica. Two starting together would race.
 
-This creates all sixteen tables and seeds the placeholder organization and
+The first start creates the tables and seeds the placeholder organization and
 system user. **The first person to register claims that placeholder** —
 inheriting anything created before authentication existed, becoming an
 administrator of the seeded organization, and deleting the system user. So
@@ -101,14 +101,17 @@ Any transactional provider works (Resend, Postmark, Mailgun, SES, Brevo):
 
 ```bash
 SMTP_HOST=smtp.resend.com
+SMTP_PORT=587
 SMTP_USER=resend
 SMTP_PASSWORD=re_your_api_key
-SMTP_FROM=Redworks <no-reply@yourdomain.com>
+SMTP_FROM="Redworks <no-reply@yourdomain.com>"
 SMTP_USE_TLS=true
 ```
 
-Then remove the `mailpit` service from `docker-compose.yml`, or leave it —
-it is only used when `SMTP_HOST` points at it.
+Keep the quotes around `SMTP_FROM`: `backup.sh` reads `.env` as shell, where a
+bare `<` is a redirect.
+
+`docker-compose.prod.yml` leaves Mailpit out and refuses to start without these.
 
 **Not verified here:** delivery to real inboxes. Add the provider's SPF and
 DKIM DNS records or mail will send and land in spam.
@@ -169,8 +172,9 @@ people get wrong here, because §7 says the opposite.
    without the flag would travel in the clear on any http request that slipped
    through.
 
-4. Bring it up with the profile — without `--profile tunnel`, `cloudflared`
-   does not start and everything else behaves as before:
+4. Bring it up. On a node running the published images, follow "Automatic
+   deploys" below, which starts the tunnel with everything else. When building
+   from source, name the profile, or `cloudflared` does not start:
 
    ```bash
    docker compose --profile tunnel up -d
@@ -182,13 +186,12 @@ people get wrong here, because §7 says the opposite.
    always `proxy:80` mistyped, or pointed at `backend:8000`, which serves the
    API but not the app.
 
-Once the tunnel is the only way in, nothing needs to reach the proxy's host
-ports. Bind them to loopback so they are reachable for debugging but not from
-the network:
+`docker-compose.prod.yml` binds the proxy's host port to loopback, so it is
+reachable for debugging on the node but not from the network.
 
-```bash
-HTTP_PORT=127.0.0.1:8080
-```
+Visitors' addresses come from Cloudflare's `Cf-Connecting-Ip` header, which
+Caddy passes on as `X-Forwarded-For`. Without it every visitor would appear to
+be the `cloudflared` container and share one sign-up and password-reset limit.
 
 A bad token fails loudly rather than quietly: empty gives *"requires the ID or
 name of the tunnel"* and a wrong one *"Provided Tunnel token is not valid"*,
@@ -290,18 +293,94 @@ Run the dry run first: it says how much would go, which is how you find out
 whether the answer is "three files" or "everything" before it happens. Monthly
 is plenty.
 
-## 10. Upgrades
+## 10. Automatic deploys
+
+```
+merge to main -> ci.yml: tests pass, then images are built and pushed
+              -> ghcr.io/kevinmcaleer/redworks-{backend,frontend}:main
+              -> the node's Watchtower pulls them and restarts both containers
+              -> the backend applies its migrations as it starts
+```
+
+This uses the one Watchtower each node already runs (ClusteredPi
+`stacks/watchtower`). Only containers labelled
+`com.centurylinklabs.watchtower.enable=true` are updated: `backend` and
+`frontend`, never the database, Caddy or `cloudflared`.
+
+### First time, on the node
+
+1. **Wait for the first images.** They appear under GitHub > Packages after the
+   first merge to main that includes the `Container images` job.
+
+2. **Have Watchtower running and logged in to GHCR**, as described in the
+   ClusteredPi `stacks/watchtower` README. The login is only needed while the
+   packages are private.
+
+3. **Write `.env`** beside the compose files. This is the whole of it:
+
+   ```bash
+   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+
+   PUBLIC_URL=https://redworks.example.com
+   DATABASE_PASSWORD=…
+   SECRET_KEY=…
+   TUNNEL_TOKEN=eyJ…
+
+   SMTP_HOST=smtp.resend.com
+   SMTP_USER=resend
+   SMTP_PASSWORD=re_…
+   SMTP_FROM="Redworks <no-reply@example.com>"
+   ```
+
+   `COMPOSE_FILE` makes every command below, and the backup scripts, use the
+   production file. Compose must be 2.24.4 or newer (`docker compose version`).
+
+4. **Start it**, then register your own account first (§5):
+
+   ```bash
+   docker compose pull
+   docker compose up -d
+   ```
+
+5. **Schedule the backup in §9.** Migrations now run unattended, so last
+   night's dump is what you would go back to.
+
+### What still needs a visit to the node
+
+Watchtower replaces images, nothing else. A change to a compose file, the
+Caddyfile or `.env` needs:
+
+```bash
+git pull
+docker compose up -d
+docker compose restart proxy     # only if the Caddyfile changed
+```
+
+### Rolling back
+
+Set `REDWORKS_TAG=sha-<commit>` in `.env` and run `docker compose up -d`. That
+pins both images, and Watchtower leaves them alone. Remove it to follow main.
+
+**If a migration ran since that commit, undo it before pinning**, while the newer
+backend is still running. An older image does not know the newer revision and
+will refuse to start:
+
+```bash
+docker compose exec backend alembic downgrade <revision the old commit ends on>
+```
+
+### Building from source instead
+
+Without `COMPOSE_FILE` set, the node builds its own images:
 
 ```bash
 git pull
 docker compose up -d --build
-docker compose exec backend alembic upgrade head
 ```
 
-Take a backup first when the release includes a migration. Every migration so
-far has a tested `downgrade`, but restoring a dump is the faster way back.
+## 11. Release notes for upgrades
 
-No release so far needs a step beyond those three, but a few are worth knowing
+No release so far needs a manual step, but a few are worth knowing
 about. Roadmap 16 adds a WebSocket at `/api/ws`: Caddy's `reverse_proxy`
 passes WebSocket upgrades through without configuration, but the realtime hub
 is in-process — run one backend replica, or put Redis pub/sub behind the Hub

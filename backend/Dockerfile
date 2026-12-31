@@ -10,11 +10,12 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
-# Dependencies are installed from the manifest alone so this layer is cached
-# across source edits — the common case when iterating.
-COPY pyproject.toml ./
-RUN uv venv /opt/venv && \
-    VIRTUAL_ENV=/opt/venv uv pip install --no-cache -r pyproject.toml
+# Dependencies are installed from the lockfile alone so this layer is cached
+# across source edits — the common case when iterating. `--locked` installs the
+# versions CI tested, which matters once merges deploy themselves.
+COPY pyproject.toml uv.lock ./
+RUN UV_PROJECT_ENVIRONMENT=/opt/venv \
+    uv sync --locked --no-dev --no-install-project --no-cache
 
 
 FROM python:3.13-slim AS runtime
@@ -42,15 +43,19 @@ ENV PATH="/opt/venv/bin:$PATH" \
 COPY --chown=redworks:redworks alembic.ini ./
 COPY --chown=redworks:redworks alembic ./alembic
 COPY --chown=redworks:redworks app ./app
+COPY --chown=redworks:redworks docker-entrypoint.sh ./
 
 USER redworks
 EXPOSE 8000
 
 # Hits the app's own health endpoint, so the container is only "healthy" once
-# FastAPI is actually serving — not merely once the process exists.
-HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+# FastAPI is actually serving — not merely once the process exists. The start
+# period leaves room for migrations, which run first; a quick start still
+# reports healthy at the first successful check.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=3 \
     CMD curl -fsS http://localhost:8000/health || exit 1
 
-# Migrations are run by the compose entrypoint, not baked in here: an image
-# that migrates on start would race itself when scaled past one replica.
+# Applies migrations, then runs the command below. Assumes one backend replica,
+# as the realtime hub already does: two starting together would race.
+ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

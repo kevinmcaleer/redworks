@@ -77,6 +77,11 @@
       agree, and the frontend suite on Node 22, on every push and PR
 - [x] Document deployment steps in deployment_tasks.md (issue #19)
 - [x] Production environment configuration (docker compose, Caddy TLS, backups)
+- [x] Automatic deploys: CI publishes images to GHCR, Watchtower updates the node,
+      the backend migrates on start (docker-compose.prod.yml)
+- [x] Pass SMTP credentials to the backend, and count sign-up limits per visitor
+      behind the Cloudflare Tunnel
+- [ ] First public deployment: tunnel, Resend domain and `.env` on the node
 
 ## Code review fixes (2026-08-02)
 

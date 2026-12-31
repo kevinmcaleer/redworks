@@ -50,8 +50,7 @@ Everything is containerised. You need Docker, and a `.env`.
 cp .env.example .env
 # DATABASE_PASSWORD and SECRET_KEY have no defaults — set them or nothing starts.
 
-docker compose up -d --build
-docker compose exec backend alembic upgrade head
+docker compose up -d --build        # migrations run as the backend starts
 ```
 
 The app is then at <http://localhost:8080>, and Mailpit — a catch-all inbox
@@ -65,11 +64,9 @@ serving the API from another host would mean CORS exceptions and looser cookie
 settings for no benefit.
 
 To publish it without opening a port — useful behind CGNAT or on a home
-connection — a Cloudflare Tunnel is wired in behind a compose profile:
-
-```sh
-docker compose --profile tunnel up -d
-```
+connection — a Cloudflare Tunnel is wired in. A production node runs the images CI publishes,
+and Watchtower updates them after each merge to main; `docker-compose.prod.yml`
+sets both up.
 
 For that, TLS, real SMTP, OAuth, backups and upgrades, see
 [`design/deployment_tasks.md`](design/deployment_tasks.md).
