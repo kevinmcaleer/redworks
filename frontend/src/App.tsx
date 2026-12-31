@@ -18,6 +18,7 @@ import Library from './pages/Library';
 import Search from './pages/Search';
 import ActivityStream from './pages/ActivityStream';
 import NotFound from './pages/NotFound';
+import AppNotice from './pwa/AppNotice';
 
 function App() {
   return (
@@ -58,6 +59,7 @@ function App() {
               session first. */}
           <Route path="*" element={<NotFound />} />
         </Routes>
+        <AppNotice />
       </AuthProvider>
     </BrowserRouter>
   );

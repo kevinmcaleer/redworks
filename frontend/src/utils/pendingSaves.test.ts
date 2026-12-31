@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { savesSettled, SETTLE_LIMIT_MS, trackSave } from './pendingSaves';
+import { everySaveSettled, savesSettled, SETTLE_LIMIT_MS, trackSave } from './pendingSaves';
 
 function deferred() {
   let resolve!: () => void;
@@ -51,6 +51,25 @@ describe('pendingSaves', () => {
     const failed = trackSave('m', () => Promise.reject(new Error('no')));
     await savesSettled('m');
     await expect(failed).rejects.toThrow('no');
+  });
+
+  it('waits out the pause after a keystroke, then for every blueprint', async () => {
+    vi.useFakeTimers();
+    const save = deferred();
+    let settled = false;
+    void everySaveSettled().then(() => {
+      settled = true;
+    });
+    // The save starts only after the wait began, as a debounced one does.
+    await vi.advanceTimersByTimeAsync(800);
+    void trackSave('typing', () => save.promise);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(settled).toBe(false);
+
+    save.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(true);
+    vi.useRealTimers();
   });
 
   it('stops waiting for a save that has stalled', async () => {

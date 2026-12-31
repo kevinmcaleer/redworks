@@ -1,0 +1,17 @@
+/* Floats over the page rather than pushing it down: the diagram fills the
+ * window's height. Below Bootstrap's dialogs, which start at 1050. */
+.app-notice {
+  position: fixed;
+  bottom: var(--rw-space-4);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1040;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rw-space-2);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--rw-space-4));
+  margin: 0;
+  box-shadow: var(--rw-shadow-md);
+}

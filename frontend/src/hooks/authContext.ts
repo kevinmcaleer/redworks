@@ -5,6 +5,8 @@ export interface AuthState {
   user: CurrentUser | null;
   /** True until the first session check finishes, so guards do not flash. */
   loading: boolean;
+  /** The session check got no answer, so nobody knows who is signed in. */
+  unreachable: boolean;
   isVerified: boolean;
   /** Whether the caller is at least as capable as the given role. */
   can: (required: 'editor' | 'contributor' | 'viewer') => boolean;
