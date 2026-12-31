@@ -41,6 +41,8 @@ function Home() {
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
+  // Shown in the dialog: the page behind it is dimmed and partly covered.
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const [renaming, setRenaming] = useState<ProcessMap | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -77,14 +79,21 @@ function Home() {
     if (!newName.trim()) return;
 
     setCreating(true);
-    setError(null);
+    setCreateError(null);
     try {
       const created = await mapsApi.create({ name: newName.trim() });
       navigate(`/maps/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the blueprint');
+      setCreateError(
+        err instanceof Error ? err.message : 'Could not create the blueprint'
+      );
       setCreating(false);
     }
+  };
+
+  const closeCreate = () => {
+    setShowCreate(false);
+    setCreateError(null);
   };
 
   const handleRename = async (event: React.FormEvent) => {
@@ -240,12 +249,13 @@ function Home() {
         ))}
       </Row>
 
-      <Modal show={showCreate} onHide={() => setShowCreate(false)}>
+      <Modal show={showCreate} onHide={closeCreate}>
         <Form onSubmit={handleCreate}>
           <Modal.Header closeButton>
             <Modal.Title>New blueprint</Modal.Title>
           </Modal.Header>
           <Modal.Body>
+            {createError && <Alert variant="danger">{createError}</Alert>}
             <Form.Group controlId="new-map-name">
               <Form.Label>Name</Form.Label>
               <Form.Control
@@ -258,7 +268,7 @@ function Home() {
             </Form.Group>
           </Modal.Body>
           <Modal.Footer>
-            <Button variant="secondary" onClick={() => setShowCreate(false)}>
+            <Button variant="secondary" onClick={closeCreate}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" disabled={creating || !newName.trim()}>

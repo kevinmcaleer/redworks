@@ -282,10 +282,9 @@ async def create_diagram(
 ) -> ProcessMap:
     """Generate the process diagram from the discovery outline.
 
-    Deliberately an explicit action rather than something that happens as the
-    outline changes: it rewrites flow and layout, so pulling outline changes
-    through is a decision, not a side effect. See the one-directional sync
-    stance in design/epic.md.
+    Deliberately an explicit action: it resets the layout, and the reading
+    order too unless the flow has been shaped by hand. Smaller outline edits
+    reach the diagram as they are saved. See design/epic.md.
     """
     await generation_service.generate_diagram(db, process_map)
     await db.refresh(process_map)

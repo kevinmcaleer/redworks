@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, mapsApi, type Discovery } from '../services/api';
 import type { SaveState } from '../components/Toolbar';
 import { applyIds, EMPTY_OUTLINE, withLocalIds, type Outline } from '../utils/outline';
+import { savesSettled, trackSave } from '../utils/pendingSaves';
 
 export const SAVE_DEBOUNCE_MS = 800;
 
@@ -56,6 +57,8 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
     setLoading(true);
     setLoadError(null);
     try {
+      // The view just left may still be saving its last edit.
+      await savesSettled(mapId);
       const discovery = await mapsApi.getDiscovery(mapId);
       setOutline(toOutline(discovery));
       versionRef.current = discovery.version;
@@ -79,42 +82,44 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
       return;
     }
 
-    savingRef.current = true;
-    setSaveState('saving');
-    setSaveError(null);
+    await trackSave(mapId, async () => {
+      savingRef.current = true;
+      setSaveState('saving');
+      setSaveError(null);
 
-    try {
-      const saved = await mapsApi.saveDiscovery(mapId, {
-        version: versionRef.current,
-        milestones: outlineRef.current.milestones,
-        unassigned: outlineRef.current.unassigned,
-      });
-      // Only the ids are taken from the answer. Adopting the whole outline
-      // would be simpler, but it would undo any keystroke that arrived while
-      // the request was in flight — which on a slow connection is exactly the
-      // "my typing disappeared" bug.
-      setOutline((current) =>
-        applyIds(current, saved.milestone_ids, saved.activity_ids)
-      );
-      versionRef.current = saved.version;
-      setSaveState('saved');
-    } catch (err) {
-      if (err instanceof ApiError && err.isConflict) {
-        conflictRef.current = true;
-        pendingRef.current = false;
-        setSaveState('conflict');
-        setSaveError(err.message);
-      } else {
-        setSaveState('error');
-        setSaveError(err instanceof Error ? err.message : 'Save failed');
+      try {
+        const saved = await mapsApi.saveDiscovery(mapId, {
+          version: versionRef.current,
+          milestones: outlineRef.current.milestones,
+          unassigned: outlineRef.current.unassigned,
+        });
+        // Only the ids are taken from the answer. Adopting the whole outline
+        // would be simpler, but it would undo any keystroke that arrived while
+        // the request was in flight — which on a slow connection is exactly the
+        // "my typing disappeared" bug.
+        setOutline((current) =>
+          applyIds(current, saved.milestone_ids, saved.activity_ids)
+        );
+        versionRef.current = saved.version;
+        setSaveState('saved');
+      } catch (err) {
+        if (err instanceof ApiError && err.isConflict) {
+          conflictRef.current = true;
+          pendingRef.current = false;
+          setSaveState('conflict');
+          setSaveError(err.message);
+        } else {
+          setSaveState('error');
+          setSaveError(err instanceof Error ? err.message : 'Save failed');
+        }
+      } finally {
+        savingRef.current = false;
+        if (pendingRef.current) {
+          pendingRef.current = false;
+          void save();
+        }
       }
-    } finally {
-      savingRef.current = false;
-      if (pendingRef.current) {
-        pendingRef.current = false;
-        void save();
-      }
-    }
+    });
   }, [mapId]);
 
   const update = useCallback(
@@ -129,6 +134,7 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
       setSaveState('dirty');
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
+        timerRef.current = null;
         void save();
       }, SAVE_DEBOUNCE_MS);
     },
@@ -137,12 +143,14 @@ export function useDiscovery(mapId: string | undefined): UseDiscoveryResult {
 
   const saveNow = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
     if (conflictRef.current) return;
     await save();
   }, [save]);
 
   const reload = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
     await load();
   }, [load]);
 

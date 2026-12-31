@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { fitOnScreen } from '../../utils/fitOnScreen';
 
 export interface MenuPosition {
   x: number;
@@ -27,6 +28,18 @@ interface ContextMenuProps {
  */
 function ContextMenu({ at, actions, onClose }: ContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState(at);
+
+  // Measured before paint, so a menu opened low on the screen appears already
+  // moved up rather than jumping there.
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!menu) return;
+    setPosition({
+      x: fitOnScreen(at.x, menu.offsetWidth, window.innerWidth),
+      y: fitOnScreen(at.y, menu.offsetHeight, window.innerHeight),
+    });
+  }, [at.x, at.y, actions.length]);
 
   useEffect(() => {
     const dismiss = (event: MouseEvent) => {
@@ -48,7 +61,7 @@ function ContextMenu({ at, actions, onClose }: ContextMenuProps) {
     <div
       ref={ref}
       className="discovery-context-menu"
-      style={{ top: at.y, left: at.x }}
+      style={{ top: position.y, left: position.x }}
       role="menu"
     >
       {actions.map((action) => (

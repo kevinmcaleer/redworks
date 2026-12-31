@@ -58,11 +58,15 @@ function ActivityCard({
   onDragStart,
   onDrop,
 }: ActivityCardProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // The label takes the caret when the card is focused from elsewhere. If the
+  // caret is already in this card, someone clicked "Who does it?", and moving it
+  // would type the role onto the end of the step's name.
   useEffect(() => {
-    if (focused && inputRef.current && document.activeElement !== inputRef.current) {
-      inputRef.current.focus();
+    if (focused && !cardRef.current?.contains(document.activeElement)) {
+      inputRef.current?.focus();
     }
   }, [focused]);
 
@@ -109,6 +113,7 @@ function ActivityCard({
 
   return (
     <div
+      ref={cardRef}
       className="discovery-activity"
       style={{ marginLeft: depth * 16 }}
       draggable={!readOnly}

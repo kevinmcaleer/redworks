@@ -31,6 +31,7 @@ from app.schemas.discovery import (
     DiscoverySaveResult,
 )
 from app.services import glossary as glossary_service
+from app.services.outline_sync import OutlineSync
 
 # Where a newly captured activity lands on the diagram. The discovery map has
 # no coordinates of its own, but position_x/y are not nullable and stacking
@@ -251,6 +252,10 @@ async def _lock_and_check_version(
     return process_map
 
 
+def _dropped_nodes(outline: _Outline) -> list[uuid.UUID]:
+    return [nid for nid in outline.nodes if nid not in outline.kept_nodes]
+
+
 async def _delete_dropped(db: AsyncSession, outline: _Outline) -> None:
     """Remove the activities and milestones the payload left out.
 
@@ -258,7 +263,7 @@ async def _delete_dropped(db: AsyncSession, outline: _Outline) -> None:
     missing is not a diagram, it is a crash. Improvement areas fall back to map
     level instead, because a flagged problem is worth more than its anchor.
     """
-    dropped_nodes = [nid for nid in outline.nodes if nid not in outline.kept_nodes]
+    dropped_nodes = _dropped_nodes(outline)
     if dropped_nodes:
         await db.execute(
             delete(Edge).where(
@@ -307,6 +312,7 @@ async def save_discovery(
     that is still typing uses instead.
     """
     process_map = await _lock_and_check_version(db, map_id, payload.version)
+    sync = await OutlineSync.start(db, process_map)
 
     outline = _Outline(
         await _activities(db, map_id), await _milestones(db, map_id)
@@ -330,7 +336,11 @@ async def save_discovery(
     writer.write_tree(payload.unassigned, None, len(payload.milestones))
 
     await db.flush()
+    if sync is not None:
+        await sync.close_gaps(_dropped_nodes(outline))
     await _delete_dropped(db, outline)
+    if sync is not None:
+        await sync.bring_in()
 
     await glossary_service.capture_participants(
         db, process_map.organization_id, _spoken_participants(payload)

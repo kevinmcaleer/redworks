@@ -115,6 +115,19 @@ describe('Home', () => {
     expect(await screen.findByText('Customer Onboarding')).toBeTruthy();
   });
 
+  it('says why a map could not be created inside the dialog', async () => {
+    create.mockRejectedValue(new Error('Confirm your email address first'));
+    renderHome();
+    await screen.findByText(/no process blueprints yet/i);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Payroll' } });
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
+
+    const problem = await screen.findByText(/confirm your email address first/i);
+    expect(screen.getByRole('dialog').contains(problem)).toBe(true);
+  });
+
   it('creates a map and navigates to it', async () => {
     create.mockResolvedValue(map({ id: 'new-1' }));
 

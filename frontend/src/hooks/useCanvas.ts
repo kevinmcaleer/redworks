@@ -13,6 +13,7 @@ import { DEFAULT_GRID } from '../utils/diagramGrid';
 import { mergeRemoteCanvas } from '../utils/realtimeMerge';
 import { useHistory } from './useHistory';
 import type { SaveState } from '../components/Toolbar';
+import { savesSettled, trackSave } from '../utils/pendingSaves';
 
 /** One undoable state of the diagram. */
 export interface CanvasSnapshot {
@@ -124,6 +125,8 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     setLoading(true);
     setLoadError(null);
     try {
+      // The view just left may still be saving its last edit.
+      await savesSettled(mapId);
       const [mapData, canvas] = await Promise.all([
         mapsApi.get(mapId),
         mapsApi.getCanvas(mapId),
@@ -161,44 +164,46 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
       return;
     }
 
-    savingRef.current = true;
-    setSaveState('saving');
-    setSaveError(null);
+    await trackSave(mapId, async () => {
+      savingRef.current = true;
+      setSaveState('saving');
+      setSaveError(null);
 
-    try {
-      const payload = toSavePayload(
-        nodesRef.current,
-        edgesRef.current,
-        versionRef.current,
-        milestonesRef.current,
-        gridRef.current
-      );
-      const result = await mapsApi.saveCanvas(mapId, payload);
+      try {
+        const payload = toSavePayload(
+          nodesRef.current,
+          edgesRef.current,
+          versionRef.current,
+          milestonesRef.current,
+          gridRef.current
+        );
+        const result = await mapsApi.saveCanvas(mapId, payload);
 
-      // Adopt the server's ids so the canvas and the database stay in step.
-      const remapped = applySaveResult(nodesRef.current, edgesRef.current, result);
-      setNodes(remapped.nodes);
-      setEdges(remapped.edges);
-      versionRef.current = result.version;
-      savedRef.current = { nodes: remapped.nodes, edges: remapped.edges };
-      setSaveState('saved');
-    } catch (err) {
-      if (err instanceof ApiError && err.isConflict) {
-        conflictRef.current = true;
-        pendingRef.current = false;
-        setSaveState('conflict');
-        setSaveError(err.message);
-      } else {
-        setSaveState('error');
-        setSaveError(err instanceof Error ? err.message : 'Save failed');
+        // Adopt the server's ids so the canvas and the database stay in step.
+        const remapped = applySaveResult(nodesRef.current, edgesRef.current, result);
+        setNodes(remapped.nodes);
+        setEdges(remapped.edges);
+        versionRef.current = result.version;
+        savedRef.current = { nodes: remapped.nodes, edges: remapped.edges };
+        setSaveState('saved');
+      } catch (err) {
+        if (err instanceof ApiError && err.isConflict) {
+          conflictRef.current = true;
+          pendingRef.current = false;
+          setSaveState('conflict');
+          setSaveError(err.message);
+        } else {
+          setSaveState('error');
+          setSaveError(err instanceof Error ? err.message : 'Save failed');
+        }
+      } finally {
+        savingRef.current = false;
+        if (pendingRef.current) {
+          pendingRef.current = false;
+          void save();
+        }
       }
-    } finally {
-      savingRef.current = false;
-      if (pendingRef.current) {
-        pendingRef.current = false;
-        void save();
-      }
-    }
+    });
   }, [mapId]);
 
   const markDirty = useCallback(() => {
@@ -213,18 +218,21 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
     setSaveState('dirty');
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
+      timerRef.current = null;
       void save();
     }, SAVE_DEBOUNCE_MS);
   }, [save, record]);
 
   const saveNow = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
     if (conflictRef.current) return;
     await save();
   }, [save]);
 
   const reload = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
     await load();
   }, [load]);
 
@@ -289,6 +297,7 @@ export function useCanvas(mapId: string | undefined): UseCanvasResult {
       setSaveState('dirty');
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
+        timerRef.current = null;
         void save();
       }, SAVE_DEBOUNCE_MS);
     },
