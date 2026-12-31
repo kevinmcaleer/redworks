@@ -12,7 +12,7 @@ import {
 } from '../../utils/swimlaneLayout';
 import type { MapViewProps } from './DiscoveryBoard';
 import type { CaptureStep } from '../../utils/capture';
-import { marksFor } from './marks';
+import { marksFor, type MarkedChange } from './marks';
 import StepMarks from './StepMarks';
 
 const SMALLEST = 0.6;
@@ -27,6 +27,7 @@ interface SwimlaneMapProps extends MapViewProps {
 function SwimlaneMap({
   phases,
   pains,
+  changes = {},
   selectedId,
   highlight,
   onHighlight,
@@ -100,6 +101,7 @@ function SwimlaneMap({
               placed={placed}
               entry={entry}
               pains={pains}
+              change={changes[placed.id]}
               selected={placed.id === selectedId}
               highlight={highlight}
               onHighlight={onHighlight}
@@ -126,6 +128,7 @@ function MapStep({
   placed,
   entry: { id, step },
   pains,
+  change,
   selected,
   highlight,
   onHighlight,
@@ -135,6 +138,7 @@ function MapStep({
   placed: PlacedStep;
   entry: CaptureStep;
   pains: RankedPains;
+  change?: MarkedChange;
   selected: boolean;
   highlight: string | null;
   onHighlight: (system: string) => void;
@@ -159,7 +163,7 @@ function MapStep({
         <span>{step.label || 'Unnamed step'}</span>
       </button>
       <div className="ws-node-marks" style={{ left: left + 6, top: top - 11 }}>
-        <StepMarks marks={marksFor(id, step, pains)} />
+        <StepMarks marks={marksFor(id, step, pains, change)} />
       </div>
       <div
         className="ws-node-systems"

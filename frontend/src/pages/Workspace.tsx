@@ -7,12 +7,16 @@ import { useCatalogue } from '../hooks/useCatalogue';
 import { useDiscovery } from '../hooks/useDiscovery';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { useFocusKey } from '../hooks/useFocusKey';
+import { useProcessStates } from '../hooks/useProcessStates';
 import { addParsedSteps } from '../utils/addParsedSteps';
 import { gapsIn, phasesOf, systemsUsed } from '../utils/capture';
+import { compareStates } from '../utils/compareStates';
+import { savesSettled } from '../utils/pendingSaves';
 import { patchActivity, removeActivity } from '../utils/outline';
 import { rankPains, RESOLVED } from '../utils/painPoints';
 import { parseSteps } from '../utils/parseSteps';
 import DetailsDialog from '../components/details/DetailsDialog';
+import ChangeList from '../components/workspace/ChangeList';
 import CaptureTable from '../components/workspace/CaptureTable';
 import DiscoveryBoard from '../components/workspace/DiscoveryBoard';
 import EntryPicker from '../components/workspace/EntryPicker';
@@ -21,6 +25,7 @@ import PainList from '../components/workspace/PainList';
 import PainPoints from '../components/workspace/PainPoints';
 import PasteSteps from '../components/workspace/PasteSteps';
 import SaveStatus from '../components/workspace/SaveStatus';
+import StateSwitch from '../components/workspace/StateSwitch';
 import StepPanel from '../components/workspace/StepPanel';
 import SwimlaneMap from '../components/workspace/SwimlaneMap';
 import '../styles/workspace.css';
@@ -42,6 +47,8 @@ interface WorkspaceProps {
   /** Where in the page header the save state goes. */
   statusSlot: HTMLElement | null;
   onOpenLinked: (mapId: string) => void;
+  /** Go to the current or future state of this process. */
+  onOpenState: (mapId: string) => void;
   onOpenDiagram: () => void;
 }
 
@@ -70,6 +77,7 @@ function Workspace({
   tabs,
   statusSlot,
   onOpenLinked,
+  onOpenState,
   onOpenDiagram,
 }: WorkspaceProps) {
   const {
@@ -89,25 +97,31 @@ function Workspace({
     reload,
   } = useDiscovery(mapId, published);
   const catalogue = useCatalogue();
+  const { states, current } = useProcessStates(mapId, published);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const focusOn = useFocusKey(rootRef);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'step' | 'pains' | null>(null);
+  const [panel, setPanel] = useState<'step' | 'pains' | 'changes' | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [highlight, setHighlight] = useState(initialHighlight);
   const [capturing, setCapturing] = useState(!readOnly);
   const [pasting, setPasting] = useState(false);
   const [fitting, setFitting] = useState(false);
   const [detailsOf, setDetailsOf] = useState<string | null>(null);
+  const [proposing, setProposing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const width = useElementWidth(canvasRef, fitting);
 
   const phases = useMemo(() => phasesOf(outline), [outline]);
   const pains = useMemo(() => rankPains(outline, problems), [outline, problems]);
   const systems = useMemo(() => systemsUsed(outline), [outline]);
+  const comparison = useMemo(
+    () => current && compareStates(current, { outline, problems }),
+    [current, outline, problems]
+  );
   const steps = phases.flatMap((phase) => phase.steps);
   const topSteps = steps.filter((entry) => entry.depth === 0).length;
   const selected = steps.find((entry) => entry.id === selectedId);
@@ -232,14 +246,39 @@ function Workspace({
     setSelectedId(id);
   };
 
-  const status = statusSlot && !readOnly && !loading && (
-    <SaveStatus
-      state={saveState}
-      message={saveError}
-      canUndo={canUndo}
-      onUndo={undo}
-      onRetry={() => void saveNow()}
-    />
+  /** The copy is made from what is saved, so the last edit has to be. */
+  const startFutureState = async () => {
+    setProposing(true);
+    await attempt(async () => {
+      await saveNow();
+      await savesSettled(mapId);
+      onOpenState((await mapsApi.createFutureState(mapId)).id);
+    });
+    setProposing(false);
+  };
+
+  const unsaved = saveState === 'conflict' || saveState === 'error';
+  const status = !loading && !loadError && (
+    <>
+      {!readOnly && (
+        <SaveStatus
+          state={saveState}
+          message={saveError}
+          canUndo={canUndo}
+          onUndo={undo}
+          onRetry={() => void saveNow()}
+        />
+      )}
+      <StateSwitch
+        mapId={mapId}
+        states={states}
+        onCreate={
+          readOnly || isEmpty || unsaved ? undefined : () => void startFutureState()
+        }
+        creating={proposing}
+        onOpen={onOpenState}
+      />
+    </>
   );
 
   if (loading) {
@@ -272,6 +311,11 @@ function Workspace({
   const mapProps = {
     phases,
     pains,
+    changes: Object.fromEntries(
+      (comparison?.steps ?? []).flatMap(({ kind, stepId }) =>
+        stepId && kind !== 'removed' ? [[stepId, kind]] : []
+      )
+    ),
     selectedId,
     highlight,
     onHighlight: toggleHighlight,
@@ -321,6 +365,9 @@ function Workspace({
           painCount={published ? null : pains.length}
           painsOpen={panel === 'pains'}
           onTogglePains={() => setPanel(panel === 'pains' ? null : 'pains')}
+          changeCount={comparison ? comparison.steps.length : null}
+          changesOpen={panel === 'changes'}
+          onToggleChanges={() => setPanel(panel === 'changes' ? null : 'changes')}
         />
 
         {saveState === 'conflict' && (
@@ -390,6 +437,13 @@ function Workspace({
 
       {panel === 'pains' && (
         <PainList pains={pains} onOpenStep={openStep} onClose={() => setPanel(null)} />
+      )}
+      {panel === 'changes' && comparison && (
+        <ChangeList
+          comparison={comparison}
+          onOpenStep={openStep}
+          onClose={() => setPanel(null)}
+        />
       )}
       {panel === 'step' && selected && (
         <StepPanel

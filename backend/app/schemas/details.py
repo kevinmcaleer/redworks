@@ -64,6 +64,8 @@ class ProblemRead(BaseModel):
     frequency: str | None = None
     priority: str
     status: str
+    #: On a copied map, the problem this one was copied from.
+    copied_from_id: uuid.UUID | None = None
 
 
 class ProblemCreate(BaseModel):

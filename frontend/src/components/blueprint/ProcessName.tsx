@@ -39,6 +39,8 @@ function ProcessName({ name, readOnly, isNew, onRename, onDone }: ProcessNamePro
       className="process-name"
       aria-label="Process name"
       maxLength={255}
+      // As wide as the name, with somewhere to click when it is short.
+      size={Math.max(24, (draft ?? name).length)}
       value={draft ?? name}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={save}

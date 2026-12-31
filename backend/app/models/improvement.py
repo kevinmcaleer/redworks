@@ -52,6 +52,14 @@ class ImprovementArea(Base, UUIDMixin, TimestampMixin):
     severity: Mapped[str | None] = mapped_column(String(20), nullable=True)
     frequency: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
+    #: On a copied map, the problem this one was copied from. It is how a future
+    #: state says which of today's problems it deals with.
+    copied_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("improvement_areas.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
     process_map: Mapped["ProcessMap"] = relationship(back_populates="improvement_areas")
     node: Mapped[Optional["Node"]] = relationship(back_populates="improvement_areas")
     creator: Mapped["User"] = relationship()

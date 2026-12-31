@@ -36,6 +36,8 @@ class ProcessMapRead(ORMModel):
     organization_id: uuid.UUID
     team_id: uuid.UUID | None
     parent_map_id: uuid.UUID | None
+    #: On a future state, the process it proposes to replace.
+    current_state_id: uuid.UUID | None = None
     created_by: uuid.UUID
     name: str
     description: str | None
@@ -59,3 +61,15 @@ class ProcessMapRead(ORMModel):
     tags: list[str] = []
     created_at: datetime
     updated_at: datetime
+
+
+class StateRead(ORMModel):
+    id: uuid.UUID
+    name: str
+
+
+class StatesRead(BaseModel):
+    """A process as it is now and as it is proposed, as far as the caller may see."""
+
+    current: StateRead | None = None
+    future: StateRead | None = None

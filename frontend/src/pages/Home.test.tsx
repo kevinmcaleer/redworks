@@ -88,6 +88,17 @@ describe('Home', () => {
     expect(screen.getByText('Order Fulfilment')).toBeTruthy();
   });
 
+  it('says which process a future state is for', async () => {
+    list.mockResolvedValue([
+      map(),
+      map({ id: 'm2', name: 'Better onboarding', current_state_id: 'm1' }),
+    ]);
+
+    renderHome();
+
+    expect(await screen.findByText('Future state of Customer Onboarding')).toBeTruthy();
+  });
+
   it('contains no hardcoded demo data', async () => {
     list.mockResolvedValue([]);
 

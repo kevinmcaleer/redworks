@@ -24,6 +24,9 @@ added to as you go, with every step that uses each one.
 
 **Pain points**, ranked by how bad and how often, and numbered on both maps.
 
+**A future state**, started as a copy of the process, listing what it changes
+and which pain points that settles.
+
 **A curated BPMN vocabulary** — five task types, three gateways and a limited
 event subset with boundary events. Most of BPMN is deliberately missing, on the
 grounds that a map people actually read is worth more than one that is

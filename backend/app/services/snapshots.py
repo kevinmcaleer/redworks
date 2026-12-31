@@ -27,6 +27,7 @@ from app.models import (
     DecisionTable,
     Edge,
     ElementPropertyValue,
+    ImprovementArea,
     Milestone,
     Node,
     Playback,
@@ -35,6 +36,7 @@ from app.models import (
     Snapshot,
     Swimlane,
     User,
+    node_kinds,
     properties as vocabulary,
 )
 from app.schemas.canvas import (
@@ -361,9 +363,14 @@ def reminted(payload: dict) -> dict:
     minted["milestones"] = [
         {**entry, "ref": mint(entry["ref"])} for entry in payload.get("milestones", [])
     ]
+    minted["decision_tables"] = [
+        {**table, "node_ref": mint(table.get("node_ref"))}
+        for table in payload.get("decision_tables", [])
+    ]
     minted["nodes"] = [
         {
             **node,
+            "data": _copied_data(node, mint),
             "ref": mint(node["ref"]),
             "swimlane_ref": mint(node.get("swimlane_ref")),
             "milestone_ref": mint(node.get("milestone_ref")),
@@ -400,6 +407,14 @@ def reminted(payload: dict) -> dict:
         for entry in payload.get("playbacks", [])
     ]
     return minted
+
+
+def _copied_data(node: dict, mint) -> dict:
+    """A step's data on a copy: its "no" route follows it, and it knows its source."""
+    data = {**(node.get("data") or {}), node_kinds.COPIED_FROM: node["ref"]}
+    if data.get(node_kinds.NO_TO):
+        data[node_kinds.NO_TO] = mint(data[node_kinds.NO_TO])
+    return data
 
 
 async def apply_payload(
@@ -648,15 +663,18 @@ async def duplicate_map(
     name: str,
     space_id: uuid.UUID | None,
     created_by: uuid.UUID,
+    current_state_id: uuid.UUID | None = None,
 ) -> ProcessMap:
-    """A full copy of a blueprint — elements, properties, colours, playbacks.
+    """A full copy of a blueprint — elements, properties, colours, playbacks,
+    problems.
 
     Capture-and-apply rather than row-by-row cloning: the snapshot payload is
     already the complete description of a blueprint, and one copier means copy
     and restore can never disagree about what "everything" is. Ids are
     re-minted so the copy shares nothing with the original.
     """
-    payload = reminted(await capture(db, source))
+    original = await capture(db, source)
+    payload = reminted(original)
 
     copy = ProcessMap(
         organization_id=source.organization_id,
@@ -665,12 +683,57 @@ async def duplicate_map(
         description=source.description,
         space_id=space_id,
         show_numbering=source.show_numbering,
+        current_state_id=current_state_id,
     )
     db.add(copy)
     await db.flush()
 
     await apply_payload(db, copy, payload, keep_name=True)
+    moved = {source.id: copy.id}
+    for kind in ("nodes", "milestones"):
+        for before, after in zip(original[kind], payload[kind]):
+            moved[uuid.UUID(before["ref"])] = uuid.UUID(after["ref"])
+    await _copy_problems(db, source, copy, moved)
     return copy
+
+
+async def _copy_problems(
+    db: AsyncSession,
+    source: ProcessMap,
+    copy: ProcessMap,
+    moved: dict[uuid.UUID, uuid.UUID],
+) -> None:
+    """Problems are not in a snapshot, so a copy has to bring them itself.
+
+    ``moved`` is what each element of the source is called on the copy.
+    """
+    problems = await db.scalars(
+        select(ImprovementArea).where(ImprovementArea.map_id == source.id)
+    )
+    for problem in problems:
+        node_id = moved.get(problem.node_id)
+        target_id = moved.get(problem.target_id)
+        # Left behind by an element that was deleted: there is nowhere to put it.
+        if node_id is None and target_id is None:
+            continue
+        db.add(
+            ImprovementArea(
+                map_id=copy.id,
+                node_id=node_id,
+                target_kind=problem.target_kind,
+                target_id=target_id,
+                created_by=problem.created_by,
+                title=problem.title,
+                description=problem.description,
+                priority=problem.priority,
+                status=problem.status,
+                severity=problem.severity,
+                frequency=problem.frequency,
+                copied_from_id=problem.id,
+                created_at=problem.created_at,
+            )
+        )
+    await db.flush()
 
 
 # ------------------------------------------------------------------ publish
