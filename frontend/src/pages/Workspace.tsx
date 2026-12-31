@@ -426,6 +426,19 @@ function Workspace({
               {...mapProps}
               fitWidth={width}
               laneOrder={outline.laneOrder}
+              phaseEditing={
+                readOnly
+                  ? undefined
+                  : {
+                      onRename: actions.renamePhase,
+                      onAddAfter: actions.addPhaseAfter,
+                      onEnter: (id) => {
+                        const first = phases.find((phase) => phase.id === id)?.steps[0];
+                        if (first) openStep(first.id);
+                        focusOn('panel-label');
+                      },
+                    }
+              }
               onMoveLane={
                 readOnly
                   ? undefined

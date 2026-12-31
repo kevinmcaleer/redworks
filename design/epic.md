@@ -261,6 +261,13 @@ when there are any.
 **Undo** covers everything in the table. A deleted step comes back with its id,
 and so with its pain points and documentation.
 
+### Phases on the process map
+
+A phase's name can be typed over in the map's header. Pointing at the line
+between two phases there, or at the far end of the last, brings out a "+" that
+puts a phase in that place, with one blank step because the map only draws
+phases that have steps. Enter goes from the name to that step.
+
 ### Dragging
 
 A card on the discovery map can be dragged within its phase, to another, or in

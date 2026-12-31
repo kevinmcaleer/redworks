@@ -195,6 +195,19 @@ export function addMilestone(outline: Outline, afterLocalId?: string): {
   return { outline: { ...outline, milestones }, milestone };
 }
 
+/**
+ * A phase straight after another, with a step waiting in it: the process map
+ * draws steps, so one with none would not show there.
+ */
+export function insertPhase(
+  outline: Outline,
+  afterLocalId: string
+): { outline: Outline; milestone: DiscoveryMilestone } {
+  const added = addMilestone(outline, afterLocalId);
+  const { local_id } = added.milestone;
+  return { ...added, outline: appendActivity(added.outline, local_id).outline };
+}
+
 export function renameMilestone(
   outline: Outline,
   localId: string,

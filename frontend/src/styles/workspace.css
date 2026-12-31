@@ -481,7 +481,8 @@
 }
 
 .ws-lane-head,
-.ws-stage-line span {
+.ws-stage-line > span,
+.ws-phase-head input {
   color: var(--rw-color-text-muted);
   font-size: var(--rw-text-xs);
   letter-spacing: var(--rw-tracking-caps);
@@ -536,7 +537,70 @@ button.ws-lane-name:hover {
   border-left: 1px dashed var(--rw-color-border-strong);
 }
 
-.ws-stage-line span {
+.ws-phase-head {
+  position: relative;
+  padding: 5px 26px 5px 6px;
+}
+
+.ws-phase-head input {
+  width: 100%;
+  height: 100%;
+  padding: 0 5px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--rw-radius-sm);
+  font-family: var(--rw-font-sans);
+  font-weight: var(--rw-weight-semibold);
+  text-overflow: ellipsis;
+}
+
+.ws-phase-head input:hover {
+  border-color: var(--rw-color-border-strong);
+}
+
+/* Reaches both ways from the line between two phases, stopping short of the
+   next one's name. Only the pointer or the keyboard brings the "+" out. */
+.ws-add-phase {
+  position: absolute;
+  top: 0;
+  right: -11px;
+  z-index: 2;
+  width: 35px;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.ws-add-phase span {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  background: var(--rw-color-link);
+  border-radius: 50%;
+  color: var(--rw-color-text-inverse);
+  font-size: var(--rw-text-lg);
+  line-height: 20px;
+  text-align: center;
+  opacity: 0;
+}
+
+.ws-add-phase:hover span,
+.ws-add-phase:focus-visible span {
+  opacity: 1;
+}
+
+/* Nothing to hover with, so it cannot wait to be hovered. */
+@media (hover: none) {
+  .ws-add-phase span {
+    opacity: 1;
+  }
+}
+
+.ws-stage-line > span {
   display: block;
   padding-left: var(--rw-space-3);
   overflow: hidden;
