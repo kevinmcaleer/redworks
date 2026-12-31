@@ -1,0 +1,59 @@
+# Redworks in production: what CI built, published through a Cloudflare Tunnel.
+#
+# Layered over docker-compose.yml. Put this in the node's .env and every
+# command, backup.sh and restore.sh included, picks up both files:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+#
+# Nothing is built here. The node's Watchtower (ClusteredPi stacks/watchtower)
+# restarts the labelled containers when a merge to main publishes new images.
+# See design/deployment_tasks.md, "Automatic deploys".
+#
+# Needs Docker Compose 2.24.4 or newer for !reset and !override.
+
+services:
+  backend:
+    build: !reset null
+    # Set REDWORKS_TAG=sha-<commit> in .env to pin a build. A pinned tag never
+    # changes, so Watchtower leaves it alone.
+    image: ghcr.io/kevinmcaleer/redworks-backend:${REDWORKS_TAG:-main}
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+    environment:
+      CORS_ORIGINS: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      FRONTEND_BASE_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      APP_ENV: production
+      COOKIE_SECURE: "true"
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_USER: ${SMTP_USER:?set SMTP_USER in .env}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?set SMTP_PASSWORD in .env}
+      SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM in .env}
+    # Replaces the development list, which also waits for Mailpit.
+    depends_on: !override
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: !reset null
+    image: ghcr.io/kevinmcaleer/redworks-frontend:${REDWORKS_TAG:-main}
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  proxy:
+    # Visitors arrive through the tunnel; this is only for debugging on the node.
+    ports: !override
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"
+    environment:
+      # TLS terminates at Cloudflare's edge.
+      SITE_ADDRESS: ":80"
+
+  cloudflared:
+    profiles: !reset []
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+
+  # Real mail goes through SMTP_HOST, so the test inbox stays off.
+  mailpit:
+    profiles: ["mailpit"]

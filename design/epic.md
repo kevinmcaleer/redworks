@@ -1253,6 +1253,8 @@ but lands in spam.
 Login locks the *account* after `LOGIN_MAX_ATTEMPTS` failures in a window,
 because an attacker varies the password against one address. Registration and
 reset throttle the *client IP*, because there the attacker varies the address.
+Behind the Cloudflare Tunnel that address is `Cf-Connecting-Ip`, which Caddy
+passes to the backend; the connection itself always comes from `cloudflared`.
 
 Two rules that are easy to get wrong and are covered by tests:
 
