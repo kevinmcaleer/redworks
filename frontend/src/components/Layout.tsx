@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Alert, Button, Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
 import { authApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import AppSwitcher from './AppSwitcher';
 import BrandMark from './BrandMark';
 import NotificationsBell from './NotificationsBell';
 
@@ -58,6 +59,7 @@ function Layout() {
     <div className="layout">
       <Navbar bg="dark" variant="dark" expand="lg">
         <Container fluid>
+          <AppSwitcher />
           <Navbar.Brand as={Link} to="/">
             <BrandMark />
             Redworks

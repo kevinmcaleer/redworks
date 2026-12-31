@@ -453,6 +453,34 @@ pre {
   letter-spacing: -0.01em;
 }
 
+/* The way to Kev's other tools, before the wordmark. */
+.app-switcher-toggle {
+  display: inline-flex;
+  padding: var(--rw-space-2);
+  margin-right: var(--rw-space-2);
+  color: var(--rw-color-text-inverse-muted);
+}
+
+.app-switcher-toggle:hover,
+.app-switcher-toggle.show {
+  color: var(--rw-color-text-inverse);
+}
+
+.app-switcher-toggle svg {
+  fill: currentColor;
+}
+
+.app-switcher-current {
+  background-color: var(--rw-color-selected);
+}
+
+/* The collapsed bar spreads its children out; keep the wordmark by the switcher. */
+@media (max-width: 991.98px) {
+  .app-switcher + .navbar-brand {
+    margin-right: auto;
+  }
+}
+
 /* Tabs switch between views of one thing, so they sit on the rule under them
  * and the current one is underlined rather than boxed. */
 .nav-tabs {
