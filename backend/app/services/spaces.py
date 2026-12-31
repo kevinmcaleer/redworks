@@ -338,3 +338,27 @@ async def set_members(
         rows.append(row)
     await db.flush()
     return rows
+
+
+async def visible_maps(
+    db: AsyncSession, membership: OrganizationMember, include_archived: bool = False
+) -> list[ProcessMap]:
+    """The blueprints this member may know exist, newest first.
+
+    Archived ones are hidden unless asked for. Viewers see only published,
+    non-archived blueprints — to a viewer, the rest do not exist at all.
+    """
+    query = select(ProcessMap).where(
+        ProcessMap.organization_id == membership.organization_id
+    )
+    if membership.role == roles.VIEWER:
+        query = query.where(
+            ProcessMap.published_snapshot_id.is_not(None),
+            ProcessMap.status != "archived",
+        )
+    elif not include_archived:
+        query = query.where(ProcessMap.status != "archived")
+
+    access = await access_for(db, membership)
+    rows = await db.scalars(query.order_by(ProcessMap.created_at.desc()))
+    return [row for row in rows if access.can_view(row.space_id)]

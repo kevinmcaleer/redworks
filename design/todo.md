@@ -152,6 +152,12 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 Post-parity backlog (Visio import, policies, Where Used, approval workflow,
 AI features, etc.) is recorded in epic #1 with deferral reasons.
 
+## Installable app
+- [x] Manifest, icons and an Install option in the account menu
+- [x] Service worker: opens offline, never stores API data
+- [x] Update notice, offline notice and a retry page in place of the login page
+- [ ] Editing offline, with changes queued until the network is back
+
 ## Design system
 - [x] Review the app's styling: stock Bootstrap, ~60 hand-written colours
 - [x] Tokens for colour, type, space, radius, shadow (`styles/tokens.css`)
@@ -163,3 +169,19 @@ AI features, etc.) is recorded in epic #1 with deferral reasons.
 - [ ] Dark theme
 - [ ] An icon set in place of text glyphs
 - [ ] Layout pass on the diagram toolbar's element palette
+
+## Capture workspace (2026-12-31)
+Approved from the mockup. Blueworks parity is no longer the goal.
+- [x] One list of systems and one of roles per organisation, with other names,
+      status and where used
+- [x] Add a system or role while mapping, with autocomplete
+- [x] Belong to several organisations and switch between them
+- [x] Capture table with the discovery map and process map drawn live beside it
+- [x] Decisions from a question mark, with a "no" route
+- [x] Ranked pain points on both maps; highlight a system
+- [x] Paste a list; undo
+- [x] Processes page as a table, searchable by system
+- [x] Two items in the main menu; everything else under More, Share or the account
+- [ ] A future state linked to the current one, with what changed
+- [ ] Load a list of systems from a file; merge two entries
+- [ ] Levels: open a phase as its own process (#62)

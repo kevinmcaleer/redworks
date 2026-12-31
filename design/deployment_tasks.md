@@ -60,11 +60,11 @@ docker compose ps          # all services should reach (healthy)
 own before starting, so a slow first database init does not produce a crash
 loop.
 
-> **Reload any browser tab that was open across a frontend rebuild.** A tab
-> keeps running the bundle it loaded, and the rebuild replaces the hashed
-> chunk files that bundle lazily loads — the next lazy import 404s and the
-> page goes blank. `index.html` is served no-cache, so a plain refresh gets
-> the new build; nothing short of a refresh can.
+> **After a frontend update, open windows show "A new version of Redworks is
+> ready".** They keep running the old build, from the service worker's cache,
+> until someone presses Reload there. `index.html` and `sw.js` must stay
+> `no-cache` for that to work, so do not add a Cloudflare rule that caches
+> them.
 
 ## 4. Migrations
 
@@ -431,10 +431,6 @@ immediately and their next request fails, without deleting their work.
 
 ## Known limitations
 
-- **A user belongs to one organization.** Accepting a second invitation adds
-  the membership, but every request resolves to their earliest one; there is
-  no switcher until Roadmap 14 (#34). Someone who registers *from* an
-  invitation gets no personal organization, so that common path is fine.
 - **No horizontal scaling story.** One backend replica is assumed. Sessions
   are in the database so more would work, but migrations-on-deploy and
   Caddy's certificate storage would need thought first.

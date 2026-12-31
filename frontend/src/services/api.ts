@@ -408,6 +408,8 @@ export interface DiscoveryActivity {
   id?: string | null;
   /** Who does the work. Captured here, read by Create Diagram. */
   participant?: string | null;
+  /** What it is done in. Left out of a save, the step keeps what it has. */
+  systems?: string[] | null;
   /**
    * The editor's own handle, kept for the activity's whole life and echoed
    * back in the save result. It is what lets a client still being typed into
@@ -437,6 +439,10 @@ export interface Discovery {
   milestones: DiscoveryMilestone[];
   /** Activities in no milestone — usually ones added on the diagram. */
   unassigned: DiscoveryActivity[];
+  /** The diagram holds shapes or lines an outline cannot describe. */
+  hand_drawn?: boolean;
+  /** Pain points by step id. Working version only. */
+  problems?: Record<string, Problem[]>;
 }
 
 export interface DiscoverySaveRequest {
@@ -452,7 +458,7 @@ export interface DiscoverySaveResult extends Discovery {
 
 // --------------------------------------------------------------------- api
 
-export type MapView = 'discovery' | 'diagram' | 'documentation';
+export type MapView = 'discovery' | 'map' | 'diagram' | 'documentation';
 
 /**
  * What can be documented. All three answer the same questions, which is why
@@ -658,7 +664,19 @@ export const mapsApi = {
 
   /** Which steps in other blueprints call this one. */
   getCallers: (id: string) => api.get<Caller[]>(`/maps/${id}/callers`),
+
+  /** Steps, systems and pain points of every process, for the list. */
+  overview: () => api.get<MapOverview[]>('/maps/overview'),
 };
+
+export interface MapOverview {
+  map_id: string;
+  steps: number;
+  /** Open ones, and how many of those are severe. */
+  pain_points: number;
+  severe: number;
+  systems: string[];
+}
 
 export interface Caller {
   map_id: string;
@@ -1208,6 +1226,42 @@ export const playbacksApi = {
     api.delete<void>(`/maps/${mapId}/playbacks/${id}`),
 };
 
+// ---------------------------------------------------------------- catalogue
+
+export type CatalogueKind = 'systems' | 'roles';
+export type Lifecycle = 'in_use' | 'planned' | 'being_replaced' | 'retired';
+
+/** One step that names a system or a role. */
+export interface CatalogueUse {
+  map_id: string;
+  map_name: string;
+  node_id: string;
+  label: string;
+}
+
+export interface CatalogueEntry {
+  id: string;
+  name: string;
+  /** Other names people use for it. */
+  aliases: string[];
+  lifecycle: Lifecycle;
+  description: string | null;
+  added_while_mapping: boolean;
+  uses: CatalogueUse[];
+}
+
+export const catalogueApi = {
+  list: (kind: CatalogueKind) => api.get<CatalogueEntry[]>(`/catalogue/${kind}`),
+  /** Answers with the existing entry when the name is already on the list. */
+  add: (kind: CatalogueKind, name: string) =>
+    api.post<CatalogueEntry>(`/catalogue/${kind}`, { name }),
+  update: (
+    kind: CatalogueKind,
+    id: string,
+    data: Partial<Pick<CatalogueEntry, 'name' | 'aliases' | 'lifecycle' | 'description'>>
+  ) => api.put<CatalogueEntry>(`/catalogue/${kind}/${id}`, data),
+};
+
 // ----------------------------------------------------------------- glossary
 
 export type GlossaryVisibility = 'when_used' | 'always' | 'preferred';
@@ -1396,7 +1450,21 @@ export interface InvitationPreview {
   valid: boolean;
 }
 
+/** One organization the signed-in user belongs to. */
+export interface OrganizationChoice {
+  id: string;
+  name: string;
+  role: Role;
+  is_admin: boolean;
+  is_current: boolean;
+}
+
 export const organizationsApi = {
+  mine: () => api.get<OrganizationChoice[]>('/organizations'),
+  create: (name: string) => api.post<OrganizationSummary>('/organizations', { name }),
+  switchTo: (organizationId: string) =>
+    api.post<void>('/organizations/switch', { organization_id: organizationId }),
+
   current: () => api.get<OrganizationSummary>('/organizations/current'),
   rename: (name: string) =>
     api.put<OrganizationSummary>('/organizations/current', { name }),

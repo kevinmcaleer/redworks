@@ -13,11 +13,13 @@ import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import Admin from './pages/Admin';
 import AcceptInvite from './pages/AcceptInvite';
+import Catalogue from './pages/Catalogue';
 import Glossary from './pages/Glossary';
 import Library from './pages/Library';
 import Search from './pages/Search';
 import ActivityStream from './pages/ActivityStream';
 import NotFound from './pages/NotFound';
+import AppNotice from './pwa/AppNotice';
 
 function App() {
   return (
@@ -45,6 +47,7 @@ function App() {
               {/* Everyone reads the glossary; curating it is admin work,
                   decided inside the page rather than by the route. */}
               <Route path="glossary" element={<Glossary />} />
+              <Route path="systems" element={<Catalogue />} />
               <Route path="library" element={<Library />} />
               <Route path="search" element={<Search />} />
               <Route path="activity" element={<ActivityStream />} />
@@ -58,6 +61,7 @@ function App() {
               session first. */}
           <Route path="*" element={<NotFound />} />
         </Routes>
+        <AppNotice />
       </AuthProvider>
     </BrowserRouter>
   );

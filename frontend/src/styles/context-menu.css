@@ -1,0 +1,31 @@
+.discovery-context-menu {
+  position: fixed;
+  z-index: 1080;
+  min-width: 200px;
+  /* Longer than the window on a small laptop: scroll rather than be cut off. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  background: var(--rw-color-surface);
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-md);
+  box-shadow: var(--rw-shadow-md);
+  padding: 4px 0;
+}
+
+.discovery-context-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 14px;
+  font-size: var(--rw-text-sm);
+}
+
+.discovery-context-item:hover:not(:disabled) {
+  background: var(--rw-color-hover);
+}
+
+.discovery-context-item:disabled {
+  color: var(--rw-color-text-faint);
+}

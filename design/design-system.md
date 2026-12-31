@@ -41,7 +41,7 @@ that is a design question — add a role, do not borrow a ramp step.
    brand colour: Open and Delete sit side by side on every blueprint card, and
    two red buttons would be indistinguishable.
 2. **One primary button per screen.** `variant="primary"` is the thing the
-   screen is for (New blueprint, Save, Sign in). Everything else is
+   screen is for (New process, Share, Sign in). Everything else is
    `outline-secondary`.
 3. **Blue points, it does not act.** Links, the focus ring, the selected row,
    a checked switch, a selected diagram element. If it says "this one", it is
@@ -86,8 +86,8 @@ navigation), 600 (headings and emphasis). No bold 700.
 Small headings (`h6`) and table column heads are **labels**: 12px, capitals,
 letter-spaced, muted. Use them to name a group, never for a sentence.
 
-Sentence case everywhere — buttons, headings, menu items. "New blueprint", not
-"New Blueprint".
+Sentence case everywhere — buttons, headings, menu items. "New process", not
+"New Process".
 
 ## Space, shape, depth
 
@@ -120,6 +120,18 @@ in the published view.
 | Selected | Blue ring standing 3px off the shape | `--rw-color-focus` |
 | Pinned | Orange ring | `--rw-color-attention` |
 | Number clash | Red counter | `--rw-color-danger` |
+
+## The workspace
+
+- **The capture table is a form that looks like a table.** Boxes have no border
+  until they have focus, a missing answer is a quiet prompt ("Add role"), and
+  the row being worked on is tinted blue.
+- **Chips are systems.** A pressed chip is highlighted on every view, and
+  whatever does not use it fades rather than disappears.
+- **Tags say something about a step**: red for a pain point to act on, amber for
+  a milder one or something still to confirm, blue for steps inside it.
+- **Lists are tables** (`.data-table`), with fields that look like text until
+  they are pointed at (`.quiet-field`).
 
 ## Using it
 

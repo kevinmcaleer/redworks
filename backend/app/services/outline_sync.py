@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Node, ProcessMap, node_kinds
 from app.services import generation, lanes
-from app.services.flow import Flow, join_new_steps
+from app.services.flow import Flow, draw_branches, join_new_steps
 
 
 @dataclass(frozen=True)
@@ -63,7 +63,7 @@ class OutlineSync:
         generation.promote_parents(ordered)
         await self._connect(grid, ordered)
         await self._place(grid, ordered)
-        await self.db.flush()
+        await draw_branches(self.db, self.map_id, ordered)
 
     async def _connect(self, grid: lanes.Grid, ordered: list[Node]) -> None:
         flow = await Flow.load(self.db, self.map_id)

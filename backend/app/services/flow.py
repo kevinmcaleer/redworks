@@ -7,13 +7,16 @@ the gap behind it closed, and a step that changes level does one then the other.
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Edge, Node, node_kinds
 
 #: What generation and the outline write. Anything else was drawn or imported.
 GENERATED = "flow"
+#: The "no" way out of a decision, drawn from ``node_kinds.NO_TO``. Beside the
+#: flow rather than part of it: the reading order runs through the "yes".
+BRANCH = "branch"
 
 _GENERATED_EVENTS = (node_kinds.START_NORMAL, node_kinds.END_NORMAL)
 
@@ -24,6 +27,7 @@ def is_hand_made(nodes: Iterable[Node], edges: Iterable[Edge]) -> bool:
     A decision, an intermediate event, a labelled path or a line somebody drew
     are all lost if the flow is rebuilt from the outline's reading order.
     """
+    main_flow = [edge for edge in edges if edge.edge_type != BRANCH]
     for node in nodes:
         if node.kind == node_kinds.GATEWAY:
             return True
@@ -33,7 +37,7 @@ def is_hand_made(nodes: Iterable[Node], edges: Iterable[Edge]) -> bool:
             and node.attached_to_node_id is None
         ):
             return True
-    return any(edge.edge_type != GENERATED or edge.label for edge in edges)
+    return any(edge.edge_type != GENERATED or edge.label for edge in main_flow)
 
 
 class Flow:
@@ -46,7 +50,9 @@ class Flow:
 
     @classmethod
     async def load(cls, db: AsyncSession, map_id: uuid.UUID) -> "Flow":
-        rows = await db.scalars(select(Edge).where(Edge.map_id == map_id))
+        rows = await db.scalars(
+            select(Edge).where(Edge.map_id == map_id, Edge.edge_type != BRANCH)
+        )
         return cls(db, map_id, list(rows))
 
     def leaving(self, node_id: uuid.UUID) -> list[Edge]:
@@ -164,3 +170,27 @@ def join_new_steps(
                 before = start.id
             after = steps[index + 1].id if index + 1 < len(steps) else None
             flow.join(step.id, before, after)
+
+
+async def draw_branches(
+    db: AsyncSession, map_id: uuid.UUID, steps: Iterable[Node]
+) -> None:
+    """Make the "no" lines match what each decision says."""
+    await db.execute(
+        delete(Edge).where(Edge.map_id == map_id, Edge.edge_type == BRANCH)
+    )
+    by_id = {str(step.id): step for step in steps}
+    for step in by_id.values():
+        target = by_id.get((step.data or {}).get(node_kinds.NO_TO))
+        if target is not None:
+            db.add(
+                Edge(
+                    id=uuid.uuid4(),
+                    map_id=map_id,
+                    source_node_id=step.id,
+                    target_node_id=target.id,
+                    edge_type=BRANCH,
+                    label="No",
+                )
+            )
+    await db.flush()

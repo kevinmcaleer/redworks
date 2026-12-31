@@ -1,0 +1,485 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Alert, Button, Spinner } from 'react-bootstrap';
+import { mapsApi, type CatalogueKind, type ProblemCreate } from '../services/api';
+import { useCaptureActions } from '../hooks/useCaptureActions';
+import { useCatalogue } from '../hooks/useCatalogue';
+import { useDiscovery } from '../hooks/useDiscovery';
+import { useElementWidth } from '../hooks/useElementWidth';
+import { useFocusKey } from '../hooks/useFocusKey';
+import { addParsedSteps } from '../utils/addParsedSteps';
+import { gapsIn, phasesOf, systemsUsed } from '../utils/capture';
+import { patchActivity, removeActivity } from '../utils/outline';
+import { rankPains, RESOLVED } from '../utils/painPoints';
+import { parseSteps } from '../utils/parseSteps';
+import DetailsDialog from '../components/details/DetailsDialog';
+import CaptureTable from '../components/workspace/CaptureTable';
+import DiscoveryBoard from '../components/workspace/DiscoveryBoard';
+import EntryPicker from '../components/workspace/EntryPicker';
+import MapTools from '../components/workspace/MapTools';
+import PainList from '../components/workspace/PainList';
+import PainPoints from '../components/workspace/PainPoints';
+import PasteSteps from '../components/workspace/PasteSteps';
+import SaveStatus from '../components/workspace/SaveStatus';
+import StepPanel from '../components/workspace/StepPanel';
+import SwimlaneMap from '../components/workspace/SwimlaneMap';
+import '../styles/workspace.css';
+
+/** Past this many steps a map stops being read at a glance. */
+const COMFORTABLE_STEPS = 12;
+
+interface WorkspaceProps {
+  mapId: string;
+  view: 'discovery' | 'map';
+  /** Show what viewers see rather than the working version. */
+  published: boolean;
+  readOnly: boolean;
+  organizationName: string;
+  /** A system to pick out on arrival. */
+  initialHighlight?: string | null;
+  /** The view switcher, drawn above the maps. */
+  tabs: React.ReactNode;
+  /** Where in the page header the save state goes. */
+  statusSlot: HTMLElement | null;
+  onOpenLinked: (mapId: string) => void;
+  onOpenDiagram: () => void;
+}
+
+interface Picking {
+  stepId: string;
+  kind: CatalogueKind;
+  anchor: HTMLElement;
+  typed?: string;
+  /** The panel goes back to its own box; the table goes on to the next one. */
+  fromPanel: boolean;
+}
+
+/**
+ * One process: what is known about it on the left, both maps of it on the right.
+ *
+ * The discovery map and the process map are drawn from the same outline the
+ * table edits, so there is one model and nothing to keep in step.
+ */
+function Workspace({
+  mapId,
+  view,
+  published,
+  readOnly,
+  organizationName,
+  initialHighlight = null,
+  tabs,
+  statusSlot,
+  onOpenLinked,
+  onOpenDiagram,
+}: WorkspaceProps) {
+  const {
+    outline,
+    edit,
+    undo,
+    canUndo,
+    problems,
+    setProblems,
+    handDrawn,
+    savedIdOf,
+    loading,
+    loadError,
+    saveState,
+    saveError,
+    saveNow,
+    reload,
+  } = useDiscovery(mapId, published);
+  const catalogue = useCatalogue();
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const focusOn = useFocusKey(rootRef);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<'step' | 'pains' | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [highlight, setHighlight] = useState(initialHighlight);
+  const [capturing, setCapturing] = useState(!readOnly);
+  const [pasting, setPasting] = useState(false);
+  const [fitting, setFitting] = useState(false);
+  const [detailsOf, setDetailsOf] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const width = useElementWidth(canvasRef, fitting);
+
+  const phases = useMemo(() => phasesOf(outline), [outline]);
+  const pains = useMemo(() => rankPains(outline, problems), [outline, problems]);
+  const systems = useMemo(() => systemsUsed(outline), [outline]);
+  const steps = phases.flatMap((phase) => phase.steps);
+  const topSteps = steps.filter((entry) => entry.depth === 0).length;
+  const selected = steps.find((entry) => entry.id === selectedId);
+  const isEmpty = !steps.some((entry) => entry.step.label.trim());
+
+  const openStep = useCallback((id: string) => {
+    setSelectedId(id);
+    setPanel('step');
+  }, []);
+  const pick = useCallback(
+    (stepId: string, kind: CatalogueKind, anchor: HTMLElement, typed?: string) =>
+      setPicking({ stepId, kind, anchor, typed, fromPanel: false }),
+    []
+  );
+  const actions = useCaptureActions({
+    phases,
+    edit,
+    focusOn,
+    onSelect: setSelectedId,
+    onOpen: openStep,
+    onPick: pick,
+  });
+
+  // Bring the chosen step into sight on whichever map is showing.
+  useEffect(() => {
+    if (!selectedId) return;
+    canvasRef.current
+      ?.querySelector(`[data-step="${selectedId}"]`)
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [selectedId, view]);
+
+  const toggleHighlight = (system: string) =>
+    setHighlight((current) => (current === system ? null : system));
+
+  /** Add from a map: the table has the caret if it is showing, else the panel. */
+  const fromMap = (add: () => void) => {
+    add();
+    if (!capturing) {
+      setPanel('step');
+      focusOn('panel-label');
+    }
+  };
+
+  // ------------------------------------------------------------- the picker
+
+  const closePicker = () => {
+    if (!picking) return;
+    focusOn(
+      picking.fromPanel
+        ? `panel-${picking.kind}`
+        : `${picking.kind}-${picking.stepId}`
+    );
+    setPicking(null);
+  };
+
+  const finishPicking = () => {
+    if (!picking || picking.fromPanel) {
+      closePicker();
+      return;
+    }
+    setPicking(null);
+    if (picking.kind === 'roles') focusOn(`systems-${picking.stepId}`);
+    else actions.nextStep(picking.stepId);
+  };
+
+  const togglePicked = (spoken: string) => {
+    if (!picking) return;
+    const name = catalogue.nameFor(picking.kind, spoken);
+    edit((current) =>
+      patchActivity(current, picking.stepId, (step) => {
+        if (picking.kind === 'roles') return { participant: name };
+        const has = step.systems ?? [];
+        return {
+          systems: has.includes(name)
+            ? has.filter((other) => other !== name)
+            : [...has, name],
+        };
+      })
+    );
+    if (picking.kind === 'roles') finishPicking();
+  };
+
+  const pickedStep = steps.find((entry) => entry.id === picking?.stepId)?.step;
+  const chosen =
+    picking?.kind === 'roles'
+      ? [pickedStep?.participant ?? ''].filter(Boolean)
+      : (pickedStep?.systems ?? []);
+
+  // -------------------------------------------------------- pain and details
+
+  /** Run something against the server, and say so if it did not work. */
+  const attempt = async (work: () => Promise<void>) => {
+    setActionError(null);
+    try {
+      await work();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'That could not be saved');
+    }
+  };
+
+  const stepId = selected?.step.id ?? '';
+  const ownProblems = problems[stepId] ?? [];
+
+  const addProblem = (problem: ProblemCreate) =>
+    attempt(async () => {
+      const id = await savedIdOf(selected!.id);
+      if (!id) throw new Error('Save the step before adding a pain point.');
+      const added = await mapsApi.addProblem(mapId, 'node', id, problem);
+      setProblems(id, [...(problems[id] ?? []), added]);
+    });
+
+  const openDetails = () =>
+    attempt(async () => {
+      await saveNow();
+      setDetailsOf(await savedIdOf(selected!.id));
+    });
+
+  const closeDetails = async () => {
+    const id = detailsOf;
+    setDetailsOf(null);
+    await reload();
+    setSelectedId(id);
+  };
+
+  const status = statusSlot && !readOnly && !loading && (
+    <SaveStatus
+      state={saveState}
+      message={saveError}
+      canUndo={canUndo}
+      onUndo={undo}
+      onRetry={() => void saveNow()}
+    />
+  );
+
+  if (loading) {
+    return (
+      <div className="text-center py-5" role="status">
+        <Spinner animation="border" />
+        <p className="text-muted mt-2">Loading the process…</p>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="p-4">
+        <Alert variant="danger">
+          {loadError}{' '}
+          <Button
+            variant="link"
+            size="sm"
+            className="p-0 align-baseline"
+            onClick={() => void reload()}
+          >
+            Try again
+          </Button>
+        </Alert>
+      </div>
+    );
+  }
+
+  const mapProps = {
+    phases,
+    pains,
+    selectedId,
+    highlight,
+    onHighlight: toggleHighlight,
+    onOpenStep: openStep,
+  };
+
+  return (
+    <div className="workspace" ref={rootRef}>
+      {statusSlot && createPortal(status, statusSlot)}
+      {capturing && (
+        <CaptureTable
+          phases={phases}
+          selectedId={selectedId}
+          highlight={highlight}
+          gaps={gapsIn(outline)}
+          actions={actions}
+          onPaste={() => setPasting(true)}
+          onHide={() => setCapturing(false)}
+        />
+      )}
+
+      <section className="ws-stage" aria-label="Maps">
+        <div className="ws-bar">
+          {!capturing && !readOnly && (
+            <Button
+              variant="outline-secondary"
+              size="sm"
+              onClick={() => setCapturing(true)}
+            >
+              Show capture
+            </Button>
+          )}
+          {tabs}
+          <span className="ws-bar-hint">
+            {view === 'map' ? 'How it happens' : 'What happens in each phase'}
+          </span>
+          {view === 'map' && (
+            <Button variant="link" size="sm" onClick={() => setFitting(!fitting)}>
+              {fitting ? 'Actual size' : 'Fit to screen'}
+            </Button>
+          )}
+        </div>
+        <MapTools
+          systems={systems}
+          highlight={highlight}
+          onHighlight={toggleHighlight}
+          painCount={published ? null : pains.length}
+          painsOpen={panel === 'pains'}
+          onTogglePains={() => setPanel(panel === 'pains' ? null : 'pains')}
+        />
+
+        {saveState === 'conflict' && (
+          <div className="ws-notice is-warning">
+            <span>
+              <strong>Someone else changed this process.</strong> Loading their version
+              discards what you have not saved.
+            </span>
+            <Button variant="outline-secondary" size="sm" onClick={() => void reload()}>
+              Load their version
+            </Button>
+          </div>
+        )}
+        {actionError && (
+          <div className="ws-notice is-warning" role="alert">
+            <span>{actionError}</span>
+            <Button variant="link" size="sm" onClick={() => setActionError(null)}>
+              Dismiss
+            </Button>
+          </div>
+        )}
+        {handDrawn && view === 'map' && (
+          <div className="ws-notice">
+            <span>Shapes and lines drawn by hand are on the detailed diagram only.</span>
+            <Button variant="link" size="sm" onClick={onOpenDiagram}>
+              Open the detailed diagram
+            </Button>
+          </div>
+        )}
+        {!readOnly && topSteps > COMFORTABLE_STEPS && (
+          <div className="ws-notice is-warning">
+            This map has {topSteps} steps. Maps are easier to follow at about 10.
+            Consider moving a phase into its own process.
+          </div>
+        )}
+
+        <div className="ws-canvas" ref={canvasRef}>
+          {isEmpty ? (
+            <div className="ws-empty">
+              <h2>{readOnly ? 'Nothing here yet' : 'What happens first?'}</h2>
+              {!readOnly && (
+                <p className="text-muted">
+                  Type each step in Capture as a verb and a thing, such as “Clean sales
+                  history”. Add who does it and which system they use. Both maps draw
+                  themselves here.
+                </p>
+              )}
+            </div>
+          ) : view === 'map' ? (
+            <SwimlaneMap
+              {...mapProps}
+              fitWidth={width}
+              onAddAfter={
+                readOnly ? undefined : (id) => fromMap(() => actions.addAfter(id))
+              }
+            />
+          ) : (
+            <DiscoveryBoard
+              {...mapProps}
+              onAddStep={
+                readOnly ? undefined : (id) => fromMap(() => actions.addStep(id))
+              }
+            />
+          )}
+        </div>
+      </section>
+
+      {panel === 'pains' && (
+        <PainList pains={pains} onOpenStep={openStep} onClose={() => setPanel(null)} />
+      )}
+      {panel === 'step' && selected && (
+        <StepPanel
+          entry={selected}
+          steps={steps}
+          readOnly={readOnly}
+          onChange={(change, gesture) =>
+            edit((current) => patchActivity(current, selected.id, change), gesture)
+          }
+          onPick={(kind, anchor) =>
+            setPicking({ stepId: selected.id, kind, anchor, fromPanel: true })
+          }
+          onDelete={() => {
+            edit((current) => removeActivity(current, selected.id));
+            setPanel(null);
+          }}
+          onOpenDetails={() => void openDetails()}
+          onOpenLinked={
+            selected.step.linked_map_id
+              ? () => onOpenLinked(selected.step.linked_map_id!)
+              : undefined
+          }
+          onClose={() => setPanel(null)}
+        >
+          {!published && (
+            <PainPoints
+              key={selected.id}
+              problems={ownProblems}
+              readOnly={readOnly}
+              onAdd={addProblem}
+              onResolve={(problem, resolved) =>
+                void attempt(async () => {
+                  const saved = await mapsApi.updateProblem(mapId, problem.id, {
+                    status: resolved ? RESOLVED : 'open',
+                  });
+                  setProblems(
+                    stepId,
+                    ownProblems.map((other) => (other.id === saved.id ? saved : other))
+                  );
+                })
+              }
+              onRemove={(problem) =>
+                void attempt(async () => {
+                  await mapsApi.deleteProblem(mapId, problem.id);
+                  setProblems(
+                    stepId,
+                    ownProblems.filter((other) => other.id !== problem.id)
+                  );
+                })
+              }
+            />
+          )}
+        </StepPanel>
+      )}
+
+      {picking && (
+        <EntryPicker
+          key={`${picking.kind}-${picking.stepId}`}
+          kind={picking.kind}
+          entries={catalogue[picking.kind]}
+          chosen={chosen}
+          anchor={picking.anchor}
+          typed={picking.typed}
+          organizationName={organizationName}
+          onToggle={togglePicked}
+          onDone={finishPicking}
+          onClose={closePicker}
+        />
+      )}
+      {pasting && (
+        <PasteSteps
+          onClose={() => setPasting(false)}
+          onAdd={(text) => {
+            edit((current) =>
+              addParsedSteps(current, parseSteps(text), catalogue.nameFor)
+            );
+            setPasting(false);
+          }}
+        />
+      )}
+      {detailsOf && (
+        <DetailsDialog
+          mapId={mapId}
+          targetKind="node"
+          targetId={detailsOf}
+          onClose={() => void closeDetails()}
+        />
+      )}
+    </div>
+  );
+}
+
+export default Workspace;

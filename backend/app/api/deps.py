@@ -8,13 +8,13 @@ placeholder is claimed by the first person to register (see
 import uuid
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_db
 from app.models import ProcessMap, Session, User, roles
 from app.models.membership import OrganizationMember
+from app.services import organizations as organizations_service
 from app.services import security
 from app.services.auth import SYSTEM_ORG_ID, SYSTEM_USER_ID
 from app.services.cookies import csrf_token_matches
@@ -105,15 +105,10 @@ async def get_membership(
     halves: which organization the request is scoped to, and what the caller
     may do inside it.
 
-    A user belongs to exactly one organization until Roadmap 14 (#34) adds
-    spaces and switching, so the earliest membership is the answer.
+    Someone in several organizations works in one at a time; see
+    ``organizations.current_membership`` for which.
     """
-    membership = await db.scalar(
-        select(OrganizationMember)
-        .where(OrganizationMember.user_id == user.id)
-        .order_by(OrganizationMember.created_at)
-        .limit(1)
-    )
+    membership = await organizations_service.current_membership(db, user)
     if membership is None:
         # Every user gets a membership at registration; a missing one means
         # data was created out of band.

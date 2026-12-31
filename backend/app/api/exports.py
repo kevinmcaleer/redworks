@@ -31,6 +31,7 @@ from app.models import ProcessMap, User, revision_kinds
 from app.models.membership import OrganizationMember
 from app.services import bpmn as bpmn_service
 from app.services import exports as exports_service
+from app.services import generation as generation_service
 from app.services import revisions as revisions_service
 from app.services import spaces as spaces_service
 
@@ -55,11 +56,21 @@ def _file(content: bytes, media_type: str, filename: str) -> Response:
     )
 
 
+async def get_drawn_map(
+    process_map: ProcessMap = Depends(get_owned_map),
+    db: AsyncSession = Depends(get_db),
+) -> ProcessMap:
+    """A map whose diagram exists, for the formats that include it."""
+    if process_map.artifact_type == "process":
+        await generation_service.ensure_diagram(db, process_map)
+    return process_map
+
+
 @maps_router.get("/{map_id}/export/word")
 async def export_word(
     include_diagram: bool = False,
     include_linked: bool = False,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_drawn_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     content = await exports_service.to_word(
@@ -75,7 +86,7 @@ async def export_word(
 async def export_pdf(
     include_diagram: bool = False,
     include_linked: bool = False,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_drawn_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     content = await exports_service.to_pdf(
@@ -102,7 +113,7 @@ async def export_print_pdf(
     pages_wide: int = Query(default=1, ge=1, le=4),
     numbering: bool = True,
     include_linked: bool = False,
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_drawn_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     content = await exports_service.to_print_pdf(
@@ -120,7 +131,7 @@ async def export_print_pdf(
 
 @maps_router.get("/{map_id}/export/bpmn")
 async def export_bpmn(
-    process_map: ProcessMap = Depends(get_owned_map),
+    process_map: ProcessMap = Depends(get_drawn_map),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """BPMN 2.0 with Diagram Interchange and the Redworks extension namespace."""
