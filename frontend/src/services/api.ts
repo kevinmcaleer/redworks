@@ -441,6 +441,8 @@ export interface Discovery {
   milestones: DiscoveryMilestone[];
   /** Activities in no milestone — usually ones added on the diagram. */
   unassigned: DiscoveryActivity[];
+  /** The lanes of the process map, top first. "" is the one with no role. */
+  lane_order?: string[];
   /** The diagram holds shapes or lines an outline cannot describe. */
   hand_drawn?: boolean;
   /** Pain points by step id. Working version only. */
@@ -451,6 +453,7 @@ export interface DiscoverySaveRequest {
   version: number;
   milestones: DiscoveryMilestone[];
   unassigned: DiscoveryActivity[];
+  lane_order?: string[];
 }
 
 export interface DiscoverySaveResult extends Discovery {

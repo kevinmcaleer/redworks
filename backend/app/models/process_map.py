@@ -12,7 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -103,6 +103,12 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     # discussing "step 4" need to be looking at the same thing.
     show_numbering: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
+    )
+    # The roles down the side of the process map, top first, as somebody dragged
+    # them. "" is the lane of steps nobody is named for. Roles it does not
+    # mention follow in the order the process mentions them.
+    lane_order: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
     )
     # The snapshot viewers see. Null means never published, and a blueprint
     # that was never published is entirely invisible to viewers — list, reads

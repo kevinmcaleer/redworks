@@ -14,6 +14,8 @@ import type { DiscoveryActivity, DiscoveryMilestone } from '../services/api';
 export interface Outline {
   milestones: DiscoveryMilestone[];
   unassigned: DiscoveryActivity[];
+  /** Lanes as they were dragged, top first. "" is the one with no role. */
+  laneOrder?: string[];
 }
 
 /** Where an activity lives: a milestone's local_id, or the unassigned group. */
@@ -487,6 +489,69 @@ export function moveActivity(
   );
 }
 
+/** Rebuild a tree with an activity put just before another. */
+function insertBefore(
+  activities: DiscoveryActivity[],
+  beforeLocalId: string,
+  inserted: DiscoveryActivity
+): DiscoveryActivity[] {
+  return activities.flatMap((activity) => {
+    const kept = {
+      ...activity,
+      children: insertBefore(activity.children, beforeLocalId, inserted),
+    };
+    return activity.local_id === beforeLocalId ? [inserted, kept] : [kept];
+  });
+}
+
+/** Put an activity, with what is inside it, before another or last in a group. */
+export function dropActivity(
+  outline: Outline,
+  localId: string,
+  toGroup: string,
+  beforeLocalId: string | null
+): Outline {
+  if (beforeLocalId === null) {
+    const last = activitiesIn(outline, toGroup).at(-1);
+    if (last?.local_id === localId) return outline;
+    return moveActivity(outline, localId, toGroup, null);
+  }
+
+  const moving = findActivity(outline, localId);
+  // Nowhere to go: before itself, or before a step inside it.
+  if (!moving || flatten([moving]).some((a) => a.local_id === beforeLocalId)) {
+    return outline;
+  }
+  const siblings = siblingsOf(activitiesIn(outline, toGroup), beforeLocalId);
+  if (!siblings) return outline;
+  const at = siblings.findIndex((a) => a.local_id === beforeLocalId);
+  if (siblings[at - 1]?.local_id === localId) return outline;
+
+  const lifted = removeActivity(outline, localId);
+  return withActivitiesIn(
+    lifted,
+    toGroup,
+    insertBefore(activitiesIn(lifted, toGroup), beforeLocalId, moving)
+  );
+}
+
+/** Move one lane before another, or to the bottom. Lanes are named by role. */
+export function moveLane(
+  outline: Outline,
+  lanes: string[],
+  lane: string,
+  before: string | null
+): Outline {
+  if (lane === before) return outline;
+  const order = lanes.filter((name) => name !== lane);
+  order.splice(before === null ? order.length : order.indexOf(before), 0, lane);
+  if (order.join('\n') === lanes.join('\n')) return outline;
+  // At the bottom is where the lane with no role goes anyway, and leaving it
+  // unsaid keeps it below roles that are named later.
+  if (order.at(-1) === '') order.pop();
+  return { ...outline, laneOrder: order };
+}
+
 // ------------------------------------------------------------- conversions
 
 /**
@@ -608,6 +673,7 @@ export function applyIds(
   });
 
   return {
+    ...outline,
     milestones: outline.milestones.map((milestone) => ({
       ...milestone,
       id: milestoneIds[milestone.local_id] ?? milestone.id ?? null,

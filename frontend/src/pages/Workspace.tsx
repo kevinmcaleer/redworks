@@ -12,7 +12,12 @@ import { addParsedSteps } from '../utils/addParsedSteps';
 import { gapsIn, phasesOf, systemsUsed } from '../utils/capture';
 import { compareStates } from '../utils/compareStates';
 import { savesSettled } from '../utils/pendingSaves';
-import { patchActivity, removeActivity } from '../utils/outline';
+import {
+  dropActivity,
+  moveLane,
+  patchActivity,
+  removeActivity,
+} from '../utils/outline';
 import { rankPains, RESOLVED } from '../utils/painPoints';
 import { parseSteps } from '../utils/parseSteps';
 import DetailsDialog from '../components/details/DetailsDialog';
@@ -420,6 +425,13 @@ function Workspace({
             <SwimlaneMap
               {...mapProps}
               fitWidth={width}
+              laneOrder={outline.laneOrder}
+              onMoveLane={
+                readOnly
+                  ? undefined
+                  : (lanes, lane, before) =>
+                      edit((current) => moveLane(current, lanes, lane, before))
+              }
               onAddAfter={
                 readOnly ? undefined : (id) => fromMap(() => actions.addAfter(id))
               }
@@ -427,6 +439,12 @@ function Workspace({
           ) : (
             <DiscoveryBoard
               {...mapProps}
+              onMoveStep={
+                readOnly
+                  ? undefined
+                  : (id, phaseId, beforeId) =>
+                      edit((current) => dropActivity(current, id, phaseId, beforeId))
+              }
               onAddStep={
                 readOnly ? undefined : (id) => fromMap(() => actions.addStep(id))
               }

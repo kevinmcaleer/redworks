@@ -261,6 +261,20 @@ when there are any.
 **Undo** covers everything in the table. A deleted step comes back with its id,
 and so with its pain points and documentation.
 
+### Dragging
+
+A card on the discovery map can be dragged within its phase, to another, or in
+among the steps inside another step, and takes the steps inside it along. A lane
+on the process map can be dragged by its name. Alt and the arrow keys do the
+same from the keyboard: on a step in the capture table, or on a lane's name.
+Escape gives a drag up, and both can be undone.
+
+The order of the lanes is `lane_order` on the process and is saved with the
+outline, so versions, copies and the published map keep it. Roles it does not
+mention follow in the order the process mentions them, and the lane with no role
+stays last until it is moved. A detailed diagram is drawn in the same order, but
+one already drawn keeps its own.
+
 ### Future state
 
 "+ Future state" copies the process, pain points included, into a second map

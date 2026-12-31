@@ -143,6 +143,7 @@ async def load_discovery(db: AsyncSession, process_map: ProcessMap) -> Discovery
         ],
         unassigned=roots_in(None),
         updated_at=process_map.updated_at,
+        lane_order=process_map.lane_order,
         hand_drawn=await _is_hand_drawn(db, process_map.id),
         problems=await details_service.problems_by_step(db, process_map.id),
     )
@@ -431,6 +432,8 @@ async def save_discovery(
         db, process_map.organization_id, (a.participant for a in _every_activity(payload))
     )
 
+    if payload.lane_order is not None:
+        process_map.lane_order = payload.lane_order
     process_map.version += 1
     await db.flush()
     await db.refresh(process_map)

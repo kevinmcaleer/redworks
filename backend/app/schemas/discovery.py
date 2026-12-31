@@ -85,6 +85,11 @@ class DiscoverySave(BaseModel):
         "diagram. They are sent back so a save cannot silently delete work "
         "the outline never showed.",
     )
+    #: The lanes of the process map, top first. "" is the lane with no role.
+    #: Left out of a save, the map keeps the order it has.
+    lane_order: list[Annotated[str, Field(max_length=255)]] | None = Field(
+        default=None, max_length=500
+    )
 
     @model_validator(mode="after")
     def _validate_depth(self) -> "DiscoverySave":
@@ -105,6 +110,7 @@ class DiscoveryRead(BaseModel):
     milestones: list[DiscoveryMilestone]
     unassigned: list[DiscoveryActivity]
     updated_at: datetime | None = None
+    lane_order: list[str] = Field(default_factory=list)
     #: The diagram has shapes or lines the outline cannot describe, so drawing
     #: one from the outline would leave some of it out.
     hand_drawn: bool = False

@@ -198,6 +198,10 @@ Table process_maps {
   // same thing.
   show_numbering boolean [not null, default: false]
 
+  // Roles down the side of the process map, top first, as dragged (migration
+  // 019). "" is the lane with no role. Empty means order of first mention.
+  lane_order jsonb [not null, default: `'[]'`]
+
   // The process's own Documentation tab (migration 010). Markdown.
   documentation text
 

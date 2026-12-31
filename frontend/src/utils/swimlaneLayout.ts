@@ -4,7 +4,7 @@ import { isDecision, noRouteOf, type CapturePhase } from './capture';
  * Where everything goes on the process map.
  *
  * One column per step and one lane per role, both in the order they are first
- * mentioned. The map is a drawing of the capture table and nothing else, so
+ * mentioned unless somebody has dragged the lanes into another. The map is a drawing of the capture table and nothing else, so
  * the same table always draws the same map and there is nothing to regenerate.
  */
 
@@ -73,7 +73,10 @@ function chipRows(systems: string[]): number {
 
 const roleOf = (participant: string | null | undefined) => participant?.trim() || null;
 
-export function layoutSwimlanes(phases: CapturePhase[]): SwimlaneLayout {
+export function layoutSwimlanes(
+  phases: CapturePhase[],
+  laneOrder: string[] = []
+): SwimlaneLayout {
   // A step inside another is detail of it; the map runs through the top level.
   const columns = phases.map((phase) => ({
     ...phase,
@@ -81,7 +84,7 @@ export function layoutSwimlanes(phases: CapturePhase[]): SwimlaneLayout {
   }));
   const entries = columns.flatMap((phase) => phase.steps);
 
-  const lanes = placeLanes(entries.map(({ step }) => step));
+  const lanes = placeLanes(entries.map(({ step }) => step), laneOrder);
   const laneOf = (role: string | null) => lanes.find((lane) => lane.role === role)!;
 
   const steps = entries.map(({ id, step }, index) => ({
@@ -138,11 +141,18 @@ function topLevelOf(phases: CapturePhase[]): Map<string, string> {
 }
 
 function placeLanes(
-  steps: { participant?: string | null; systems?: string[] | null }[]
+  steps: { participant?: string | null; systems?: string[] | null }[],
+  laneOrder: string[]
 ): Lane[] {
   const roles = [...new Set(steps.map((step) => roleOf(step.participant)))];
-  // The lane of unanswered questions goes last, however early they came up.
-  roles.sort((a, b) => Number(a === null) - Number(b === null));
+  // Roles nobody has placed follow those somebody has. The lane of unanswered
+  // questions goes last unless it was moved, however early they came up.
+  const placeOf = (role: string | null) => {
+    const at = laneOrder.indexOf(role ?? '');
+    if (at >= 0) return at;
+    return laneOrder.length + Number(role === null);
+  };
+  roles.sort((a, b) => placeOf(a) - placeOf(b));
 
   let y = HEADER_HEIGHT;
   return roles.map((role) => {

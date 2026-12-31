@@ -110,10 +110,19 @@ def participant_of(node: Node) -> str:
     return (node.participant or "").strip() or UNASSIGNED_LANE
 
 
+def _in_lane_order(names: list[str], lane_order: list[str]) -> list[str]:
+    """Lanes as they were dragged on the process map, then the rest as they come."""
+    place = {name or UNASSIGNED_LANE: at for at, name in enumerate(lane_order)}
+    return sorted(names, key=lambda name: place.get(name, len(place)))
+
+
 async def _ensure_lanes(
-    db: AsyncSession, map_id: uuid.UUID, activities: list[Node], existing: list[Swimlane]
+    db: AsyncSession,
+    process_map: ProcessMap,
+    activities: list[Node],
+    existing: list[Swimlane],
 ) -> dict[str, Swimlane]:
-    """One lane per distinct participant, in first-appearance order.
+    """One lane per distinct participant, in the process map's order.
 
     Existing lanes are reused by name so that regenerating does not orphan the
     activities already assigned to them, or renumber lanes the user has
@@ -128,10 +137,12 @@ async def _ensure_lanes(
             wanted.append(name)
 
     lanes: dict[str, Swimlane] = {}
-    for index, name in enumerate(wanted):
+    for index, name in enumerate(_in_lane_order(wanted, process_map.lane_order)):
         lane = by_name.get(name)
         if lane is None:
-            lane = Swimlane(id=uuid.uuid4(), map_id=map_id, name=name, order_index=index)
+            lane = Swimlane(
+                id=uuid.uuid4(), map_id=process_map.id, name=name, order_index=index
+            )
             db.add(lane)
         else:
             lane.order_index = index
@@ -306,7 +317,7 @@ async def _draw(db: AsyncSession, process_map: ProcessMap) -> None:
     activities = [n for n in nodes if n.kind == node_kinds.ACTIVITY]
 
     ordered = flow_order(activities, milestones)
-    lane_by_name = await _ensure_lanes(db, process_map.id, ordered, lanes)
+    lane_by_name = await _ensure_lanes(db, process_map, ordered, lanes)
     for node in ordered:
         node.swimlane_id = lane_by_name[participant_of(node)].id
 

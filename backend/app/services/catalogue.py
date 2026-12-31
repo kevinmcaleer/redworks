@@ -187,6 +187,15 @@ async def _rename_role(db: AsyncSession, term: GlossaryValue, name: str) -> None
         .where(Swimlane.map_id.in_(own_maps), is_lane)
         .values(name=name)
     )
+    was = term.value.lower()
+    for process_map in await db.scalars(
+        select(ProcessMap).where(ProcessMap.id.in_(touched))
+    ):
+        process_map.lane_order = [
+            name if role.strip().lower() == was else role
+            for role in process_map.lane_order
+        ]
+    await db.flush()
     await _bump_versions(db, touched)
 
 
