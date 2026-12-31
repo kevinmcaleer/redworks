@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Col, Container, Form, Row } from 'react-bootstrap';
+import AuthBrand from '../components/AuthBrand';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -37,12 +38,13 @@ function Login() {
   };
 
   return (
-    <Container className="py-5">
+    <Container className="auth-page py-5">
       <Row className="justify-content-center">
         <Col md={6} lg={4}>
           <Card>
             <Card.Body>
-              <h2 className="text-center mb-4">Redworks</h2>
+              <AuthBrand />
+              <h1 className="h4 text-center mb-4">Welcome back</h1>
 
               {error && (
                 <Alert variant="danger" dismissible onClose={() => setError(null)}>

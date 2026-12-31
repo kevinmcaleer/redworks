@@ -1,0 +1,204 @@
+/* Redworks design tokens — the one place a colour, size or shadow is decided.
+ *
+ * Every other stylesheet reads these and never writes a raw value of its own;
+ * styles/tokens.test.ts fails the build if one does. How to choose between
+ * them is in design/design-system.md.
+ *
+ * Two layers. The palette is the paint on the shelf: ramps, named by hue and
+ * step. The roles below it are what the app actually reaches for — a role says
+ * what a value is for, so a stylesheet never has to know which red it is.
+ */
+
+:root {
+  /* ------------------------------------------------------------- palette */
+
+  /* Works red. The brand's one mark on a screen, and the colour of anything
+   * that cannot be taken back. */
+  --rw-red-50: #fdf1ef;
+  --rw-red-100: #fbdfdb;
+  --rw-red-200: #f5b9b1;
+  --rw-red-400: #f08a7e;
+  --rw-red-600: #c4281c;
+  --rw-red-700: #a31f15;
+  --rw-red-800: #82190f;
+
+  /* Ink. Neutrals leaning a little warm, towards the red, so grey chrome
+   * beside a red button reads as chosen rather than as a default. */
+  --rw-ink-0: #ffffff;
+  --rw-ink-50: #faf8f7;
+  --rw-ink-100: #f3f0ee;
+  --rw-ink-200: #e5e0dc;
+  --rw-ink-300: #cfc8c3;
+  --rw-ink-400: #a49c97;
+  --rw-ink-500: #6e6661;
+  --rw-ink-600: #5a534f;
+  --rw-ink-700: #3d3734;
+  --rw-ink-800: #2a2523;
+  --rw-ink-900: #1b1716;
+
+  /* Blueprint blue. The drawing itself: tasks, lanes, links, selection. */
+  --rw-blue-50: #eef4fc;
+  --rw-blue-100: #dce8f8;
+  --rw-blue-300: #8fb3e8;
+  --rw-blue-600: #1f5fbf;
+  --rw-blue-700: #184c99;
+
+  --rw-green-50: #e8f5ec;
+  --rw-green-200: #b5dfc3;
+  --rw-green-600: #1f7a45;
+  --rw-green-700: #17603a;
+
+  --rw-amber-50: #fff6db;
+  --rw-amber-200: #f6dc8c;
+  --rw-amber-500: #e8a100;
+  --rw-amber-700: #7a4700;
+
+  --rw-orange-600: #b8540a;
+
+  /* --------------------------------------------------------------- roles */
+
+  /* Surfaces, back to front. */
+  --rw-color-page: var(--rw-ink-50);
+  --rw-color-surface: var(--rw-ink-0);
+  --rw-color-surface-sunken: var(--rw-ink-100);
+  --rw-color-surface-inverse: var(--rw-ink-800);
+
+  --rw-color-border: var(--rw-ink-200);
+  --rw-color-border-strong: var(--rw-ink-300);
+  --rw-color-border-faint: var(--rw-ink-100);
+
+  --rw-color-text: var(--rw-ink-900);
+  --rw-color-text-muted: var(--rw-ink-500);
+  /* Placeholders and disabled labels only: too faint to carry meaning. */
+  --rw-color-text-faint: var(--rw-ink-400);
+  --rw-color-text-inverse: var(--rw-ink-0);
+  --rw-color-text-inverse-muted: rgba(255, 255, 255, 0.7);
+
+  /* Red marks: the logo, and the line under the view you are in. It is never
+   * a button unless the button destroys something — see danger, below. */
+  --rw-color-brand: var(--rw-red-600);
+  --rw-color-brand-subtle: var(--rw-red-50);
+
+  /* Ink acts: the primary button is the darkest thing on the page. */
+  --rw-color-action: var(--rw-ink-800);
+  --rw-color-action-hover: var(--rw-ink-700);
+  --rw-color-action-active: var(--rw-ink-900);
+
+  /* Blue points: links, focus, and whatever is currently selected. */
+  --rw-color-link: var(--rw-blue-600);
+  --rw-color-link-hover: var(--rw-blue-700);
+  --rw-color-focus: var(--rw-blue-600);
+  --rw-color-focus-ring: rgba(31, 95, 191, 0.28);
+  --rw-color-focus-soft: var(--rw-blue-300);
+  --rw-color-selected: var(--rw-blue-50);
+  --rw-color-hover: var(--rw-ink-100);
+
+  /* Status. */
+  --rw-color-success: var(--rw-green-600);
+  --rw-color-success-strong: var(--rw-green-700);
+  --rw-color-success-subtle: var(--rw-green-50);
+  --rw-color-success-border: var(--rw-green-200);
+  --rw-color-warning: var(--rw-amber-500);
+  --rw-color-warning-text: var(--rw-amber-700);
+  --rw-color-warning-subtle: var(--rw-amber-50);
+  --rw-color-warning-border: var(--rw-amber-200);
+  --rw-color-danger: var(--rw-red-600);
+  --rw-color-danger-hover: var(--rw-red-700);
+  --rw-color-danger-strong: var(--rw-red-800);
+  --rw-color-danger-subtle: var(--rw-red-100);
+  --rw-color-danger-border: var(--rw-red-200);
+  /* Something to look at rather than something broken. */
+  --rw-color-attention: var(--rw-orange-600);
+
+  /* The diagram. BPMN's own conventions, in the system's hues. */
+  --rw-canvas-activity: var(--rw-blue-600);
+  --rw-canvas-activity-surface: var(--rw-ink-0);
+  --rw-canvas-lane-tint: rgba(31, 95, 191, 0.045);
+  --rw-canvas-lane-tint-selected: rgba(31, 95, 191, 0.12);
+  --rw-canvas-column-tint: rgba(31, 95, 191, 0.03);
+  --rw-canvas-gateway: var(--rw-amber-500);
+  --rw-canvas-gateway-symbol: var(--rw-amber-700);
+  --rw-canvas-system: var(--rw-ink-500);
+  --rw-canvas-system-surface: var(--rw-ink-100);
+  --rw-canvas-note-surface: #fffdf5;
+  --rw-canvas-scrim: rgba(255, 255, 255, 0.85);
+  --rw-swatch-edge: rgba(27, 23, 22, 0.15);
+  --rw-inverse-wash: rgba(255, 255, 255, 0.12);
+
+  /* The same colours as bare channels, for the one consumer that needs them:
+   * Bootstrap builds its translucent utilities as rgba(var(--bs-x-rgb), a). */
+  --rw-ink-0-rgb: 255, 255, 255;
+  --rw-ink-50-rgb: 250, 248, 247;
+  --rw-ink-100-rgb: 243, 240, 238;
+  --rw-ink-500-rgb: 110, 102, 97;
+  --rw-ink-800-rgb: 42, 37, 35;
+  --rw-ink-900-rgb: 27, 23, 22;
+  --rw-red-600-rgb: 196, 40, 28;
+  --rw-blue-600-rgb: 31, 95, 191;
+  --rw-blue-700-rgb: 24, 76, 153;
+  --rw-green-600-rgb: 31, 122, 69;
+  --rw-amber-500-rgb: 232, 161, 0;
+
+  /* ---------------------------------------------------------------- type */
+
+  --rw-font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto,
+    Helvetica, Arial, sans-serif;
+  /* Diagram labels and small capitals: more letters in the same box. */
+  --rw-font-condensed: 'IBM Plex Sans Condensed', 'IBM Plex Sans', 'Arial Narrow',
+    system-ui, sans-serif;
+  --rw-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+
+  --rw-text-2xs: 0.625rem; /* 10px — counters and values on a diagram element */
+  --rw-text-xs: 0.75rem; /* 12px — labels, eyebrows, diagram text */
+  --rw-text-sm: 0.8125rem; /* 13px — dense lists, menus, panels */
+  --rw-text-base: 0.9375rem; /* 15px — the interface */
+  --rw-text-lg: 1.125rem; /* 18px — section headings */
+  --rw-text-xl: 1.375rem; /* 22px — page and dialog titles */
+  --rw-text-2xl: 1.75rem; /* 28px — the title of a document or page */
+
+  --rw-weight-regular: 400;
+  --rw-weight-medium: 500;
+  --rw-weight-semibold: 600;
+
+  --rw-leading-tight: 1.25;
+  --rw-leading-body: 1.5;
+  --rw-tracking-caps: 0.05em;
+
+  /* --------------------------------------------------------------- space */
+
+  /* A 4px grid. Reach for the step, not a number in between. */
+  --rw-space-1: 0.25rem;
+  --rw-space-2: 0.5rem;
+  --rw-space-3: 0.75rem;
+  --rw-space-4: 1rem;
+  --rw-space-5: 1.5rem;
+  --rw-space-6: 2rem;
+  --rw-space-7: 3rem;
+
+  /* Side panels share one width so the canvas does not jump between views. */
+  --rw-panel-width: 280px;
+  --rw-panel-width-wide: 400px;
+  --rw-measure: 820px;
+
+  /* -------------------------------------------------------------- radius */
+
+  --rw-radius-xs: 2px; /* marks on a diagram element */
+  --rw-radius-sm: 4px; /* chips, rows, small controls */
+  --rw-radius-md: 6px; /* buttons, inputs, cards */
+  --rw-radius-lg: 10px; /* dialogs, floating panels, diagram activities */
+  --rw-radius-pill: 999px;
+
+  /* -------------------------------------------------------------- shadow */
+
+  /* Depth means "this floats over the work": menus, pickers, a thing mid-drag.
+   * Nothing resting on the page casts one. */
+  --rw-shadow-sm: 0 1px 3px rgba(27, 23, 22, 0.14);
+  --rw-shadow-md: 0 4px 14px rgba(27, 23, 22, 0.12);
+  --rw-shadow-lg: 0 10px 28px rgba(27, 23, 22, 0.22);
+
+  /* -------------------------------------------------------------- motion */
+
+  --rw-duration-fast: 120ms;
+  --rw-ease: cubic-bezier(0.2, 0, 0, 1);
+}

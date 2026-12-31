@@ -234,7 +234,7 @@ function Library() {
         <Form.Check
           type="switch"
           id="library-archived"
-          className="px-3 pt-2 small"
+          className="mx-3 mt-2 small"
           label="Show archived"
           checked={showArchived}
           onChange={(event) => setShowArchived(event.target.checked)}
@@ -242,7 +242,7 @@ function Library() {
         <Form.Check
           type="switch"
           id="library-followed"
-          className="px-3 small"
+          className="mx-3 small"
           label="Followed only"
           checked={followedOnly}
           onChange={(event) => setFollowedOnly(event.target.checked)}

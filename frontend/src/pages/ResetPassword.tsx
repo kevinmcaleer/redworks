@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Col, Container, Form, Row } from 'react-bootstrap';
+import AuthBrand from '../components/AuthBrand';
 import { Link, useSearchParams } from 'react-router-dom';
 import { authApi } from '../services/api';
 
@@ -35,7 +36,7 @@ function ResetPassword() {
 
   if (!token) {
     return (
-      <Container className="py-5">
+      <Container className="auth-page py-5">
         <Alert variant="danger" className="mx-auto" style={{ maxWidth: 480 }}>
           That reset link is incomplete. <Link to="/forgot-password">Request a new one</Link>.
         </Alert>
@@ -44,11 +45,12 @@ function ResetPassword() {
   }
 
   return (
-    <Container className="py-5">
+    <Container className="auth-page py-5">
       <Row className="justify-content-center">
         <Col md={6} lg={4}>
           <Card>
             <Card.Body>
+              <AuthBrand />
               <h2 className="h4 text-center mb-4">Choose a new password</h2>
 
               {error && <Alert variant="danger">{error}</Alert>}

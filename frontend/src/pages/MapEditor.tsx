@@ -23,6 +23,7 @@ import type {
   OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { HIGHLIGHT_COLORS } from '../styles/highlights';
 import { Alert, Button, Spinner } from 'react-bootstrap';
 import Toolbar from '../components/Toolbar';
 import MermaidPane from '../components/MermaidPane';
@@ -134,16 +135,6 @@ const MAX_ZOOM = 2;
 const BAND_EXTENT: CoordinateExtent = [
   [-Infinity, -Infinity],
   [Infinity, Infinity],
-];
-
-/** The classification palette. Muted fills, so labels stay readable on them. */
-const ANALYSIS_COLORS: { value: string; name: string }[] = [
-  { value: '#fecaca', name: 'Red' },
-  { value: '#fed7aa', name: 'Orange' },
-  { value: '#fef08a', name: 'Yellow' },
-  { value: '#bbf7d0', name: 'Green' },
-  { value: '#bfdbfe', name: 'Blue' },
-  { value: '#e9d5ff', name: 'Purple' },
 ];
 
 function MapEditorCanvas() {
@@ -684,7 +675,7 @@ function MapEditorCanvas() {
       ];
       const plural =
         paintTargets.length > 1 ? ` (${paintTargets.length} selected)` : '';
-      for (const swatch of ANALYSIS_COLORS) {
+      for (const swatch of HIGHLIGHT_COLORS) {
         const meaning = legendEntries.find(
           (entry) => entry.color === swatch.value
         )?.label;

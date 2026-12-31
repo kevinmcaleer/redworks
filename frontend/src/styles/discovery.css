@@ -24,12 +24,12 @@
 }
 
 .discovery-column {
-  flex: 0 0 260px;
+  flex: 0 0 var(--rw-panel-width);
   display: flex;
   flex-direction: column;
-  background: #f8f9fa;
-  border: 1px solid #dee2e6;
-  border-radius: 6px;
+  background: var(--rw-color-surface-sunken);
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-md);
   max-height: 100%;
 }
 
@@ -47,14 +47,14 @@
   align-items: center;
   gap: 4px;
   padding: 8px 10px;
-  background: #212529;
-  color: #fff;
-  border-radius: 5px 5px 0 0;
+  background: var(--rw-color-surface-inverse);
+  color: var(--rw-color-text-inverse);
+  border-radius: var(--rw-radius-md) var(--rw-radius-md) 0 0;
   cursor: grab;
 }
 
 .discovery-milestone-header.discovery-unassigned {
-  background: #6c757d;
+  background: var(--rw-color-text-muted);
   cursor: default;
 }
 
@@ -64,29 +64,29 @@
   background: transparent;
   border: 0;
   color: inherit;
-  font-weight: 600;
+  font-weight: var(--rw-weight-semibold);
   padding: 2px 4px;
-  border-radius: 3px;
+  border-radius: var(--rw-radius-sm);
 }
 
 .discovery-milestone-input:focus {
-  outline: 2px solid #0d6efd;
-  background: rgba(255, 255, 255, 0.12);
+  outline: 2px solid var(--rw-color-focus);
+  background: var(--rw-inverse-wash);
 }
 
 .discovery-milestone-input::placeholder {
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--rw-color-text-inverse-muted);
 }
 
 .discovery-remove-milestone {
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--rw-color-text-inverse-muted);
   padding: 0 4px;
   line-height: 1;
   text-decoration: none;
 }
 
 .discovery-remove-milestone:hover {
-  color: #fff;
+  color: var(--rw-color-text-inverse);
 }
 
 .discovery-column-body {
@@ -97,9 +97,9 @@
 }
 
 .discovery-activity {
-  background: #fff;
-  border: 1px solid #dee2e6;
-  border-radius: 4px;
+  background: var(--rw-color-surface);
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-sm);
   margin-bottom: 6px;
   cursor: grab;
 }
@@ -108,21 +108,21 @@
   width: 100%;
   border: 0;
   padding: 8px 10px;
-  border-radius: 4px;
-  font-size: 13px;
+  border-radius: var(--rw-radius-sm);
+  font-size: var(--rw-text-sm);
   background: transparent;
 }
 
 /* Editable on focus rather than on request: capture happens at interview
    speed, so typing has to land somewhere immediately. */
 .discovery-activity-input:focus {
-  outline: 2px solid #0d6efd;
-  background: #fff;
+  outline: 2px solid var(--rw-color-focus);
+  background: var(--rw-color-surface);
 }
 
 .discovery-add-activity {
   padding: 2px 6px;
-  font-size: 12px;
+  font-size: var(--rw-text-xs);
   text-decoration: none;
 }
 
@@ -130,10 +130,10 @@
   position: fixed;
   z-index: 1080;
   min-width: 200px;
-  background: #fff;
-  border: 1px solid #dee2e6;
-  border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  background: var(--rw-color-surface);
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-md);
+  box-shadow: var(--rw-shadow-md);
   padding: 4px 0;
 }
 
@@ -144,32 +144,32 @@
   border: 0;
   background: transparent;
   padding: 6px 14px;
-  font-size: 13px;
+  font-size: var(--rw-text-sm);
 }
 
 .discovery-context-item:hover:not(:disabled) {
-  background: #f1f3f5;
+  background: var(--rw-color-hover);
 }
 
 .discovery-context-item:disabled {
-  color: #adb5bd;
+  color: var(--rw-color-text-faint);
 }
 
 /* ------------------------------------------------------------- outline */
 
 .process-outline {
-  flex: 0 0 260px;
-  border-right: 1px solid #dee2e6;
+  flex: 0 0 var(--rw-panel-width);
+  border-right: 1px solid var(--rw-color-border);
   overflow-y: auto;
-  background: #fff;
+  background: var(--rw-color-surface);
   padding-bottom: 16px;
 }
 
 .process-outline-title {
-  font-size: 13px;
+  font-size: var(--rw-text-sm);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #6c757d;
+  letter-spacing: var(--rw-tracking-caps);
+  color: var(--rw-color-text-muted);
   padding: 12px 12px 6px;
   margin: 0;
 }
@@ -189,12 +189,12 @@
 }
 
 .outline-row-milestone {
-  background: #f1f3f5;
+  background: var(--rw-color-hover);
   padding-left: 12px;
 }
 
 .outline-row-current {
-  background: #e7f1ff;
+  background: var(--rw-color-selected);
 }
 
 .outline-input {
@@ -202,13 +202,13 @@
   min-width: 0;
   border: 0;
   background: transparent;
-  font-size: 13px;
+  font-size: var(--rw-text-sm);
   padding: 5px 4px;
 }
 
 .outline-input:focus {
-  outline: 2px solid #0d6efd;
-  border-radius: 3px;
+  outline: 2px solid var(--rw-color-focus);
+  border-radius: var(--rw-radius-sm);
 }
 
 .outline-move {
@@ -225,7 +225,7 @@
   padding: 0 4px;
   line-height: 1;
   text-decoration: none;
-  font-size: 12px;
+  font-size: var(--rw-text-xs);
 }
 
 /* Who does the step. Quieter than the label, because the label is what the
@@ -233,34 +233,34 @@
 .discovery-activity-participant {
   width: 100%;
   border: 0;
-  border-top: 1px dashed #e9ecef;
+  border-top: 1px dashed var(--rw-color-border);
   padding: 4px 10px;
-  font-size: 11px;
-  color: #6c757d;
+  font-size: var(--rw-text-xs);
+  color: var(--rw-color-text-muted);
   background: transparent;
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 var(--rw-radius-sm) var(--rw-radius-sm);
 }
 
 .discovery-activity-participant:focus {
-  outline: 2px solid #0d6efd;
-  background: #fff;
+  outline: 2px solid var(--rw-color-focus);
+  background: var(--rw-color-surface);
 }
 
 /* Outline nesting is subprocess structure — a step with steps under it says so
    here as well as on the diagram. */
 .discovery-activity-badge {
   margin-right: 4px;
-  color: #6c757d;
-  font-size: 11px;
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-xs);
 }
 
 .discovery-activity-link {
   margin-right: 4px;
   padding: 0 4px;
   border: 0;
-  border-radius: 8px;
-  background: #0d6efd;
-  color: #fff;
-  font-size: 10px;
+  border-radius: var(--rw-radius-lg);
+  background: var(--rw-color-focus);
+  color: var(--rw-color-text-inverse);
+  font-size: var(--rw-text-2xs);
   line-height: 16px;
 }

@@ -22,6 +22,7 @@
 - document how new features work in design/epic.md over no documentation (and update this for existing features too)
 - ensure deployment_tasks is updated with any new deployment steps over neglecting it
 - Use Bootstrap for UI layout over custom CSS frameworks
+- use the design tokens in frontend/src/styles/tokens.css over hard-coded colours, sizes or shadows (see design/design-system.md)
 - Separate HTML, CSS, and JS files over inline code in Python files
 - Use Jinja2 for templating over manual string formatting
 use uv to install manage virtual environments over other tools

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Alert, Button, Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
 import { authApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import BrandMark from './BrandMark';
 import NotificationsBell from './NotificationsBell';
 
 function VerificationBanner() {
@@ -58,28 +59,30 @@ function Layout() {
       <Navbar bg="dark" variant="dark" expand="lg">
         <Container fluid>
           <Navbar.Brand as={Link} to="/">
+            <BrandMark />
             Redworks
           </Navbar.Brand>
           <Navbar.Toggle aria-controls="main-navbar" />
           <Navbar.Collapse id="main-navbar">
             <Nav className="me-auto">
-              <Nav.Link as={Link} to="/">
+              {/* NavLink, so the page you are on carries the red underline. */}
+              <Nav.Link as={NavLink} to="/" end>
                 Home
               </Nav.Link>
-              <Nav.Link as={Link} to="/library">
+              <Nav.Link as={NavLink} to="/library">
                 Library
               </Nav.Link>
-              <Nav.Link as={Link} to="/glossary">
+              <Nav.Link as={NavLink} to="/glossary">
                 Glossary
               </Nav.Link>
-              <Nav.Link as={Link} to="/search">
+              <Nav.Link as={NavLink} to="/search">
                 Search
               </Nav.Link>
-              <Nav.Link as={Link} to="/activity">
+              <Nav.Link as={NavLink} to="/activity">
                 Activity
               </Nav.Link>
               {isAdmin && (
-                <Nav.Link as={Link} to="/admin">
+                <Nav.Link as={NavLink} to="/admin">
                   Organization
                 </Nav.Link>
               )}

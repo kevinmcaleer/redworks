@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Col, Container, Row, Spinner } from 'react-bootstrap';
+import AuthBrand from '../components/AuthBrand';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { organizationsApi, type InvitationPreview } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -144,11 +145,12 @@ function AcceptInvite() {
   };
 
   return (
-    <Container className="py-5">
+    <Container className="auth-page py-5">
       <Row className="justify-content-center">
         <Col md={7} lg={5}>
           <Card>
             <Card.Body className="text-center">
+              <AuthBrand />
               <h2 className="h4 mb-4">Invitation</h2>
               {body()}
             </Card.Body>

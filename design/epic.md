@@ -1340,6 +1340,30 @@ React 19 + TypeScript + Vite, Bootstrap via react-bootstrap, React Flow
 (`@xyflow/react`) for the canvas. `npm test` runs eslint then vitest; `npm run
 coverage` enforces 80% on statements, branches, functions and lines.
 
+### Design system
+
+The app has one look, decided in one place. The reasoning and the rules are in
+[`design-system.md`](design-system.md); in short:
+
+- **Tokens** (`frontend/src/styles/tokens.css`) hold every colour, type size,
+  space, radius and shadow as `--rw-*` custom properties, in two layers: a
+  palette of ramps, and the roles a stylesheet actually reaches for.
+- **Bootstrap is themed, not replaced** (`styles/theme.css`). Bootstrap asks
+  for its colours through custom properties of its own, and the theme answers
+  them with tokens — so `<Button variant="primary">` is on-system everywhere
+  with no component restyling itself. React Flow is themed the same way,
+  through its `--xy-*` variables.
+- **Ink acts, blue points, red marks.** The primary button is ink rather than
+  the brand red because Open and Delete sit side by side; red is kept for the
+  mark, the line under the current page, and anything destructive.
+- **Typefaces are bundled** (IBM Plex via `@fontsource`), not fetched, because
+  a self-hosted instance may have no route to a font host.
+- **Colours a modeller paints with are data**, saved as hex with the
+  blueprint, so they live in `styles/highlights.ts` and stay as they are.
+- **The system is fenced.** `styles/tokens.test.ts` fails on a raw colour in
+  any stylesheet or `style` prop, and on any `--rw-*` token that is used but
+  never defined.
+
 ### Canvas editing
 
 `useCanvas(mapId)` owns the persistence lifecycle — load, debounced save,

@@ -134,3 +134,15 @@ Phases (each issue carries full scope, schema changes and acceptance criteria):
 
 Post-parity backlog (Visio import, policies, Where Used, approval workflow,
 AI features, etc.) is recorded in epic #1 with deferral reasons.
+
+## Design system
+- [x] Review the app's styling: stock Bootstrap, ~60 hand-written colours
+- [x] Tokens for colour, type, space, radius, shadow (`styles/tokens.css`)
+- [x] Bootstrap and React Flow themed from the tokens (`styles/theme.css`)
+- [x] Brand mark, favicon, page title, bundled IBM Plex
+- [x] Every stylesheet and inline colour moved onto tokens
+- [x] A test that fails on raw colours and undefined tokens
+- [x] Rules written up in `design/design-system.md`
+- [ ] Dark theme
+- [ ] An icon set in place of text glyphs
+- [ ] Layout pass on the diagram toolbar's element palette

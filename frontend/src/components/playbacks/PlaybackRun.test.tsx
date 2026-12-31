@@ -300,7 +300,7 @@ describe('the diagram', () => {
   it('outlines the current step, dims what is off the path', async () => {
     await renderRun({ steps: ['A', 'B'] });
 
-    expect(screen.getByTestId('node-A').getAttribute('data-outline')).toContain('#0d6efd');
+    expect(screen.getByTestId('node-A').getAttribute('data-outline')).toContain('--rw-color-focus)');
     expect(screen.getByTestId('node-C').getAttribute('data-opacity')).toBe('0.35');
   });
 
@@ -309,8 +309,8 @@ describe('the diagram', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Forward →' }));
 
-    expect(screen.getByTestId('node-A').getAttribute('data-outline')).toContain('#6ea8fe');
-    expect(screen.getByTestId('node-B').getAttribute('data-outline')).toContain('#0d6efd');
+    expect(screen.getByTestId('node-A').getAttribute('data-outline')).toContain('--rw-color-focus-soft)');
+    expect(screen.getByTestId('node-B').getAttribute('data-outline')).toContain('--rw-color-focus)');
   });
 
   it('leaves an unwalked step on the path at full strength', async () => {

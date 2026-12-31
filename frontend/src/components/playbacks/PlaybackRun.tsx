@@ -99,13 +99,13 @@ function PlaybackRun({ mapId, playback, published, onExit }: PlaybackRunProps) {
       if (node.id === currentId) {
         return {
           ...node,
-          style: { ...node.style, outline: '3px solid #0d6efd', outlineOffset: 2 },
+          style: { ...node.style, outline: '3px solid var(--rw-color-focus)', outlineOffset: 2 },
         };
       }
       if (walked.has(node.id)) {
         return {
           ...node,
-          style: { ...node.style, outline: '2px solid #6ea8fe', outlineOffset: 2 },
+          style: { ...node.style, outline: '2px solid var(--rw-color-focus-soft)', outlineOffset: 2 },
         };
       }
       if (!pathSet.has(node.id)) {
