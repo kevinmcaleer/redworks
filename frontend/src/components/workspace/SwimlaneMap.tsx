@@ -13,6 +13,7 @@ import {
 } from '../../utils/swimlaneLayout';
 import type { MapViewProps } from './DiscoveryBoard';
 import type { CaptureStep } from '../../utils/capture';
+import { UNASSIGNED } from '../../utils/outline';
 import DragGhost from './DragGhost';
 import { marksFor, type MarkedChange } from './marks';
 import StepMarks from './StepMarks';
@@ -27,6 +28,16 @@ interface SwimlaneMapProps extends MapViewProps {
   laneOrder?: string[];
   /** Put a lane before another, or last. Every lane is named, in order. */
   onMoveLane?: (lanes: string[], lane: string, before: string | null) => void;
+  /** Absent when the map is only being read. */
+  phaseEditing?: PhaseEditing;
+}
+
+/** What an editor can do to the phases along the top. */
+export interface PhaseEditing {
+  onRename: (id: string, name: string) => void;
+  onAddAfter: (id: string) => void;
+  /** Go from a phase's name to its first step. */
+  onEnter: (id: string) => void;
 }
 
 const NO_ROLE = 'Who does this?';
@@ -55,6 +66,7 @@ function SwimlaneMap({
   fitWidth,
   laneOrder,
   onMoveLane,
+  phaseEditing,
 }: SwimlaneMapProps) {
   const layout = useMemo(() => layoutSwimlanes(phases, laneOrder), [phases, laneOrder]);
   const namesRef = useRef<HTMLDivElement>(null);
@@ -144,9 +156,17 @@ function SwimlaneMap({
             className="ws-stage-line"
             style={{ left: phase.x, width: phase.width }}
           >
-            <span style={{ height: HEADER_HEIGHT, lineHeight: `${HEADER_HEIGHT}px` }}>
-              {phase.name}
-            </span>
+            {phaseEditing && phase.id !== UNASSIGNED ? (
+              <PhaseHead
+                id={phase.id}
+                name={phases.find((each) => each.id === phase.id)?.name ?? ''}
+                editing={phaseEditing}
+              />
+            ) : (
+              <span style={{ height: HEADER_HEIGHT, lineHeight: `${HEADER_HEIGHT}px` }}>
+                {phase.name}
+              </span>
+            )}
           </div>
         ))}
         <svg
@@ -193,6 +213,45 @@ function SwimlaneMap({
           </span>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** A phase's name, and the "+" at its far edge that puts another after it. */
+function PhaseHead({
+  id,
+  name,
+  editing,
+}: {
+  id: string;
+  name: string;
+  editing: PhaseEditing;
+}) {
+  return (
+    <div className="ws-phase-head" style={{ height: HEADER_HEIGHT }}>
+      <input
+        data-focus={`map-phase-${id}`}
+        aria-label="Phase name on the map"
+        placeholder="Name this phase"
+        title={name}
+        value={name}
+        maxLength={255}
+        onChange={(event) => editing.onRename(id, event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          editing.onEnter(id);
+        }}
+      />
+      <button
+        type="button"
+        className="ws-add-phase"
+        aria-label={`Add a phase after ${name || 'this one'}`}
+        title="Add a phase here"
+        onClick={() => editing.onAddAfter(id)}
+      >
+        <span aria-hidden="true">+</span>
+      </button>
     </div>
   );
 }

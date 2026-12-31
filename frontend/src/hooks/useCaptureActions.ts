@@ -7,6 +7,7 @@ import {
   addSibling,
   appendActivity,
   indentActivity,
+  insertPhase,
   outdentActivity,
   patchActivity,
   removeActivity,
@@ -28,6 +29,8 @@ interface CaptureOptions {
 
 export interface StepActions extends CaptureActions {
   addAfter: (id: string) => void;
+  /** Put a new phase after this one on the process map, ready to be named. */
+  addPhaseAfter: (id: string) => void;
 }
 
 /** A step without its last answer of one kind. */
@@ -115,6 +118,15 @@ export function useCaptureActions({
         else addStep(id);
       },
       removePhase: (id) => edit((outline) => removeMilestone(outline, id)),
+      addPhaseAfter: (after) => {
+        let id = '';
+        edit((outline) => {
+          const added = insertPhase(outline, after);
+          id = added.milestone.local_id;
+          return added.outline;
+        });
+        focusOn(`map-phase-${id}`);
+      },
       addPhase: () => {
         let id = '';
         edit((outline) => {
