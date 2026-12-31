@@ -102,6 +102,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   statusSlot.remove();
+  localStorage.clear();
 });
 
 describe('writing a process down', () => {
@@ -502,6 +503,26 @@ describe('pain points', () => {
     expect(screen.getByLabelText<HTMLInputElement>('What happens?').value).toBe(
       'Agree the plan'
     );
+  });
+
+  it('can be left off both maps, and still counted', async () => {
+    getDiscovery.mockResolvedValue(discovery({ problems: { s1: [problem('a')] } }));
+    const show = await open();
+    expect(screen.getByText('Pain 1')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide pain labels' }));
+    expect(screen.queryByText('Pain 1')).toBeNull();
+    show({ view: 'map' });
+    expect(screen.queryByText('Pain 1')).toBeNull();
+    expect(screen.getByRole('button', { name: '1 pain point' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show pain labels' }));
+    expect(screen.getByText('Pain 1')).toBeTruthy();
+  });
+
+  it('offers no label switch when there are none', async () => {
+    await open();
+    expect(screen.queryByRole('button', { name: /pain labels/ })).toBeNull();
   });
 
   it('resolves and removes them', async () => {

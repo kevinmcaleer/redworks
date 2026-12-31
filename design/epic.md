@@ -300,7 +300,9 @@ resolved or its step is gone.
 Recorded on a step as problems (see *Problems have a severity and a frequency*).
 The score is severity times frequency, each from 1 to 4, and pain points are
 numbered worst first across the process. The same numbers appear on both maps.
-From 8 up they are marked in red.
+From 8 up they are marked in red. "Hide pain labels" above the maps takes the
+numbers off both, for a cleaner picture; the count and the list stay. The choice
+is kept in the browser, not with the process.
 
 ### Systems and roles
 

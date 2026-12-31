@@ -179,6 +179,7 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Capture table with the discovery map and process map drawn live beside it
 - [x] Decisions from a question mark, with a "no" route
 - [x] Ranked pain points on both maps; highlight a system
+- [x] Hide the pain labels on both maps
 - [x] Paste a list; undo
 - [x] Processes page as a table, searchable by system
 - [x] Two items in the main menu; everything else under More, Share or the account

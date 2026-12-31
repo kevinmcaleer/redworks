@@ -1,3 +1,4 @@
+import { Button } from 'react-bootstrap';
 import { plural } from '../../utils/capture';
 
 interface MapToolsProps {
@@ -8,6 +9,9 @@ interface MapToolsProps {
   painCount: number | null;
   painsOpen: boolean;
   onTogglePains: () => void;
+  /** Whether the maps label steps with their pain points. */
+  painLabels: boolean;
+  onTogglePainLabels: () => void;
   /** Null unless this is a future state with something to compare it to. */
   changeCount: number | null;
   changesOpen: boolean;
@@ -22,6 +26,8 @@ function MapTools({
   painCount,
   painsOpen,
   onTogglePains,
+  painLabels,
+  onTogglePainLabels,
   changeCount,
   changesOpen,
   onToggleChanges,
@@ -50,6 +56,11 @@ function MapTools({
         >
           {changeCount ? plural(changeCount, 'change') : 'No changes yet'}
         </button>
+      )}
+      {!!painCount && (
+        <Button variant="link" size="sm" onClick={onTogglePainLabels}>
+          {painLabels ? 'Hide pain labels' : 'Show pain labels'}
+        </Button>
       )}
       {painCount !== null && (
         <button
