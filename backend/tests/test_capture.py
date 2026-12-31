@@ -204,3 +204,30 @@ async def test_a_viewer_gets_no_overview(anon_client, db_session, process_map):
     await authenticate(anon_client, db_session, viewer)
 
     assert (await anon_client.get("/api/maps/overview")).json() == []
+
+
+# ---------------------------------------------- a diagram for what needs one
+
+
+async def test_exporting_draws_the_diagram_without_disturbing_the_editor(
+    client, process_map
+):
+    await _save(client, process_map.id, [_step("Forecast", participant="Planner")])
+    before = (await client.get(f"/api/maps/{process_map.id}")).json()
+
+    bpmn = await client.get(f"/api/maps/{process_map.id}/export/bpmn")
+
+    after = (await client.get(f"/api/maps/{process_map.id}")).json()
+    assert "sequenceFlow" in bpmn.text and "Planner" in bpmn.text
+    assert before["diagram_generated_at"] is None
+    assert after["diagram_generated_at"] is not None
+    assert after["version"] == before["version"]
+
+
+async def test_a_version_of_an_undrawn_process_includes_its_diagram(client, process_map):
+    await _save(client, process_map.id, [_step("Forecast")])
+
+    await client.post(f"/api/maps/{process_map.id}/snapshots", json={"name": "v1"})
+
+    canvas = (await client.get(f"/api/maps/{process_map.id}/canvas")).json()
+    assert len(canvas["edges"]) == 2

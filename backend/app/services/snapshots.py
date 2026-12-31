@@ -44,6 +44,7 @@ from app.schemas.canvas import (
     CanvasSave,
     CanvasSwimlane,
 )
+from app.services import generation as generation_service
 from app.services import canvas as canvas_service
 
 CURRENT_SCHEMA_VERSION: Final = 3
@@ -290,6 +291,8 @@ async def create(
     db: AsyncSession, process_map: ProcessMap, name: str, user: User
 ) -> Snapshot:
     """Take a named, immutable snapshot of the blueprint as it stands."""
+    if process_map.artifact_type == "process":
+        await generation_service.ensure_diagram(db, process_map)
     last = await db.scalar(
         select(func.max(Snapshot.version)).where(Snapshot.map_id == process_map.id)
     )
