@@ -142,6 +142,10 @@ LOOP_SIMPLE: Final = "simple"
 LOOP_MULTI_INSTANCE: Final = "multi_instance"
 LOOP_MARKERS: Final = (LOOP_SIMPLE, LOOP_MULTI_INSTANCE)
 
+#: On a step that asks a question: the step a "no" goes to. The "yes" is simply
+#: the next step, so it needs no record.
+NO_TO: Final = "no_to"
+
 INTERRUPTING: Final = "interrupting"
 EXTERNAL_PARTICIPANT: Final = "external_participant"
 

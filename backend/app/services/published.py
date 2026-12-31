@@ -23,6 +23,7 @@ from app.services import layout as layout_service
 from app.services import mermaid as mermaid_service
 from app.services import numbering
 from app.services import properties as properties_service
+from app.services.flow import is_hand_made
 from app.services.snapshots import Materialized, materialize
 
 
@@ -69,6 +70,9 @@ def discovery_read(process_map: ProcessMap, snapshot: Snapshot) -> DiscoveryRead
             label=node.label or "",
             description=node.description,
             participant=node.participant,
+            systems=view.answers.get((vocabulary.NODE, node.id), {}).get(
+                vocabulary.SYSTEMS, []
+            ),
             subtype=node.subtype,
             linked_map_id=node.linked_map_id,
             data=node.data,
@@ -97,6 +101,7 @@ def discovery_read(process_map: ProcessMap, snapshot: Snapshot) -> DiscoveryRead
             for milestone in view.milestones
         ],
         unassigned=roots_in(None),
+        hand_drawn=is_hand_made(view.nodes, view.edges),
     )
 
 

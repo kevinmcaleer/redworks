@@ -17,13 +17,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user
 from app.config import get_settings
 from app.database import get_db
 from app.models import User
-from app.models.membership import OrganizationMember
 from app.models.auth_attempt import PASSWORD_RESET, REGISTER
 from app.models.email_token import RESET_PASSWORD, VERIFY_EMAIL
 from app.schemas.auth import (
@@ -38,6 +36,7 @@ from app.schemas.auth import (
 )
 from app.services import auth as auth_service
 from app.services import mail, rate_limit
+from app.services import organizations as organizations_service
 from app.services import oauth as oauth_service
 from app.services.cookies import clear_session_cookies, set_session_cookies
 from app.services.security import create_access_token, verify_password
@@ -63,13 +62,7 @@ async def current_user_payload(db: AsyncSession, user: User) -> CurrentUser:
     """
     payload = CurrentUser.model_validate(user)
 
-    membership = await db.scalar(
-        select(OrganizationMember)
-        .where(OrganizationMember.user_id == user.id)
-        .options(selectinload(OrganizationMember.organization))
-        .order_by(OrganizationMember.created_at)
-        .limit(1)
-    )
+    membership = await organizations_service.current_membership(db, user)
     if membership is not None:
         payload.organization_id = membership.organization_id
         payload.organization_name = membership.organization.name

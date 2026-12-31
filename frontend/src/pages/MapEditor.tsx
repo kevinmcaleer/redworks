@@ -151,7 +151,7 @@ function MapEditorCanvas() {
   >(null);
   const [linkable, setLinkable] = useState<ProcessMap[]>([]);
   const { screenToFlowPosition, setViewport, getViewport } = useReactFlow();
-  const [mermaidCollapsed, setMermaidCollapsed] = useState(false);
+  const [mermaidCollapsed, setMermaidCollapsed] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);

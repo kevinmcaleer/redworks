@@ -431,10 +431,6 @@ immediately and their next request fails, without deleting their work.
 
 ## Known limitations
 
-- **A user belongs to one organization.** Accepting a second invitation adds
-  the membership, but every request resolves to their earliest one; there is
-  no switcher until Roadmap 14 (#34). Someone who registers *from* an
-  invitation gets no personal organization, so that common path is fine.
 - **No horizontal scaling story.** One backend replica is assumed. Sessions
   are in the database so more would work, but migrations-on-deploy and
   Caddy's certificate storage would need thought first.

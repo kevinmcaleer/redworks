@@ -87,7 +87,9 @@ async def test_colours_ride_snapshots(client, db_session, process_map):
     published = (
         await client.get(f"/api/maps/{process_map.id}/canvas?published=true")
     ).json()
-    assert published["nodes"][0]["color"] == "#e53e3e"
+    # Taking the version also drew a start and an end around the step.
+    colours = {node["label"]: node["color"] for node in published["nodes"]}
+    assert colours["Pick"] == "#e53e3e"
 
 
 # ------------------------------------------------------------------ legends

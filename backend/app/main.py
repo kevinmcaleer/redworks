@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.api import (
     analysis,
     auth,
+    catalogue,
     collaboration,
     decisions,
     details,
@@ -91,6 +92,7 @@ app.include_router(decisions.router, prefix="/api/maps", tags=["decisions"])
 app.include_router(
     details.definitions_router, prefix="/api/property-definitions", tags=["element_details"]
 )
+app.include_router(catalogue.router, prefix="/api/catalogue", tags=["catalogue"])
 app.include_router(glossary.router, prefix="/api/glossary", tags=["glossary"])
 
 

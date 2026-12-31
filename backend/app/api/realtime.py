@@ -12,12 +12,11 @@ other way; see ``app.services.realtime`` for what and to whom.
 import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from sqlalchemy import select
 
 from app.config import get_settings
 from app.database import async_session
 from app.models import ProcessMap, Session, User, roles
-from app.models.membership import OrganizationMember
+from app.services import organizations as organizations_service
 from app.services import security
 from app.services import spaces as spaces_service
 from app.services.realtime import Connection, hub
@@ -48,12 +47,7 @@ async def resolve_socket_user(db, token: str | None):
     if user is None or not user.is_active:
         return None
 
-    membership = await db.scalar(
-        select(OrganizationMember)
-        .where(OrganizationMember.user_id == user.id)
-        .order_by(OrganizationMember.created_at)
-        .limit(1)
-    )
+    membership = await organizations_service.current_membership(db, user)
     if membership is None:
         return None
     return user, membership

@@ -11,18 +11,36 @@ import {
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 // The views have their own tests; here only the shell and the switcher matter.
-vi.mock('./DiscoveryView', () => ({ default: () => <div>Discovery view</div> }));
+vi.mock('./Workspace', () => ({
+  default: (props: {
+    view: string;
+    published: boolean;
+    readOnly: boolean;
+    tabs: React.ReactNode;
+    onOpenLinked: (id: string) => void;
+  }) => (
+    <div>
+      {props.tabs}
+      <p>{props.view === 'map' ? 'Map view' : 'Discovery view'}</p>
+      <p>{props.published ? 'published' : 'working'}</p>
+      <p>{props.readOnly ? 'read only' : 'editable'}</p>
+      <input aria-label="First box" />
+      <button onClick={() => props.onOpenLinked('child')}>Open linked</button>
+    </div>
+  ),
+}));
 vi.mock('./MapEditor', () => ({ default: () => <div>Diagram view</div> }));
 vi.mock('./DocumentationView', () => ({ default: () => <div>Documentation view</div> }));
-vi.mock('../components/published/PublishedOutline', () => ({
-  default: () => <div>Published outline</div>,
-}));
 vi.mock('../components/published/PublishedDiagram', () => ({
   default: () => <div>Published diagram</div>,
 }));
 vi.mock('../components/versions/SnapshotsPanel', () => ({
   default: () => <div>Versions panel</div>,
 }));
+vi.mock('../components/MermaidPane', () => ({
+  default: ({ code }: { code: string }) => <pre>{code}</pre>,
+}));
+vi.mock('./DecisionEditor', () => ({ default: () => <div>Decision table</div> }));
 vi.mock('../components/versions/HistoryPanel', () => ({
   default: () => <div>History panel</div>,
 }));
@@ -30,15 +48,24 @@ vi.mock('../components/versions/HistoryPanel', () => ({
 const get = vi.fn();
 const list = vi.fn();
 const getCallers = vi.fn();
+const update = vi.fn();
+const getCanvas = vi.fn();
+const createDiagram = vi.fn();
+const getMermaid = vi.fn();
+const follow = vi.fn();
 vi.mock('../services/api', () => ({
   mapsApi: {
     get: (...args: unknown[]) => get(...args),
     list: (...args: unknown[]) => list(...args),
     getCallers: (...args: unknown[]) => getCallers(...args),
+    update: (...args: unknown[]) => update(...args),
+    getCanvas: (...args: unknown[]) => getCanvas(...args),
+    createDiagram: (...args: unknown[]) => createDiagram(...args),
+    getMermaid: (...args: unknown[]) => getMermaid(...args),
   },
   followsApi: {
     list: () => Promise.resolve([]),
-    follow: () => Promise.resolve(undefined),
+    follow: (...args: unknown[]) => follow(...args),
     unfollow: () => Promise.resolve(undefined),
   },
   playbacksApi: {
@@ -50,6 +77,12 @@ vi.mock('../services/api', () => ({
 
 const { default: Blueprint } = await import('./Blueprint');
 const { WithAuth, makeUser } = await import('../test/authHarness');
+
+/** Pick something from the More or Share menu. */
+function choose(menu: string, item: string | RegExp) {
+  fireEvent.click(screen.getByRole('button', { name: menu }));
+  fireEvent.click(screen.getByRole('button', { name: item }));
+}
 
 function renderAt(path: string, role = 'editor') {
   return render(
@@ -69,6 +102,7 @@ beforeEach(() => {
     id: 'map-1',
     name: 'Customer Onboarding',
     published_snapshot_id: 'snap-1',
+    diagram_generated_at: '2026-12-01T00:00:00Z',
   });
   list.mockReset().mockResolvedValue([
     { id: 'map-1', name: 'Customer Onboarding' },
@@ -76,6 +110,11 @@ beforeEach(() => {
     { id: 'grandparent', name: 'Trading' },
   ]);
   getCallers.mockReset().mockResolvedValue([]);
+  update.mockReset();
+  getCanvas.mockReset().mockResolvedValue({ nodes: [], edges: [] });
+  createDiagram.mockReset().mockResolvedValue({});
+  getMermaid.mockReset().mockResolvedValue({ mermaid: 'flowchart LR' });
+  follow.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(cleanup);
@@ -84,7 +123,7 @@ describe('the blueprint shell', () => {
   it('names the process', async () => {
     renderAt('/maps/map-1');
 
-    expect(await screen.findByText('Customer Onboarding')).toBeTruthy();
+    expect(await screen.findByDisplayValue('Customer Onboarding')).toBeTruthy();
   });
 
   it('opens the Discovery Map when the address names no view', async () => {
@@ -96,6 +135,7 @@ describe('the blueprint shell', () => {
 
   it.each([
     ['discovery', 'Discovery view'],
+    ['map', 'Map view'],
     ['diagram', 'Diagram view'],
     ['documentation', 'Documentation view'],
   ])('shows the %s view when the address names it', async (view, expected) => {
@@ -114,19 +154,24 @@ describe('the blueprint shell', () => {
     renderAt('/maps/map-1');
     await screen.findByText('Discovery view');
 
-    fireEvent.click(screen.getByRole('tab', { name: /process diagram/i }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Process map' }));
 
-    expect(await screen.findByText('Diagram view')).toBeTruthy();
-    expect(screen.getByText('Customer Onboarding')).toBeTruthy();
+    expect(await screen.findByText('Map view')).toBeTruthy();
+    expect(screen.getByDisplayValue('Customer Onboarding')).toBeTruthy();
   });
 
-  it('offers all three views', async () => {
+  it('leads with the two maps, and shows another view as a tab while it is open', async () => {
     renderAt('/maps/map-1');
     await screen.findByText('Discovery view');
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Discovery map',
+      'Process map',
+    ]);
 
-    expect(screen.getByRole('tab', { name: /discovery map/i })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /process diagram/i })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /documentation/i })).toBeTruthy();
+    choose('More', 'Documentation');
+
+    expect(await screen.findByText('Documentation view')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Documentation' })).toBeTruthy();
   });
 
   it('reports a blueprint it cannot load', async () => {
@@ -141,43 +186,89 @@ describe('the blueprint shell', () => {
     renderAt('/maps/map-1');
     await screen.findByText('Discovery view');
 
-    fireEvent.click(screen.getByRole('tab', { name: /documentation/i }));
+    choose('More', 'Documentation');
     await screen.findByText('Documentation view');
 
     await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
   });
 });
 
-describe('edit and view modes', () => {
-  it('an editor starts in Edit mode with the toggle offered', async () => {
+describe('the name', () => {
+  it('is changed where it is read', async () => {
+    update.mockResolvedValue({ id: 'map-1', name: 'Demand planning' });
     renderAt('/maps/map-1');
+    const name = await screen.findByLabelText('Process name');
 
-    expect(await screen.findByText('Discovery view')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'View' })).toBeTruthy();
+    fireEvent.change(name, { target: { value: ' Demand planning ' } });
+    fireEvent.blur(name);
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith('map-1', { name: 'Demand planning' }));
+    await waitFor(() => expect(screen.getByDisplayValue('Demand planning')).toBeTruthy());
   });
 
-  it('View mode shows the published version of every view', async () => {
+  it('goes back when it is cleared, escaped or refused', async () => {
+    update.mockRejectedValue(new Error('no'));
+    renderAt('/maps/map-1');
+    const name = await screen.findByLabelText<HTMLInputElement>('Process name');
+
+    fireEvent.change(name, { target: { value: ' ' } });
+    fireEvent.blur(name);
+    expect(name.value).toBe('Customer Onboarding');
+
+    fireEvent.change(name, { target: { value: 'Other' } });
+    fireEvent.keyDown(name, { key: 'Escape' });
+    expect(name.value).toBe('Customer Onboarding');
+    expect(update).not.toHaveBeenCalled();
+
+    fireEvent.change(name, { target: { value: 'Other' } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(name.value).toBe('Customer Onboarding'));
+  });
+
+  it('hands the caret to the first box on Enter', async () => {
+    renderAt('/maps/map-1');
+
+    fireEvent.keyDown(await screen.findByLabelText('Process name'), { key: 'Enter' });
+
+    expect(document.activeElement).toBe(screen.getByLabelText('First box'));
+  });
+});
+
+describe('the working and the published version', () => {
+  it('an editor starts on the working version', async () => {
+    renderAt('/maps/map-1');
+
+    expect(await screen.findByText('working')).toBeTruthy();
+    expect(screen.getByText('editable')).toBeTruthy();
+  });
+
+  it('can look at the published version, and come back', async () => {
     renderAt('/maps/map-1');
     await screen.findByText('Discovery view');
 
-    fireEvent.click(screen.getByRole('button', { name: 'View' }));
-
-    expect(await screen.findByText('Published outline')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('tab', { name: /process diagram/i }));
+    choose('Share', 'See the published version');
+    expect(await screen.findByText('published')).toBeTruthy();
+    expect(screen.getByText('read only')).toBeTruthy();
+    choose('More', 'Detailed diagram');
     expect(await screen.findByText('Published diagram')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Back to editing' }).at(-1)!);
+    expect(await screen.findByText('Diagram view')).toBeTruthy();
   });
 
-  it('a viewer has no toggle and only the published version', async () => {
+  it('a viewer only has the published version', async () => {
     renderAt('/maps/map-1', 'viewer');
 
-    expect(await screen.findByText('Published outline')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(await screen.findByText('published')).toBeTruthy();
+    expect(screen.queryByLabelText('Process name')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByRole('button', { name: 'Versions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(screen.queryByRole('button', { name: 'Publish a version' })).toBeNull();
   });
 
-  it('says what View mode means when nothing is published yet', async () => {
+  it('says so when nothing is published yet', async () => {
     get.mockResolvedValue({
       id: 'map-1',
       name: 'Customer Onboarding',
@@ -186,27 +277,116 @@ describe('edit and view modes', () => {
     renderAt('/maps/map-1');
     await screen.findByText('Discovery view');
 
-    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    choose('Share', 'See the published version');
 
     expect(await screen.findByText(/nothing is published yet/i)).toBeTruthy();
+    expect(screen.queryByText('Discovery view')).toBeNull();
   });
+});
 
-  it('opens the Versions panel for an editor', async () => {
+describe('the More and Share menus', () => {
+  it.each([
+    ['Share', 'Publish a version', 'Versions panel'],
+    ['More', 'Versions', 'Versions panel'],
+    ['More', 'History', 'History panel'],
+    ['More', 'Mermaid source', 'flowchart LR'],
+  ])('%s has %s', async (menu, item, expected) => {
     renderAt('/maps/map-1');
     await screen.findByText('Discovery view');
 
+    choose(menu, item);
+
+    expect(await screen.findByText(expected)).toBeTruthy();
+  });
+
+  it('says why the Mermaid source would not load', async () => {
+    getMermaid.mockRejectedValue(new Error('Source offline'));
+    renderAt('/maps/map-1');
+    await screen.findByText('Discovery view');
+
+    choose('More', 'Mermaid source');
+
+    expect(await screen.findByText('Source offline')).toBeTruthy();
+  });
+
+  it('follows changes', async () => {
+    renderAt('/maps/map-1');
+    await screen.findByText('Discovery view');
+
+    choose('More', 'Follow changes');
+
+    expect(follow).toHaveBeenCalledWith('map', 'map-1', 'map-1');
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('button', { name: 'Stop following changes' })).toBeTruthy();
+  });
+
+  it('copies the link, and says whether it worked', async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue('no');
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderAt('/maps/map-1');
+    await screen.findByText('Discovery view');
+
+    choose('Share', 'Copy link');
+    fireEvent.click(await screen.findByRole('button', { name: 'Link copied' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+
+    expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('opening the detailed diagram', () => {
+  const undrawn = {
+    id: 'map-1',
+    name: 'Customer Onboarding',
+    published_snapshot_id: null,
+    diagram_generated_at: null,
+  };
+
+  it('draws it from the steps the first time', async () => {
+    get.mockResolvedValue(undrawn);
+    getCanvas.mockResolvedValue({ nodes: [{ id: 'n1' }], edges: [] });
+
+    renderAt('/maps/map-1/diagram');
+
+    expect(await screen.findByText('Diagram view')).toBeTruthy();
+    expect(createDiagram).toHaveBeenCalledWith('map-1');
+  });
+
+  it('leaves a diagram laid out by hand alone', async () => {
+    get.mockResolvedValue(undrawn);
+    getCanvas.mockResolvedValue({ nodes: [{ id: 'n1' }], edges: [{ id: 'e1' }] });
+
+    renderAt('/maps/map-1/diagram');
+
+    expect(await screen.findByText('Diagram view')).toBeTruthy();
+    expect(createDiagram).not.toHaveBeenCalled();
+  });
+
+  it('says why it could not be drawn', async () => {
+    get.mockResolvedValue(undrawn);
+    getCanvas.mockRejectedValue(new Error('Canvas offline'));
+
+    renderAt('/maps/map-1/diagram');
+
+    expect(await screen.findByText('Canvas offline')).toBeTruthy();
+  });
+});
+
+describe('a decision table', () => {
+  it('is one surface, with versions and history', async () => {
+    get.mockResolvedValue({ id: 'map-1', name: 'Credit check', artifact_type: 'decision' });
+    renderAt('/maps/map-1');
+
+    expect(await screen.findByText('Decision table')).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Follow' }));
+    expect(screen.getByRole('button', { name: 'Following' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
-
-    expect(await screen.findByText('Versions panel')).toBeTruthy();
-  });
-
-  it('opens the History panel', async () => {
-    renderAt('/maps/map-1');
-    await screen.findByText('Discovery view');
-
+    expect(screen.getByText('Versions panel')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'History' }));
-
-    expect(await screen.findByText('History panel')).toBeTruthy();
+    expect(screen.getByText('History panel')).toBeTruthy();
   });
 });
 
@@ -216,11 +396,22 @@ describe('edit and view modes', () => {
  * child cannot know that on its own.
  */
 describe('the trail through linked processes', () => {
-  it('shows no trail for a blueprint opened directly', async () => {
+  it('leads only to the list for a process opened directly', async () => {
     renderAt('/maps/map-1/diagram');
 
-    await screen.findByText('Diagram view');
-    expect(screen.queryByLabelText('Process hierarchy')).toBeNull();
+    const trail = await screen.findByLabelText('Process hierarchy');
+    expect(within(trail).getByRole('link', { name: 'Processes' })).toBeTruthy();
+    expect(within(trail).queryByRole('button')).toBeNull();
+  });
+
+  it('adds this process to the trail when opening a linked one', async () => {
+    renderAt('/maps/map-1/map');
+
+    fireEvent.click(await screen.findByText('Open linked'));
+
+    await waitFor(() => expect(get).toHaveBeenCalledWith('child'));
+    const trail = await screen.findByLabelText('Process hierarchy');
+    expect(await within(trail).findByText('Customer Onboarding')).toBeTruthy();
   });
 
   it('names each blueprint you came through, and where you are', async () => {
@@ -229,7 +420,7 @@ describe('the trail through linked processes', () => {
     const trail = await screen.findByLabelText('Process hierarchy');
     expect(await within(trail).findByText('Trading')).toBeTruthy();
     expect(within(trail).getByText('Order to Cash')).toBeTruthy();
-    expect(within(trail).getByText('Customer Onboarding')).toBeTruthy();
+    expect(screen.getByDisplayValue('Customer Onboarding')).toBeTruthy();
   });
 
   it('goes back up to a parent with only the trail above it', async () => {
@@ -248,16 +439,17 @@ describe('the trail through linked processes', () => {
     renderAt('/maps/map-1/diagram?trail=parent');
 
     const trail = await screen.findByLabelText('Process hierarchy');
-    expect(within(trail).getByText('Blueprint')).toBeTruthy();
+    expect(within(trail).getByText('Process')).toBeTruthy();
   });
 
   it('keeps the trail when switching between the views', async () => {
     renderAt('/maps/map-1/discovery?trail=parent');
 
-    fireEvent.click(await screen.findByText('Process Diagram'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Process map' }));
 
-    expect(await screen.findByText('Diagram view')).toBeTruthy();
-    expect(await screen.findByLabelText('Process hierarchy')).toBeTruthy();
+    expect(await screen.findByText('Map view')).toBeTruthy();
+    const trail = screen.getByLabelText('Process hierarchy');
+    expect(await within(trail).findByText('Order to Cash')).toBeTruthy();
   });
 });
 

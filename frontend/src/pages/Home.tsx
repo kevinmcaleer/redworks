@@ -3,16 +3,15 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
-  Col,
   Container,
+  Dropdown,
   Form,
   Modal,
-  Row,
   Spinner,
+  Table,
 } from 'react-bootstrap';
-import { useNavigate } from 'react-router-dom';
-import { mapsApi, type ProcessMap } from '../services/api';
+import { Link, useNavigate } from 'react-router-dom';
+import { mapsApi, type MapOverview, type ProcessMap } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 
 function statusVariant(status: string): string {
@@ -26,6 +25,27 @@ function formatUpdated(iso: string): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
+function painWords(overview: MapOverview): string {
+  if (overview.pain_points === 0) return 'None open';
+  const severe = overview.severe ? `, ${overview.severe} severe` : '';
+  return `${overview.pain_points} open${severe}`;
+}
+
+/** Whether a process is one somebody typing `query` is after. */
+function matches(
+  map: ProcessMap,
+  overview: MapOverview | undefined,
+  query: string
+): boolean {
+  const wanted = query.trim().toLowerCase();
+  return [map.name, ...(overview?.systems ?? [])].some((text) =>
+    text.toLowerCase().includes(wanted)
+  );
+}
+
+/** What a process is called until its name is typed over it. */
+const NEW_NAME = 'Untitled process';
+
 function Home() {
   const navigate = useNavigate();
   // A viewer can read every map but change none, so offering Rename or Delete
@@ -35,14 +55,12 @@ function Home() {
   const [maps, setMaps] = useState<ProcessMap[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // Archived blueprints are hidden by default; the shelf is opt-in.
+  // Archived processes are hidden by default; the shelf is opt-in.
   const [showArchived, setShowArchived] = useState(false);
 
-  const [showCreate, setShowCreate] = useState(false);
-  const [newName, setNewName] = useState('');
+  const [query, setQuery] = useState('');
+  const [overviews, setOverviews] = useState<Record<string, MapOverview>>({});
   const [creating, setCreating] = useState(false);
-  // Shown in the dialog: the page behind it is dimmed and partly covered.
-  const [createError, setCreateError] = useState<string | null>(null);
 
   const [renaming, setRenaming] = useState<ProcessMap | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -74,27 +92,20 @@ function Home() {
     void load();
   }, [load]);
 
-  const handleCreate = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!newName.trim()) return;
-
-    setCreating(true);
-    setCreateError(null);
-    try {
-      const created = await mapsApi.create({ name: newName.trim() });
-      navigate(`/maps/${created.id}`);
-    } catch (err) {
-      setCreateError(
-        err instanceof Error ? err.message : 'Could not create the blueprint'
-      );
-      setCreating(false);
-    }
-  };
-
-  const closeCreate = () => {
-    setShowCreate(false);
-    setCreateError(null);
-  };
+  // A second request, so the list never waits for the sums beside it.
+  useEffect(() => {
+    let cancelled = false;
+    mapsApi
+      .overview()
+      .then((found) => {
+        if (cancelled) return;
+        setOverviews(Object.fromEntries(found.map((entry) => [entry.map_id, entry])));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleRename = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -106,7 +117,7 @@ function Home() {
       const updated = await mapsApi.update(target.id, { name: renameValue.trim() });
       setMaps((current) => current.map((m) => (m.id === updated.id ? updated : m)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not rename the blueprint');
+      setError(err instanceof Error ? err.message : 'Could not rename the process');
     }
   };
 
@@ -119,36 +130,51 @@ function Home() {
       await mapsApi.delete(target.id);
       setMaps((current) => current.filter((m) => m.id !== target.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the blueprint');
+      setError(err instanceof Error ? err.message : 'Could not delete the process');
     }
   };
 
+  const createProcess = async () => {
+    setCreating(true);
+    setError(null);
+    try {
+      const created = await mapsApi.create({ name: NEW_NAME });
+      navigate(`/maps/${created.id}`, { state: { isNew: true } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the process');
+      setCreating(false);
+    }
+  };
+
+  const shown = maps.filter((map) => matches(map, overviews[map.id], query));
+
   return (
-    <Container className="py-4">
-      <Row className="mb-4">
-        <Col>
-          <h1>Processes</h1>
-          <p className="text-muted">
-            Every process blueprint in your organization
-          </p>
-        </Col>
-        <Col xs="auto" className="d-flex align-items-center gap-3">
-          {canEdit && (
-            <Form.Check
-              type="switch"
-              id="show-archived"
-              label="Show archived"
-              checked={showArchived}
-              onChange={(e) => setShowArchived(e.target.checked)}
-            />
-          )}
-          {canEdit && (
-            <Button variant="primary" onClick={() => setShowCreate(true)}>
-              New blueprint
-            </Button>
-          )}
-        </Col>
-      </Row>
+    <Container className="py-4 overflow-auto">
+      <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
+        <h1 className="me-auto mb-0">Processes</h1>
+        {canEdit && (
+          <Form.Check
+            type="switch"
+            id="show-archived"
+            label="Show archived"
+            checked={showArchived}
+            onChange={(e) => setShowArchived(e.target.checked)}
+          />
+        )}
+        <Form.Control
+          type="search"
+          style={{ width: 260 }}
+          placeholder="Find a process or system"
+          aria-label="Find a process or system"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {canEdit && (
+          <Button disabled={creating} onClick={() => void createProcess()}>
+            {creating ? 'Creating…' : 'New process'}
+          </Button>
+        )}
+      </div>
 
       {error && (
         <Alert variant="danger" dismissible onClose={() => setError(null)}>
@@ -171,117 +197,60 @@ function Home() {
         </div>
       )}
 
-      {!loading && maps.length === 0 && !error && (
-        <Card body className="text-center text-muted py-5">
-          <p className="mb-3">No process blueprints yet.</p>
-          {canEdit && (
-            <div>
-              <Button variant="primary" onClick={() => setShowCreate(true)}>
-                Create your first blueprint
-              </Button>
-            </div>
-          )}
-        </Card>
+      {!loading && !error && maps.length === 0 && (
+        <div className="text-center py-5">
+          <h2>No processes yet</h2>
+          <p className="text-muted">
+            {canEdit
+              ? 'Start one and type what happens first. The maps draw themselves.'
+              : 'Nothing has been published for you to read yet.'}
+          </p>
+        </div>
       )}
 
-      <Row>
-        {maps.map((map) => (
-          <Col md={4} key={map.id} className="mb-4">
-            <Card>
-              <Card.Body>
-                <Card.Title>{map.name}</Card.Title>
-                <div className="mb-2">
-                  <Badge bg={statusVariant(map.status)}>{map.status}</Badge>
-                  {map.published_snapshot_id === null && map.status !== 'archived' && (
-                    <Badge bg="light" text="dark" className="ms-1">
-                      not visible to viewers
-                    </Badge>
-                  )}
-                  <small className="text-muted ms-2">
-                    Updated {formatUpdated(map.updated_at)}
-                  </small>
-                </div>
-                {map.description && (
-                  <Card.Text className="text-muted small">{map.description}</Card.Text>
-                )}
-                <div className="d-flex gap-2">
-                  <Button
-                    variant="outline-primary"
-                    size="sm"
-                    onClick={() => navigate(`/maps/${map.id}`)}
-                  >
-                    Open
-                  </Button>
-                  {canEdit && (
-                    <>
-                      <Button
-                        variant="outline-secondary"
-                        size="sm"
-                        onClick={() => {
-                          setRenaming(map);
-                          setRenameValue(map.name);
-                        }}
-                      >
-                        Rename
-                      </Button>
-                      <Button
-                        variant="outline-secondary"
-                        size="sm"
-                        onClick={() =>
-                          void setArchived(map, map.status !== 'archived')
-                        }
-                      >
-                        {map.status === 'archived' ? 'Unarchive' : 'Archive'}
-                      </Button>
-                      <Button
-                        variant="outline-danger"
-                        size="sm"
-                        onClick={() => setDeleting(map)}
-                      >
-                        Delete
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </Card.Body>
-            </Card>
-          </Col>
-        ))}
-      </Row>
+      {!loading && maps.length > 0 && shown.length === 0 && (
+        <p className="text-muted">
+          Nothing matches. Try another name, or start a new process.
+        </p>
+      )}
 
-      <Modal show={showCreate} onHide={closeCreate}>
-        <Form onSubmit={handleCreate}>
-          <Modal.Header closeButton>
-            <Modal.Title>New blueprint</Modal.Title>
-          </Modal.Header>
-          <Modal.Body>
-            {createError && <Alert variant="danger">{createError}</Alert>}
-            <Form.Group controlId="new-map-name">
-              <Form.Label>Name</Form.Label>
-              <Form.Control
-                autoFocus
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. Customer Onboarding"
-                required
-              />
-            </Form.Group>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" onClick={closeCreate}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={creating || !newName.trim()}>
-              {creating ? 'Creating…' : 'Create'}
-            </Button>
-          </Modal.Footer>
-        </Form>
-      </Modal>
+      {!loading && shown.length > 0 && (
+        <div className="data-table">
+          <Table hover responsive>
+            <thead>
+              <tr>
+                <th scope="col">Process</th>
+                <th scope="col">Status</th>
+                <th scope="col">Steps</th>
+                <th scope="col">Systems</th>
+                <th scope="col">Pain points</th>
+                {canEdit && <th scope="col" aria-label="Actions" />}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((map) => (
+                <ProcessRow
+                  key={map.id}
+                  map={map}
+                  overview={overviews[map.id]}
+                  canEdit={canEdit}
+                  onRename={() => {
+                    setRenaming(map);
+                    setRenameValue(map.name);
+                  }}
+                  onArchive={() => void setArchived(map, map.status !== 'archived')}
+                  onDelete={() => setDeleting(map)}
+                />
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      )}
 
       <Modal show={renaming !== null} onHide={() => setRenaming(null)}>
         <Form onSubmit={handleRename}>
           <Modal.Header closeButton>
-            <Modal.Title>Rename blueprint</Modal.Title>
+            <Modal.Title>Rename process</Modal.Title>
           </Modal.Header>
           <Modal.Body>
             <Form.Group controlId="rename-map-name">
@@ -307,11 +276,11 @@ function Home() {
 
       <Modal show={deleting !== null} onHide={() => setDeleting(null)}>
         <Modal.Header closeButton>
-          <Modal.Title>Delete blueprint</Modal.Title>
+          <Modal.Title>Delete process</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          Delete <strong>{deleting?.name}</strong>? This removes its discovery map, its
-          diagram and everything on them, and cannot be undone.
+          Delete <strong>{deleting?.name}</strong>? This removes its maps, its pain
+          points and its documentation, and cannot be undone.
         </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" onClick={() => setDeleting(null)}>
@@ -323,6 +292,70 @@ function Home() {
         </Modal.Footer>
       </Modal>
     </Container>
+  );
+}
+
+interface ProcessRowProps {
+  map: ProcessMap;
+  /** Missing for a viewer, or while it is still on its way. */
+  overview: MapOverview | undefined;
+  canEdit: boolean;
+  onRename: () => void;
+  onArchive: () => void;
+  onDelete: () => void;
+}
+
+function ProcessRow({
+  map,
+  overview,
+  canEdit,
+  onRename,
+  onArchive,
+  onDelete,
+}: ProcessRowProps) {
+  return (
+    <tr>
+      <th scope="row">
+        <Link to={`/maps/${map.id}`}>{map.name}</Link>
+        {map.description && (
+          <div className="text-muted small fw-normal">{map.description}</div>
+        )}
+        <div className="text-muted small fw-normal">
+          Updated {formatUpdated(map.updated_at)}
+        </div>
+      </th>
+      <td>
+        <Badge bg={statusVariant(map.status)}>{map.status}</Badge>
+        {map.published_snapshot_id === null && map.status !== 'archived' && (
+          <div className="text-muted small">not visible to viewers</div>
+        )}
+      </td>
+      <td>{overview?.steps ?? '—'}</td>
+      <td className="small">{overview?.systems.join(', ') || '—'}</td>
+      <td>{overview ? painWords(overview) : '—'}</td>
+      {canEdit && (
+        <td className="text-end">
+          {/* Fixed, or the table's own scrolling would clip the menu. */}
+          <Dropdown align="end">
+            <Dropdown.Toggle
+              variant="outline-secondary"
+              size="sm"
+              aria-label={`Actions for ${map.name}`}
+            />
+            <Dropdown.Menu popperConfig={{ strategy: 'fixed' }} renderOnMount>
+              <Dropdown.Item onClick={onRename}>Rename</Dropdown.Item>
+              <Dropdown.Item onClick={onArchive}>
+                {map.status === 'archived' ? 'Unarchive' : 'Archive'}
+              </Dropdown.Item>
+              <Dropdown.Divider />
+              <Dropdown.Item className="text-danger" onClick={onDelete}>
+                Delete
+              </Dropdown.Item>
+            </Dropdown.Menu>
+          </Dropdown>
+        </td>
+      )}
+    </tr>
   );
 }
 

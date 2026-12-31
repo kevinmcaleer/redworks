@@ -1,0 +1,29 @@
+import type { DiscoveryActivity } from '../../services/api';
+import { isToConfirm } from '../../utils/capture';
+import { isUrgent, type RankedPain } from '../../utils/painPoints';
+
+export interface StepMark {
+  tone: 'danger' | 'warning' | 'info';
+  text: string;
+}
+
+/** What to say on a step, on either map. */
+export function marksFor(
+  stepId: string,
+  step: DiscoveryActivity,
+  pains: RankedPain[]
+): StepMark[] {
+  const marks: StepMark[] = [];
+  const own = pains.filter((pain) => pain.stepId === stepId);
+  if (own.length > 0) {
+    marks.push({
+      tone: own.some((pain) => isUrgent(pain.problem)) ? 'danger' : 'warning',
+      text: `Pain ${own.map((pain) => pain.rank).join(', ')}`,
+    });
+  }
+  if (isToConfirm(step)) marks.push({ tone: 'warning', text: 'To confirm' });
+  if (step.children.length > 0) {
+    marks.push({ tone: 'info', text: `${step.children.length} inside` });
+  }
+  return marks;
+}

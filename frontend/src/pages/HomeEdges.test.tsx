@@ -20,12 +20,14 @@ const list = vi.fn();
 const create = vi.fn();
 const update = vi.fn();
 const remove = vi.fn();
+const overview = vi.fn();
 vi.mock('../services/api', () => ({
   mapsApi: {
     list: (...a: unknown[]) => list(...a),
     create: (...a: unknown[]) => create(...a),
     update: (...a: unknown[]) => update(...a),
     delete: (...a: unknown[]) => remove(...a),
+    overview: () => overview(),
   },
   roleAllows: (role: string | undefined, required: string) => {
     const rank: Record<string, number> = { viewer: 0, contributor: 1, editor: 2 };
@@ -66,6 +68,7 @@ function renderHome() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  overview.mockResolvedValue([]);
   list.mockResolvedValue([map()]);
   create.mockResolvedValue(map({ id: 'm2' }));
   update.mockResolvedValue(map());
@@ -175,11 +178,9 @@ describe('failures that are not Errors', () => {
     renderHome();
     await screen.findByText('Customer Onboarding');
 
-    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'New one' } });
-    fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'New process' }));
 
-    expect(await screen.findByText('Could not create the blueprint')).toBeTruthy();
+    expect(await screen.findByText('Could not create the process')).toBeTruthy();
     expect(navigate).not.toHaveBeenCalled();
   });
 
@@ -189,10 +190,10 @@ describe('failures that are not Errors', () => {
     await screen.findByText('Customer Onboarding');
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Renamed' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Could not rename the blueprint')).toBeTruthy();
+    expect(await screen.findByText('Could not rename the process')).toBeTruthy();
   });
 
   it('still explains a deletion that failed', async () => {
@@ -204,28 +205,17 @@ describe('failures that are not Errors', () => {
     // Confirm in the modal, not the card button.
     fireEvent.click(screen.getAllByRole('button', { name: /^delete$/i }).at(-1)!);
 
-    expect(await screen.findByText('Could not delete the blueprint')).toBeTruthy();
+    expect(await screen.findByText('Could not delete the process')).toBeTruthy();
   });
 });
 
 describe('empty submissions', () => {
-  it('will not create a blueprint with a blank name', async () => {
-    renderHome();
-    await screen.findByText('Customer Onboarding');
-
-    fireEvent.click(screen.getAllByRole('button', { name: /new blueprint/i })[0]);
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: '   ' } });
-    fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
-
-    await waitFor(() => expect(create).not.toHaveBeenCalled());
-  });
-
   it('will not rename a blueprint to nothing', async () => {
     renderHome();
     await screen.findByText('Customer Onboarding');
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: '   ' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(update).not.toHaveBeenCalled());

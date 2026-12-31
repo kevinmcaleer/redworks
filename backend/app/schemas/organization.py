@@ -17,6 +17,24 @@ class OrganizationRead(ORMModel):
     created_at: datetime
 
 
+class OrganizationChoice(BaseModel):
+    """One organization the caller belongs to, for the switcher."""
+
+    id: uuid.UUID
+    name: str
+    role: Role
+    is_admin: bool
+    is_current: bool
+
+
+class OrganizationCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255, pattern=r"\S")
+
+
+class OrganizationSwitch(BaseModel):
+    organization_id: uuid.UUID
+
+
 class OrganizationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
 

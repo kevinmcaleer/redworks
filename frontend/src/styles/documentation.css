@@ -218,7 +218,7 @@
   /* The app chrome is not part of the document. */
   .layout > .navbar,
   .blueprint-header,
-  .blueprint-trail,
+  .blueprint-tabs,
   .documentation-toolbar,
   .doc-actions {
     display: none !important;

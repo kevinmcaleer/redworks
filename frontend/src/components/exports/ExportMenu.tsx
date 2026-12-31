@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button, Dropdown, Form, Modal } from 'react-bootstrap';
 import { exportsApi } from '../../services/api';
 
@@ -8,8 +8,21 @@ import { exportsApi } from '../../services/api';
  * view; Excel pivots the same answers one worksheet per property; the print
  * PDF tiles the diagram across pages at the chosen width. Mermaid remains
  * the lightweight text interchange, over in the diagram's source pane.
+ *
+ * Given children, it is a wider menu that ends with the exports: that is how
+ * a process's Share button is made.
  */
-function ExportMenu({ mapId }: { mapId: string }) {
+function ExportMenu({
+  mapId,
+  title = 'Export',
+  variant = 'outline-secondary',
+  children,
+}: {
+  mapId: string;
+  title?: string;
+  variant?: string;
+  children?: ReactNode;
+}) {
   const [printing, setPrinting] = useState(false);
   const [pageSize, setPageSize] = useState('A4');
   const [pagesWide, setPagesWide] = useState(1);
@@ -24,10 +37,17 @@ function ExportMenu({ mapId }: { mapId: string }) {
   return (
     <>
       <Dropdown align="end">
-        <Dropdown.Toggle variant="outline-secondary" size="sm">
-          Export
+        <Dropdown.Toggle variant={variant} size="sm">
+          {title}
         </Dropdown.Toggle>
         <Dropdown.Menu>
+          {children && (
+            <>
+              {children}
+              <Dropdown.Divider />
+              <Dropdown.Header>Export</Dropdown.Header>
+            </>
+          )}
           <Dropdown.Item
             onClick={() => download(exportsApi.wordUrl(mapId, withDiagram, includeLinked))}
           >

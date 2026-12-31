@@ -280,6 +280,28 @@ async def generate_diagram(db: AsyncSession, process_map: ProcessMap) -> datetim
     Idempotent in the sense that matters: running it twice on an unchanged
     outline gives the same diagram, with the same activity ids.
     """
+    await _draw(db, process_map)
+    process_map.version += 1
+    await db.flush()
+    return process_map.diagram_generated_at
+
+
+async def ensure_diagram(db: AsyncSession, process_map: ProcessMap) -> None:
+    """Draw the diagram for something that needs one, if nobody has yet.
+
+    The workspace draws its maps from the outline, so a process can be finished
+    without its diagram ever having been opened. The version stays put: nothing
+    an open editor is holding has changed.
+    """
+    if process_map.diagram_generated_at is not None:
+        return
+    _, nodes, _ = await _load(db, process_map.id)
+    edges = await db.scalar(select(Edge.id).where(Edge.map_id == process_map.id).limit(1))
+    if edges is None and any(n.kind == node_kinds.ACTIVITY for n in nodes):
+        await _draw(db, process_map)
+
+
+async def _draw(db: AsyncSession, process_map: ProcessMap) -> None:
     milestones, nodes, lanes = await _load(db, process_map.id)
     activities = [n for n in nodes if n.kind == node_kinds.ACTIVITY]
 
@@ -291,14 +313,13 @@ async def generate_diagram(db: AsyncSession, process_map: ProcessMap) -> datetim
     promote_parents(ordered)
     start, end = await _ensure_events(db, process_map.id, nodes)
     await _ensure_flow(db, process_map.id, nodes, ordered, start, end)
+    await flow_service.draw_branches(db, process_map.id, ordered)
 
     _, all_nodes, all_lanes = await _load(db, process_map.id)
     layout_service.apply_layout(all_nodes, milestones, all_lanes)
 
     process_map.diagram_generated_at = now()
-    process_map.version += 1
     await db.flush()
-    return process_map.diagram_generated_at
 
 
 async def reset_layout(db: AsyncSession, process_map: ProcessMap) -> int:

@@ -620,14 +620,17 @@ async def test_the_outline_and_the_canvas_share_one_version(client, process_map)
 
 async def test_an_activity_from_another_map_is_refused(client, process_map, db_session):
     """Silently creating a duplicate would hide a client bug."""
+    elsewhere = await client.post("/api/maps", json={"name": "Elsewhere"})
     other = Node(
         id=uuid.uuid4(),
-        map_id=uuid.uuid4(),
+        map_id=uuid.UUID(elsewhere.json()["id"]),
         kind="activity",
         subtype="normal",
         position_x=0,
         position_y=0,
     )
+    db_session.add(other)
+    await db_session.flush()
 
     response = await save(
         client,

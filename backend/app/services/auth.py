@@ -91,10 +91,19 @@ async def create_personal_organization(db: AsyncSession, user: User) -> Organiza
     on top of this; a personal organization is the minimum that makes an
     account usable at all.
     """
+    mailbox = user.email.split("@")[0]
+    name = f"{user.display_name or mailbox}'s organization"[:255]
+    return await create_organization(db, user, name, slug_base=mailbox)
+
+
+async def create_organization(
+    db: AsyncSession, user: User, name: str, slug_base: str | None = None
+) -> Organization:
+    """An organization with one member, its administrator."""
     org = Organization(
         id=uuid.uuid4(),
-        name=f"{user.display_name or user.email.split('@')[0]}'s organization"[:255],
-        slug=await _unique_slug(db, user.email.split("@")[0]),
+        name=name,
+        slug=await _unique_slug(db, slug_base or name),
     )
     db.add(org)
     await db.flush()

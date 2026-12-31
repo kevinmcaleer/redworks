@@ -175,6 +175,25 @@ async def problem_counts(db: AsyncSession, map_id: uuid.UUID) -> dict[uuid.UUID,
     return counts
 
 
+async def problems_by_step(
+    db: AsyncSession, map_id: uuid.UUID
+) -> dict[uuid.UUID, list[dict]]:
+    """Every problem recorded against a step of this map."""
+    rows = await db.scalars(
+        select(ImprovementArea)
+        .where(ImprovementArea.map_id == map_id)
+        .order_by(ImprovementArea.created_at, ImprovementArea.id)
+    )
+    found: dict[uuid.UUID, list[dict]] = {}
+    for problem in rows:
+        step_id = problem.node_id
+        if step_id is None and problem.target_kind == vocabulary.NODE:
+            step_id = problem.target_id
+        if step_id is not None:
+            found.setdefault(step_id, []).append(problem_json(problem))
+    return found
+
+
 def problem_json(problem: ImprovementArea) -> dict:
     return {
         "id": problem.id,

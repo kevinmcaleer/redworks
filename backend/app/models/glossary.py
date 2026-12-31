@@ -25,7 +25,7 @@ from typing import Final
 import uuid
 
 from sqlalchemy import ForeignKey, Index, String, Text, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -35,6 +35,14 @@ WHEN_USED: Final = "when_used"
 ALWAYS: Final = "always"
 PREFERRED: Final = "preferred"
 VISIBILITY_STATUSES: Final = (WHEN_USED, ALWAYS, PREFERRED)
+
+#: Where a system is in its life. A retired one stays on the maps that use it
+#: and is no longer offered for new steps.
+IN_USE: Final = "in_use"
+PLANNED: Final = "planned"
+BEING_REPLACED: Final = "being_replaced"
+RETIRED: Final = "retired"
+LIFECYCLES: Final = (IN_USE, PLANNED, BEING_REPLACED, RETIRED)
 
 
 class GlossaryValue(Base, UUIDMixin, TimestampMixin):
@@ -70,4 +78,12 @@ class GlossaryValue(Base, UUIDMixin, TimestampMixin):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     visibility_status: Mapped[str] = mapped_column(
         String(20), nullable=False, default=WHEN_USED
+    )
+    #: Other names people use for the same thing ("APO" for "SAP APO"). Typing
+    #: one finds this term instead of creating a second.
+    aliases: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    lifecycle: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=IN_USE, server_default=text(f"'{IN_USE}'")
     )

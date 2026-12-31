@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fitOnScreen } from '../../utils/fitOnScreen';
+import '../../styles/context-menu.css';
 
 export interface MenuPosition {
   x: number;

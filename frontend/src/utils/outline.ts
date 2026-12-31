@@ -321,6 +321,84 @@ export function renameActivity(
   );
 }
 
+/** Change any of an activity's own answers, leaving its place alone. */
+export function patchActivity(
+  outline: Outline,
+  localId: string,
+  change: (activity: DiscoveryActivity) => Partial<DiscoveryActivity>
+): Outline {
+  const group = groupOf(outline, localId);
+  if (!group) return outline;
+
+  return withActivitiesIn(
+    outline,
+    group,
+    mapTree(activitiesIn(outline, group), localId, (activity) => ({
+      ...activity,
+      ...change(activity),
+    }))
+  );
+}
+
+/** Add an activity at the end of a group. */
+export function appendActivity(
+  outline: Outline,
+  group: string
+): { outline: Outline; activity: DiscoveryActivity } {
+  const activity = newActivity();
+  return {
+    outline: withActivitiesIn(outline, group, [
+      ...activitiesIn(outline, group),
+      activity,
+    ]),
+    activity,
+  };
+}
+
+/**
+ * Move an activity one place up or down among its siblings.
+ *
+ * Past the end of its phase it goes into the next one along, which is how a
+ * step captured in the wrong phase gets to the right one from the keyboard.
+ */
+export function stepActivity(outline: Outline, localId: string, by: -1 | 1): Outline {
+  const group = groupOf(outline, localId);
+  if (!group) return outline;
+
+  const roots = activitiesIn(outline, group);
+  const siblings = siblingsOf(roots, localId) ?? [];
+  const neighbour = siblings[siblings.findIndex((a) => a.local_id === localId) + by];
+  if (neighbour) {
+    const [mover, after] =
+      by === 1 ? [localId, neighbour.local_id] : [neighbour.local_id, localId];
+    return moveActivity(outline, mover, group, after);
+  }
+
+  const isRoot = siblings === roots;
+  const nextGroup = neighbouringGroup(outline, group, by);
+  if (!isRoot || !nextGroup) return outline;
+
+  const { rest, removed } = cut(roots, localId);
+  if (!removed) return outline;
+  const lifted = withActivitiesIn(outline, group, rest);
+  const there = activitiesIn(lifted, nextGroup);
+  return withActivitiesIn(
+    lifted,
+    nextGroup,
+    by === 1 ? [removed, ...there] : [...there, removed]
+  );
+}
+
+function neighbouringGroup(
+  outline: Outline,
+  group: string,
+  by: -1 | 1
+): string | undefined {
+  const groups = outline.milestones.map((m) => m.local_id);
+  if (outline.unassigned.length > 0) groups.push(UNASSIGNED);
+  return groups[groups.indexOf(group) + by];
+}
+
 /** Remove an activity and everything under it — what Shift+Delete does. */
 export function removeActivity(outline: Outline, localId: string): Outline {
   const group = groupOf(outline, localId);
