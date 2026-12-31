@@ -25,6 +25,7 @@ export function makeAuthState(over: Partial<AuthState> = {}): AuthState {
   return {
     user,
     loading: false,
+    unreachable: false,
     isVerified: user?.email_verified_at != null,
     isAdmin: user?.is_admin === true,
     can: (required) => roleAllows(user?.role ?? undefined, required),

@@ -1384,6 +1384,29 @@ The app has one look, decided in one place. The reasoning and the rules are in
   any stylesheet or `style` prop, and on any `--rw-*` token that is used but
   never defined.
 
+### Installing it as an app
+
+Redworks is a progressive web app. The parts are in `frontend/src/pwa`:
+
+- **Installing.** `public/manifest.webmanifest` and the icons make the browser
+  offer it. Chromium's prompt is held back and offered as *Install Redworks* in
+  the account menu. Safari sends no prompt: *File → Add to Dock* on a Mac,
+  *Share → Add to Home Screen* on an iPhone or iPad. Needs https or localhost.
+- **Opening without a network.** The build writes `dist/sw.js` from `sw.js`,
+  listing every built file. The worker serves those from its cache and never
+  touches `/api`, so no blueprint or account data is stored by it. Blueprints
+  live on the server, so offline Redworks opens, says it cannot reach the
+  server, and carries on when it can.
+- **Losing the network mid-edit.** A notice says changes cannot be saved.
+  There is no offline editing or save queue.
+- **Updates.** A new build waits behind a *Reload* notice. Reloading lets
+  pending saves finish, and moves only the window that asked.
+
+The worker runs only in a production build (`npm run build`, then
+`npm run preview`). The PNG icons are `redworks.svg` rendered at size; the
+maskable and Apple ones run the red to the edges and shrink the mark, because
+the system cuts its own corners. Redraw all four if the mark changes.
+
 ### Canvas editing
 
 `useCanvas(mapId)` owns the persistence lifecycle — load, debounced save,

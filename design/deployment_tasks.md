@@ -60,11 +60,11 @@ docker compose ps          # all services should reach (healthy)
 own before starting, so a slow first database init does not produce a crash
 loop.
 
-> **Reload any browser tab that was open across a frontend rebuild.** A tab
-> keeps running the bundle it loaded, and the rebuild replaces the hashed
-> chunk files that bundle lazily loads — the next lazy import 404s and the
-> page goes blank. `index.html` is served no-cache, so a plain refresh gets
-> the new build; nothing short of a refresh can.
+> **After a frontend update, open windows show "A new version of Redworks is
+> ready".** They keep running the old build, from the service worker's cache,
+> until someone presses Reload there. `index.html` and `sw.js` must stay
+> `no-cache` for that to work, so do not add a Cloudflare rule that caches
+> them.
 
 ## 4. Migrations
 

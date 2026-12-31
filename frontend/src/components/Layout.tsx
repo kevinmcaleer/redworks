@@ -5,6 +5,7 @@ import { authApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import BrandMark from './BrandMark';
 import NotificationsBell from './NotificationsBell';
+import InstallMenuItem from '../pwa/InstallMenuItem';
 
 function VerificationBanner() {
   const { user, isVerified } = useAuth();
@@ -103,6 +104,7 @@ function Layout() {
                   )}
                 </NavDropdown.ItemText>
                 <NavDropdown.Divider />
+                <InstallMenuItem />
                 <NavDropdown.Item onClick={() => void handleSignOut()}>
                   Sign out
                 </NavDropdown.Item>

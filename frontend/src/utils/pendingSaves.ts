@@ -41,3 +41,12 @@ async function allSettled(mapId: string): Promise<void> {
     await Promise.allSettled([...pending.get(mapId)!]);
   }
 }
+
+/** Longer than either editor waits after a keystroke before it starts a save. */
+const DEBOUNCE_ALLOWANCE_MS = 1000;
+
+/** Resolves once every blueprint in this window is saved, before a reload. */
+export async function everySaveSettled(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_ALLOWANCE_MS));
+  await Promise.all([...pending.keys()].map((mapId) => savesSettled(mapId)));
+}
