@@ -7,6 +7,7 @@ import { useCatalogue } from '../hooks/useCatalogue';
 import { useDiscovery } from '../hooks/useDiscovery';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { useFocusKey } from '../hooks/useFocusKey';
+import { usePainLabels } from '../hooks/usePainLabels';
 import { useProcessStates } from '../hooks/useProcessStates';
 import { addParsedSteps } from '../utils/addParsedSteps';
 import { gapsIn, phasesOf, systemsUsed } from '../utils/capture';
@@ -118,6 +119,7 @@ function Workspace({
   const [detailsOf, setDetailsOf] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [painLabels, togglePainLabels] = usePainLabels();
   const width = useElementWidth(canvasRef, fitting);
 
   const phases = useMemo(() => phasesOf(outline), [outline]);
@@ -315,7 +317,7 @@ function Workspace({
 
   const mapProps = {
     phases,
-    pains,
+    pains: painLabels ? pains : [],
     changes: Object.fromEntries(
       (comparison?.steps ?? []).flatMap(({ kind, stepId }) =>
         stepId && kind !== 'removed' ? [[stepId, kind]] : []
@@ -370,6 +372,8 @@ function Workspace({
           painCount={published ? null : pains.length}
           painsOpen={panel === 'pains'}
           onTogglePains={() => setPanel(panel === 'pains' ? null : 'pains')}
+          painLabels={painLabels}
+          onTogglePainLabels={togglePainLabels}
           changeCount={comparison ? comparison.steps.length : null}
           changesOpen={panel === 'changes'}
           onToggleChanges={() => setPanel(panel === 'changes' ? null : 'changes')}
