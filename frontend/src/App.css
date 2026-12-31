@@ -21,6 +21,10 @@ html, body, #root {
   min-height: 0;
 }
 
+.blueprint-header {
+  background: var(--rw-color-surface);
+}
+
 .blueprint-body {
   flex: 1;
   min-height: 0;
@@ -44,11 +48,11 @@ html, body, #root {
 }
 
 .mermaid-pane {
-  width: 400px;
-  border-left: 1px solid #dee2e6;
+  width: var(--rw-panel-width-wide);
+  border-left: 1px solid var(--rw-color-border);
   display: flex;
   flex-direction: column;
-  background: #f8f9fa;
+  background: var(--rw-color-surface-sunken);
 }
 
 .mermaid-pane.collapsed {
@@ -57,7 +61,7 @@ html, body, #root {
 
 .mermaid-pane-header {
   padding: 0.5rem;
-  border-bottom: 1px solid #dee2e6;
+  border-bottom: 1px solid var(--rw-color-border);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -73,13 +77,13 @@ html, body, #root {
   margin: 0;
   white-space: pre-wrap;
   word-wrap: break-word;
-  font-size: 0.875rem;
+  font-size: var(--rw-text-sm);
 }
 
 .toolbar {
   padding: 0.5rem;
-  border-bottom: 1px solid #dee2e6;
-  background: #fff;
+  border-bottom: 1px solid var(--rw-color-border);
+  background: var(--rw-color-surface);
 }
 
 .node-palette {
@@ -90,11 +94,11 @@ html, body, #root {
 
 .node-palette-item {
   padding: 0.3rem 0.6rem;
-  border: 1px solid #dee2e6;
-  border-radius: 4px;
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-sm);
   cursor: grab;
-  background: #fff;
-  font-size: 0.8rem;
+  background: var(--rw-color-surface);
+  font-size: var(--rw-text-sm);
   white-space: nowrap;
   /* A drag must never start selecting the chip's label text, and on touch
    * it must beat the browser's own scroll gesture. */
@@ -103,7 +107,7 @@ html, body, #root {
 }
 
 .node-palette-item:hover {
-  background: #e9ecef;
+  background: var(--rw-color-hover);
 }
 
 .node-palette-item:active {
@@ -115,12 +119,12 @@ html, body, #root {
   position: fixed;
   transform: translate(-50%, -50%);
   padding: 0.3rem 0.6rem;
-  border: 1px solid #0d6efd;
-  border-radius: 4px;
-  background: #fff;
-  font-size: 0.8rem;
+  border: 1px solid var(--rw-color-focus);
+  border-radius: var(--rw-radius-sm);
+  background: var(--rw-color-surface);
+  font-size: var(--rw-text-sm);
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--rw-shadow-lg);
   pointer-events: none;
   z-index: 2000;
 }
@@ -135,7 +139,10 @@ body.palette-dragging * {
 
 /* React Flow custom styles */
 .react-flow__node {
-  font-size: 12px;
+  font-family: var(--rw-font-condensed);
+  font-size: var(--rw-text-xs);
+  font-weight: var(--rw-weight-medium);
+  color: var(--rw-color-text);
 }
 
 .react-flow__node-start,
@@ -149,29 +156,29 @@ body.palette-dragging * {
 }
 
 .react-flow__node-start {
-  background: #28a745;
-  color: white;
-  border: 2px solid #1e7e34;
+  background: var(--rw-color-success);
+  color: var(--rw-color-text-inverse);
+  border: 2px solid var(--rw-color-success-strong);
 }
 
 .react-flow__node-end {
-  background: #dc3545;
-  color: white;
-  border: 2px solid #bd2130;
+  background: var(--rw-color-danger);
+  color: var(--rw-color-text-inverse);
+  border: 2px solid var(--rw-color-danger-hover);
 }
 
 .react-flow__node-task {
-  background: #fff;
-  border: 2px solid #007bff;
-  border-radius: 8px;
+  background: var(--rw-canvas-activity-surface);
+  border: 2px solid var(--rw-canvas-activity);
+  border-radius: var(--rw-radius-lg);
   padding: 10px 20px;
   min-width: 120px;
   text-align: center;
 }
 
 .react-flow__node-decision {
-  background: #fff;
-  border: 2px solid #ffc107;
+  background: var(--rw-canvas-activity-surface);
+  border: 2px solid var(--rw-canvas-gateway);
   transform: rotate(45deg);
   width: 60px;
   height: 60px;
@@ -185,18 +192,18 @@ body.palette-dragging * {
 }
 
 .react-flow__node-system {
-  background: #e9ecef;
-  border: 2px solid #6c757d;
-  border-radius: 4px;
+  background: var(--rw-canvas-system-surface);
+  border: 2px solid var(--rw-canvas-system);
+  border-radius: var(--rw-radius-sm);
   padding: 10px 20px;
   min-width: 120px;
   text-align: center;
 }
 
 .react-flow__node-subprocess {
-  background: #fff;
-  border: 2px solid #007bff;
-  border-radius: 8px;
+  background: var(--rw-canvas-activity-surface);
+  border: 2px solid var(--rw-canvas-activity);
+  border-radius: var(--rw-radius-lg);
   padding: 10px 20px;
   min-width: 120px;
   text-align: center;
@@ -205,9 +212,9 @@ body.palette-dragging * {
 }
 
 .swimlane {
-  background: rgba(0, 123, 255, 0.05);
-  border: 1px dashed #007bff;
-  border-radius: 4px;
+  background: var(--rw-canvas-lane-tint);
+  border: 1px dashed var(--rw-canvas-activity);
+  border-radius: var(--rw-radius-sm);
   width: 100%;
   height: 100%;
   box-sizing: border-box;
@@ -215,18 +222,18 @@ body.palette-dragging * {
 }
 
 .swimlane-selected {
-  background: rgba(0, 123, 255, 0.12);
+  background: var(--rw-canvas-lane-tint-selected);
   border-style: solid;
 }
 
 .swimlane-header {
-  background: #007bff;
-  color: white;
+  background: var(--rw-canvas-activity);
+  color: var(--rw-color-text-inverse);
   padding: 0.35rem 0.75rem;
-  font-weight: bold;
-  font-size: 0.85rem;
+  font-weight: var(--rw-weight-semibold);
+  font-size: var(--rw-text-sm);
   display: inline-block;
-  border-bottom-right-radius: 4px;
+  border-bottom-right-radius: var(--rw-radius-sm);
 }
 
 .swimlane-role {
@@ -250,22 +257,22 @@ body.palette-dragging * {
 .milestone-column {
   width: 100%;
   height: 100%;
-  border-left: 1px dashed #ced4da;
+  border-left: 1px dashed var(--rw-color-border-strong);
   pointer-events: none;
 }
 
 .milestone-column-alt {
-  background: rgba(13, 110, 253, 0.03);
+  background: var(--rw-canvas-column-tint);
 }
 
 .milestone-column-header {
-  font-size: 11px;
+  font-size: var(--rw-text-xs);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #6c757d;
+  letter-spacing: var(--rw-tracking-caps);
+  color: var(--rw-color-text-muted);
   padding: 4px 8px;
   text-align: center;
-  font-weight: 600;
+  font-weight: var(--rw-weight-semibold);
 }
 
 /* Drawn where a stacking drop would land. Only appears for a legal one, so
@@ -273,8 +280,8 @@ body.palette-dragging * {
 .positioning-bar {
   position: absolute;
   height: 3px;
-  background: #0d6efd;
-  border-radius: 2px;
+  background: var(--rw-color-focus);
+  border-radius: var(--rw-radius-xs);
   pointer-events: none;
   z-index: 5;
 }
@@ -285,18 +292,18 @@ body.palette-dragging * {
   content: '';
   position: absolute;
   inset: -6px;
-  border: 2px solid #fd7e14;
-  border-radius: 8px;
+  border: 2px solid var(--rw-color-attention);
+  border-radius: var(--rw-radius-lg);
   pointer-events: none;
 }
 
 /* Properties of the selected element, beside the canvas. */
 .participant-panel {
-  width: 260px;
-  flex: 0 0 260px;
-  border-left: 1px solid #dee2e6;
+  width: var(--rw-panel-width);
+  flex: 0 0 var(--rw-panel-width);
+  border-left: 1px solid var(--rw-color-border);
   padding: 12px;
-  background: #fff;
+  background: var(--rw-color-surface);
   overflow-y: auto;
 }
 
@@ -320,7 +327,7 @@ body.palette-dragging * {
 }
 
 .node-icon {
-  font-size: 13px;
+  font-size: var(--rw-text-sm);
   line-height: 1;
   flex: 0 0 auto;
 }
@@ -337,16 +344,16 @@ body.palette-dragging * {
   bottom: 1px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 11px;
-  color: #6c757d;
+  font-size: var(--rw-text-xs);
+  color: var(--rw-color-text-muted);
   line-height: 1;
 }
 
 .gateway-symbol {
   position: absolute;
-  font-size: 15px;
-  font-weight: 700;
-  color: #856404;
+  font-size: var(--rw-text-base);
+  font-weight: var(--rw-weight-semibold);
+  color: var(--rw-canvas-gateway-symbol);
   line-height: 1;
 }
 
@@ -361,23 +368,23 @@ body.palette-dragging * {
   align-items: center;
   justify-content: center;
   position: relative;
-  background: #fff;
+  background: var(--rw-color-surface);
 }
 
 .event-start {
-  border: 2px solid #1e7e34;
-  background: #d4edda;
+  border: 2px solid var(--rw-color-success-strong);
+  background: var(--rw-color-success-subtle);
 }
 
 .event-end {
-  border: 4px solid #bd2130;
-  background: #f8d7da;
+  border: 4px solid var(--rw-color-danger-hover);
+  background: var(--rw-color-danger-subtle);
 }
 
 .event-intermediate {
-  border: 2px double #6c757d;
-  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #6c757d;
-  background: #fff;
+  border: 2px double var(--rw-color-text-muted);
+  box-shadow: inset 0 0 0 2px var(--rw-color-surface), inset 0 0 0 4px var(--rw-color-text-muted);
+  background: var(--rw-color-surface);
 }
 
 /* A dashed ring is BPMN's way of saying "this does not stop the work", so the
@@ -385,8 +392,8 @@ body.palette-dragging * {
 .event-boundary {
   width: 30px;
   height: 30px;
-  border: 2px solid #856404;
-  background: #fff3cd;
+  border: 2px solid var(--rw-canvas-gateway-symbol);
+  background: var(--rw-color-warning-subtle);
 }
 
 .event-non-interrupting {
@@ -394,7 +401,7 @@ body.palette-dragging * {
 }
 
 .event-symbol {
-  font-size: 14px;
+  font-size: var(--rw-text-sm);
   line-height: 1;
 }
 
@@ -406,12 +413,12 @@ body.palette-dragging * {
   left: 50%;
   transform: translateX(-50%);
   margin-top: 2px;
-  font-size: 9px;
+  font-size: var(--rw-text-2xs);
   white-space: nowrap;
-  color: #0d6efd;
-  background: #fff;
+  color: var(--rw-color-link);
+  background: var(--rw-color-surface);
   padding: 0 3px;
-  border-radius: 3px;
+  border-radius: var(--rw-radius-sm);
 }
 
 /* Twenty flat entries is a wall rather than a palette, so it is grouped. */
@@ -422,10 +429,10 @@ body.palette-dragging * {
 }
 
 .node-palette-label {
-  font-size: 10px;
+  font-size: var(--rw-text-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #adb5bd;
+  letter-spacing: var(--rw-tracking-caps);
+  color: var(--rw-color-text-faint);
   margin-right: 2px;
 }
 
@@ -435,21 +442,21 @@ body.palette-dragging * {
 .annotation {
   width: 100%;
   height: 100%;
-  border: 1px solid #adb5bd;
+  border: 1px solid var(--rw-color-border-strong);
   border-right: none;
-  border-radius: 3px 0 0 3px;
-  background: #fffdf5;
+  border-radius: var(--rw-radius-sm) 0 0 var(--rw-radius-sm);
+  background: var(--rw-canvas-note-surface);
   padding: 6px 8px;
-  font-size: 12px;
-  color: #495057;
+  font-size: var(--rw-text-xs);
+  color: var(--rw-ink-600);
   overflow: auto;
   white-space: pre-wrap;
   text-align: left;
 }
 
 .annotation-selected {
-  border-color: #0d6efd;
-  box-shadow: 0 0 0 1px #0d6efd;
+  border-color: var(--rw-color-focus);
+  box-shadow: 0 0 0 1px var(--rw-color-focus);
 }
 
 /* Attached notes get a leader line back to their activity. */
@@ -458,7 +465,7 @@ body.palette-dragging * {
 }
 
 .annotation-placeholder {
-  color: #adb5bd;
+  color: var(--rw-color-text-faint);
   font-style: italic;
 }
 
@@ -470,19 +477,19 @@ body.palette-dragging * {
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  border-radius: 9px;
-  background: #495057;
-  color: #fff;
-  font-size: 10px;
+  border-radius: var(--rw-radius-pill);
+  background: var(--rw-ink-600);
+  color: var(--rw-color-text-inverse);
+  font-size: var(--rw-text-2xs);
   line-height: 18px;
   text-align: center;
-  font-weight: 600;
+  font-weight: var(--rw-weight-semibold);
 }
 
 /* A clash is flagged, never resolved: which number to keep is the modeller's
  * decision, and renumbering silently would make it for them. */
 .node-number-clash {
-  background: #dc3545;
+  background: var(--rw-color-danger);
 }
 
 /* --------------------------------------------------------- hierarchy */
@@ -497,11 +504,11 @@ body.palette-dragging * {
   transform: translateX(-50%);
   width: 16px;
   height: 16px;
-  border: 1px solid #adb5bd;
-  border-radius: 2px;
-  background: #fff;
-  color: #495057;
-  font-size: 9px;
+  border: 1px solid var(--rw-color-border-strong);
+  border-radius: var(--rw-radius-xs);
+  background: var(--rw-color-surface);
+  color: var(--rw-ink-600);
+  font-size: var(--rw-text-2xs);
   line-height: 14px;
   text-align: center;
 }
@@ -513,10 +520,10 @@ body.palette-dragging * {
   right: -8px;
   width: 18px;
   height: 18px;
-  border-radius: 9px;
-  background: #0d6efd;
-  color: #fff;
-  font-size: 10px;
+  border-radius: var(--rw-radius-pill);
+  background: var(--rw-color-focus);
+  color: var(--rw-color-text-inverse);
+  font-size: var(--rw-text-2xs);
   line-height: 18px;
   text-align: center;
 }
@@ -524,7 +531,7 @@ body.palette-dragging * {
 /* The process it called has been deleted. Amber rather than red: the step is
    still real work, it is the reference that is broken. */
 .node-link-lost {
-  background: #fd7e14;
+  background: var(--rw-color-attention);
 }
 
 .link-picker {
@@ -532,14 +539,14 @@ body.palette-dragging * {
   top: 64px;
   right: 16px;
   z-index: 20;
-  width: 260px;
+  width: var(--rw-panel-width);
   max-height: 60vh;
   overflow-y: auto;
   padding: 12px;
-  border: 1px solid #dee2e6;
-  border-radius: 6px;
-  background: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-md);
+  background: var(--rw-color-surface);
+  box-shadow: var(--rw-shadow-md);
 }
 
 .link-picker-head {
@@ -559,23 +566,23 @@ body.palette-dragging * {
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--rw-radius-sm);
   background: none;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--rw-text-sm);
 }
 
 .link-picker-item:hover {
-  background: #e7f1ff;
+  background: var(--rw-color-selected);
 }
 
 /* The trail of blueprints you came through to get here. */
 .blueprint-trail {
-  font-size: 13px;
+  font-size: var(--rw-text-sm);
 }
 
 .blueprint-trail .breadcrumb-item:not(.active) {
-  color: #0d6efd;
+  color: var(--rw-color-link);
   cursor: pointer;
 }
 
@@ -590,10 +597,10 @@ body.palette-dragging * {
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  border-radius: 9px;
-  background: #fd7e14;
-  color: #fff;
-  font-size: 10px;
+  border-radius: var(--rw-radius-pill);
+  background: var(--rw-color-attention);
+  color: var(--rw-color-text-inverse);
+  font-size: var(--rw-text-2xs);
   line-height: 18px;
   text-align: center;
 }
@@ -608,18 +615,18 @@ body.palette-dragging * {
 .documentation-text {
   height: 100%;
   min-height: 260px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
+  font-family: var(--rw-font-mono);
+  font-size: var(--rw-text-sm);
 }
 
 .documentation-preview {
   overflow-y: auto;
   max-height: 420px;
   padding: 8px 12px;
-  border: 1px solid #dee2e6;
-  border-radius: 4px;
-  background: #fff;
-  font-size: 14px;
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-sm);
+  background: var(--rw-color-surface);
+  font-size: var(--rw-text-sm);
 }
 
 .documentation-preview img {
@@ -629,8 +636,8 @@ body.palette-dragging * {
 .documentation-preview h1,
 .documentation-preview h2,
 .documentation-preview h3 {
-  font-size: 1.05rem;
-  font-weight: 600;
+  font-size: var(--rw-text-lg);
+  font-weight: var(--rw-weight-semibold);
 }
 
 @media (max-width: 767px) {
@@ -653,11 +660,11 @@ body.palette-dragging * {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 0;
-  border-bottom: 1px solid #f1f3f5;
+  border-bottom: 1px solid var(--rw-color-border-faint);
 }
 
 .details-properties section h6 {
-  letter-spacing: 0.04em;
+  letter-spacing: var(--rw-tracking-caps);
 }
 
 /* The glossary type-ahead: suggestions under the field being typed in. */
@@ -674,10 +681,10 @@ body.palette-dragging * {
   margin: 2px 0 0;
   padding: 0.25rem 0;
   list-style: none;
-  background: #fff;
-  border: 1px solid #ced4da;
-  border-radius: 4px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  background: var(--rw-color-surface);
+  border: 1px solid var(--rw-color-border-strong);
+  border-radius: var(--rw-radius-sm);
+  box-shadow: var(--rw-shadow-md);
   max-height: 14rem;
   overflow-y: auto;
 }
@@ -691,17 +698,17 @@ body.palette-dragging * {
 }
 
 .glossary-suggestions li.active {
-  background: #e7f1ff;
+  background: var(--rw-color-selected);
 }
 
 .glossary-preferred {
-  color: #f59f00;
+  color: var(--rw-color-warning);
   margin-left: 0.3rem;
 }
 
 .glossary-suggestion-description {
-  font-size: 0.75rem;
-  color: #6c757d;
+  font-size: var(--rw-text-xs);
+  color: var(--rw-color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -725,8 +732,8 @@ body.palette-dragging * {
   left: 0;
   bottom: 0;
   height: 5px;
-  border-radius: 2px;
-  background: #0d6efd;
+  border-radius: var(--rw-radius-xs);
+  background: var(--rw-color-focus);
   opacity: 0.75;
 }
 
@@ -734,11 +741,11 @@ body.palette-dragging * {
   position: absolute;
   right: 0;
   bottom: 4px;
-  font-size: 9px;
-  color: #1f2937;
-  background: rgba(255, 255, 255, 0.85);
+  font-size: var(--rw-text-2xs);
+  color: var(--rw-color-text);
+  background: var(--rw-canvas-scrim);
   padding: 0 2px;
-  border-radius: 2px;
+  border-radius: var(--rw-radius-xs);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -746,10 +753,10 @@ body.palette-dragging * {
 }
 
 .analyze-sidebar {
-  width: 280px;
+  width: var(--rw-panel-width);
   flex: 0 0 auto;
-  border-right: 1px solid #dee2e6;
-  background: #fff;
+  border-right: 1px solid var(--rw-color-border);
+  background: var(--rw-color-surface);
   overflow-y: auto;
 }
 
@@ -770,29 +777,29 @@ body.palette-dragging * {
   bottom: 1rem;
   z-index: 12;
   min-width: 180px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--rw-shadow-md);
 }
 
 .legend-entries {
   list-style: none;
   padding: 0;
-  font-size: 0.85rem;
+  font-size: var(--rw-text-sm);
 }
 
 .legend-swatch {
   display: inline-block;
   width: 0.8rem;
   height: 0.8rem;
-  border-radius: 3px;
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: var(--rw-radius-sm);
+  border: 1px solid var(--rw-swatch-edge);
   margin-right: 0.4rem;
   vertical-align: -1px;
 }
 
 .playback-run-panel {
-  width: 320px;
+  width: var(--rw-panel-width);
   flex: 0 0 auto;
-  background: #fff;
+  background: var(--rw-color-surface);
 }
 
 /* Who else is editing, live. */
@@ -812,11 +819,11 @@ body.palette-dragging * {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  color: #fff;
-  font-size: 0.7rem;
-  font-weight: 700;
-  border: 2px solid #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  color: var(--rw-color-text-inverse);
+  font-size: var(--rw-text-xs);
+  font-weight: var(--rw-weight-semibold);
+  border: 2px solid var(--rw-color-surface);
+  box-shadow: var(--rw-shadow-sm);
 }
 
 /* Decision artifacts (Roadmap 19). */
@@ -825,8 +832,8 @@ body.palette-dragging * {
 }
 
 .decision-input-node {
-  border-radius: 20px;
-  background: #f8f9fa;
+  border-radius: var(--rw-radius-pill);
+  background: var(--rw-color-surface-sunken);
 }
 
 .decision-editor-badge {
@@ -834,4 +841,93 @@ body.palette-dragging * {
   bottom: 10px;
   left: 12px;
   z-index: 10;
+}
+
+/* ------------------------------------------------------------- the brand */
+
+.brand-mark {
+  flex: 0 0 auto;
+}
+
+.brand-mark-tile {
+  fill: var(--rw-color-brand);
+}
+
+.brand-mark-line {
+  fill: none;
+  stroke: var(--rw-color-text-inverse);
+  stroke-width: 2.5;
+}
+
+.brand-mark-fill {
+  fill: var(--rw-color-text-inverse);
+}
+
+/* The name over the door of a signed-out page. */
+.auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rw-space-2);
+  margin-bottom: var(--rw-space-5);
+  font-size: var(--rw-text-lg);
+  font-weight: var(--rw-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.auth-page .card {
+  border-top: 3px solid var(--rw-color-brand);
+  box-shadow: var(--rw-shadow-sm);
+}
+
+.auth-page .card-body {
+  padding: var(--rw-space-6);
+}
+
+/* ------------------------------------------------- the canvas, on-system */
+
+/* React Flow asks for its colours the way Bootstrap does, through variables
+ * of its own, so the canvas is themed here once rather than per element. The
+ * canvas is paper: the brightest surface on the screen, because it is the
+ * thing being worked on. */
+.react-flow {
+  --xy-background-color: var(--rw-color-surface);
+  --xy-background-pattern-dots-color: var(--rw-color-border-strong);
+  --xy-edge-stroke: var(--rw-ink-500);
+  --xy-edge-stroke-selected: var(--rw-color-focus);
+  --xy-connectionline-stroke: var(--rw-color-focus);
+  --xy-handle-background-color: var(--rw-canvas-activity);
+  --xy-handle-border-color: var(--rw-color-surface);
+  --xy-selection-background-color: var(--rw-canvas-lane-tint-selected);
+  --xy-selection-border: 1px dotted var(--rw-color-focus);
+  --xy-edge-label-background-color: var(--rw-color-surface);
+  --xy-edge-label-color: var(--rw-color-text-muted);
+  --xy-controls-button-background-color: var(--rw-color-surface);
+  --xy-controls-button-background-color-hover: var(--rw-color-hover);
+  --xy-controls-button-border-color: var(--rw-color-border);
+  --xy-controls-box-shadow: var(--rw-shadow-sm);
+  --xy-minimap-background-color: var(--rw-color-surface);
+  --xy-attribution-background-color: transparent;
+  font-family: var(--rw-font-sans);
+}
+
+.react-flow__controls {
+  border-radius: var(--rw-radius-md);
+  overflow: hidden;
+}
+
+.react-flow__edge-text {
+  font-family: var(--rw-font-condensed);
+  font-size: var(--rw-text-xs);
+}
+
+/* Selection is said the same way everywhere: the focus blue, as a ring that
+ * stands off the shape so it reads on every element type. */
+.react-flow__node.selected > .react-flow__node-task,
+.react-flow__node.selected > .react-flow__node-system,
+.react-flow__node.selected > .react-flow__node-subprocess,
+.react-flow__node.selected > .react-flow__node-decision,
+.react-flow__node.selected > .react-flow__node-event {
+  outline: 2px solid var(--rw-color-focus);
+  outline-offset: 3px;
 }

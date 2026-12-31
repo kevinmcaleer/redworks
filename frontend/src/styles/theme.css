@@ -1,0 +1,639 @@
+/* Bootstrap, told about the Redworks tokens.
+ *
+ * Bootstrap still does all layout and every component (CLAUDE.md). This file
+ * only answers the questions it asks through its own custom properties —
+ * which colour is "primary", what a button's corner is — with a token, so a
+ * <Button variant="primary"> anywhere in the app is already on-system and no
+ * component has to restyle itself.
+ *
+ * Where Bootstrap's compiled CSS hard-codes its blue instead of asking (focus
+ * rings, checked boxes), the rule is restated here with a token.
+ */
+
+:root {
+  /* ---------------------------------------------------------- theme map */
+  --bs-primary: var(--rw-color-action);
+  --bs-primary-rgb: var(--rw-ink-800-rgb);
+  --bs-secondary: var(--rw-color-text-muted);
+  --bs-secondary-rgb: var(--rw-ink-500-rgb);
+  --bs-success: var(--rw-color-success);
+  --bs-success-rgb: var(--rw-green-600-rgb);
+  --bs-info: var(--rw-blue-600);
+  --bs-info-rgb: var(--rw-blue-600-rgb);
+  --bs-warning: var(--rw-color-warning);
+  --bs-warning-rgb: var(--rw-amber-500-rgb);
+  --bs-danger: var(--rw-color-danger);
+  --bs-danger-rgb: var(--rw-red-600-rgb);
+  --bs-light: var(--rw-color-surface-sunken);
+  --bs-light-rgb: var(--rw-ink-100-rgb);
+  --bs-dark: var(--rw-color-surface-inverse);
+  --bs-dark-rgb: var(--rw-ink-800-rgb);
+
+  /* Alerts and other tinted surfaces. */
+  --bs-primary-text-emphasis: var(--rw-ink-900);
+  --bs-primary-bg-subtle: var(--rw-ink-100);
+  --bs-primary-border-subtle: var(--rw-ink-300);
+  --bs-secondary-text-emphasis: var(--rw-ink-700);
+  --bs-secondary-bg-subtle: var(--rw-ink-100);
+  --bs-secondary-border-subtle: var(--rw-ink-200);
+  --bs-success-text-emphasis: var(--rw-color-success-strong);
+  --bs-success-bg-subtle: var(--rw-color-success-subtle);
+  --bs-success-border-subtle: var(--rw-color-success-border);
+  --bs-info-text-emphasis: var(--rw-blue-700);
+  --bs-info-bg-subtle: var(--rw-blue-50);
+  --bs-info-border-subtle: var(--rw-blue-100);
+  --bs-warning-text-emphasis: var(--rw-color-warning-text);
+  --bs-warning-bg-subtle: var(--rw-color-warning-subtle);
+  --bs-warning-border-subtle: var(--rw-color-warning-border);
+  --bs-danger-text-emphasis: var(--rw-color-danger-strong);
+  --bs-danger-bg-subtle: var(--rw-red-50);
+  --bs-danger-border-subtle: var(--rw-color-danger-border);
+  --bs-light-text-emphasis: var(--rw-ink-600);
+  --bs-light-bg-subtle: var(--rw-ink-50);
+  --bs-light-border-subtle: var(--rw-ink-200);
+  --bs-dark-text-emphasis: var(--rw-ink-700);
+  --bs-dark-bg-subtle: var(--rw-ink-300);
+  --bs-dark-border-subtle: var(--rw-ink-400);
+
+  /* ---------------------------------------------------------------- body */
+  --bs-font-sans-serif: var(--rw-font-sans);
+  --bs-font-monospace: var(--rw-font-mono);
+  --bs-body-font-family: var(--rw-font-sans);
+  --bs-body-font-size: var(--rw-text-base);
+  --bs-body-line-height: var(--rw-leading-body);
+  --bs-body-color: var(--rw-color-text);
+  --bs-body-color-rgb: var(--rw-ink-900-rgb);
+  --bs-body-bg: var(--rw-color-page);
+  --bs-body-bg-rgb: var(--rw-ink-50-rgb);
+  --bs-emphasis-color: var(--rw-ink-900);
+  --bs-emphasis-color-rgb: var(--rw-ink-900-rgb);
+  --bs-secondary-color: var(--rw-color-text-muted);
+  --bs-secondary-color-rgb: var(--rw-ink-500-rgb);
+  --bs-secondary-bg: var(--rw-ink-200);
+  --bs-tertiary-color: var(--rw-color-text-faint);
+  --bs-tertiary-bg: var(--rw-color-surface-sunken);
+  --bs-tertiary-bg-rgb: var(--rw-ink-100-rgb);
+  --bs-heading-color: var(--rw-color-text);
+  --bs-link-color: var(--rw-color-link);
+  --bs-link-color-rgb: var(--rw-blue-600-rgb);
+  --bs-link-hover-color: var(--rw-color-link-hover);
+  --bs-link-hover-color-rgb: var(--rw-blue-700-rgb);
+  --bs-code-color: var(--rw-ink-700);
+  --bs-highlight-bg: var(--rw-color-warning-subtle);
+
+  --bs-border-color: var(--rw-color-border);
+  --bs-border-color-translucent: var(--rw-color-border);
+  --bs-border-radius: var(--rw-radius-md);
+  --bs-border-radius-sm: var(--rw-radius-sm);
+  --bs-border-radius-lg: var(--rw-radius-lg);
+  --bs-border-radius-xl: var(--rw-radius-lg);
+  --bs-border-radius-pill: var(--rw-radius-pill);
+  --bs-box-shadow: var(--rw-shadow-md);
+  --bs-box-shadow-sm: var(--rw-shadow-sm);
+  --bs-box-shadow-lg: var(--rw-shadow-lg);
+
+  --bs-focus-ring-color: var(--rw-color-focus-ring);
+  --bs-form-valid-color: var(--rw-color-success);
+  --bs-form-valid-border-color: var(--rw-color-success);
+  --bs-form-invalid-color: var(--rw-color-danger);
+  --bs-form-invalid-border-color: var(--rw-color-danger);
+}
+
+/* ------------------------------------------------------------------ type */
+
+h1,
+.h1,
+h2,
+.h2,
+h3,
+.h3,
+h4,
+.h4,
+h5,
+.h5,
+h6,
+.h6 {
+  font-weight: var(--rw-weight-semibold);
+  line-height: var(--rw-leading-tight);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h1,
+.h1 {
+  font-size: var(--rw-text-2xl);
+}
+
+h2,
+.h2,
+h3,
+.h3 {
+  font-size: var(--rw-text-xl);
+}
+
+h4,
+.h4,
+h5,
+.h5 {
+  font-size: var(--rw-text-lg);
+}
+
+/* Small headings are labels: capitals, spaced, quiet. */
+h6,
+.h6 {
+  font-size: var(--rw-text-xs);
+  letter-spacing: var(--rw-tracking-caps);
+  text-transform: uppercase;
+  color: var(--rw-color-text-muted);
+}
+
+.lead {
+  font-size: var(--rw-text-lg);
+  font-weight: var(--rw-weight-regular);
+}
+
+small,
+.small {
+  font-size: var(--rw-text-sm);
+}
+
+b,
+strong {
+  font-weight: var(--rw-weight-semibold);
+}
+
+code,
+kbd,
+pre {
+  font-size: 0.9em;
+}
+
+::selection {
+  background: var(--rw-blue-100);
+}
+
+/* --------------------------------------------------------------- buttons */
+
+.btn {
+  --bs-btn-font-weight: var(--rw-weight-medium);
+  --bs-btn-focus-shadow-rgb: var(--rw-blue-600-rgb);
+  transition:
+    background-color var(--rw-duration-fast) var(--rw-ease),
+    border-color var(--rw-duration-fast) var(--rw-ease),
+    color var(--rw-duration-fast) var(--rw-ease);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--rw-color-focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* The one filled dark button on a screen: the thing the screen is for. */
+.btn-primary,
+.btn-dark {
+  --bs-btn-color: var(--rw-color-text-inverse);
+  --bs-btn-bg: var(--rw-color-action);
+  --bs-btn-border-color: var(--rw-color-action);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-color-action-hover);
+  --bs-btn-hover-border-color: var(--rw-color-action-hover);
+  --bs-btn-active-color: var(--rw-color-text-inverse);
+  --bs-btn-active-bg: var(--rw-color-action-active);
+  --bs-btn-active-border-color: var(--rw-color-action-active);
+  --bs-btn-disabled-color: var(--rw-color-text-inverse);
+  --bs-btn-disabled-bg: var(--rw-ink-400);
+  --bs-btn-disabled-border-color: var(--rw-ink-400);
+}
+
+.btn-outline-primary,
+.btn-outline-dark {
+  --bs-btn-color: var(--rw-color-text);
+  --bs-btn-border-color: var(--rw-ink-500);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-color-action);
+  --bs-btn-hover-border-color: var(--rw-color-action);
+  --bs-btn-active-color: var(--rw-color-text-inverse);
+  --bs-btn-active-bg: var(--rw-color-action-active);
+  --bs-btn-active-border-color: var(--rw-color-action-active);
+  --bs-btn-disabled-color: var(--rw-color-text-faint);
+  --bs-btn-disabled-border-color: var(--rw-color-border);
+}
+
+/* Filled grey is a toggle that is on: Following, the current mode. */
+.btn-secondary {
+  --bs-btn-color: var(--rw-color-text-inverse);
+  --bs-btn-bg: var(--rw-ink-600);
+  --bs-btn-border-color: var(--rw-ink-600);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-ink-700);
+  --bs-btn-hover-border-color: var(--rw-ink-700);
+  --bs-btn-active-color: var(--rw-color-text-inverse);
+  --bs-btn-active-bg: var(--rw-ink-700);
+  --bs-btn-active-border-color: var(--rw-ink-700);
+  --bs-btn-disabled-bg: var(--rw-ink-400);
+  --bs-btn-disabled-border-color: var(--rw-ink-400);
+}
+
+/* The everyday button. Quiet at rest, and a tint rather than a fill on hover,
+ * so a toolbar of eight of them does not flash as the pointer crosses it. */
+.btn-outline-secondary {
+  --bs-btn-color: var(--rw-ink-700);
+  --bs-btn-bg: var(--rw-color-surface);
+  --bs-btn-border-color: var(--rw-color-border-strong);
+  --bs-btn-hover-color: var(--rw-color-text);
+  --bs-btn-hover-bg: var(--rw-color-hover);
+  --bs-btn-hover-border-color: var(--rw-ink-400);
+  --bs-btn-active-color: var(--rw-color-text);
+  --bs-btn-active-bg: var(--rw-ink-200);
+  --bs-btn-active-border-color: var(--rw-ink-400);
+  --bs-btn-disabled-color: var(--rw-color-text-faint);
+  --bs-btn-disabled-bg: var(--rw-color-surface);
+  --bs-btn-disabled-border-color: var(--rw-color-border);
+}
+
+.btn-light {
+  --bs-btn-color: var(--rw-color-text);
+  --bs-btn-bg: var(--rw-color-surface-sunken);
+  --bs-btn-border-color: var(--rw-color-surface-sunken);
+  --bs-btn-hover-color: var(--rw-color-text);
+  --bs-btn-hover-bg: var(--rw-ink-200);
+  --bs-btn-hover-border-color: var(--rw-ink-200);
+  --bs-btn-active-bg: var(--rw-ink-300);
+  --bs-btn-active-border-color: var(--rw-ink-300);
+}
+
+.btn-success {
+  --bs-btn-color: var(--rw-color-text-inverse);
+  --bs-btn-bg: var(--rw-color-success);
+  --bs-btn-border-color: var(--rw-color-success);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-color-success-strong);
+  --bs-btn-hover-border-color: var(--rw-color-success-strong);
+  --bs-btn-active-color: var(--rw-color-text-inverse);
+  --bs-btn-active-bg: var(--rw-color-success-strong);
+  --bs-btn-active-border-color: var(--rw-color-success-strong);
+  --bs-btn-disabled-bg: var(--rw-color-success);
+  --bs-btn-disabled-border-color: var(--rw-color-success);
+}
+
+.btn-outline-success {
+  --bs-btn-color: var(--rw-color-success-strong);
+  --bs-btn-border-color: var(--rw-color-success);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-color-success);
+  --bs-btn-hover-border-color: var(--rw-color-success);
+  --bs-btn-active-bg: var(--rw-color-success-strong);
+  --bs-btn-active-border-color: var(--rw-color-success-strong);
+}
+
+/* Red is spent here and nowhere else among the buttons. */
+.btn-danger {
+  --bs-btn-color: var(--rw-color-text-inverse);
+  --bs-btn-bg: var(--rw-color-danger);
+  --bs-btn-border-color: var(--rw-color-danger);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-color-danger-hover);
+  --bs-btn-hover-border-color: var(--rw-color-danger-hover);
+  --bs-btn-active-color: var(--rw-color-text-inverse);
+  --bs-btn-active-bg: var(--rw-color-danger-strong);
+  --bs-btn-active-border-color: var(--rw-color-danger-strong);
+  --bs-btn-disabled-bg: var(--rw-red-400);
+  --bs-btn-disabled-border-color: var(--rw-red-400);
+}
+
+.btn-outline-danger {
+  --bs-btn-color: var(--rw-color-danger);
+  --bs-btn-border-color: var(--rw-color-danger-border);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-color-danger);
+  --bs-btn-hover-border-color: var(--rw-color-danger);
+  --bs-btn-active-color: var(--rw-color-text-inverse);
+  --bs-btn-active-bg: var(--rw-color-danger-strong);
+  --bs-btn-active-border-color: var(--rw-color-danger-strong);
+  --bs-btn-disabled-color: var(--rw-red-400);
+  --bs-btn-disabled-border-color: var(--rw-color-danger-border);
+}
+
+.btn-warning {
+  --bs-btn-color: var(--rw-color-text);
+  --bs-btn-bg: var(--rw-color-warning);
+  --bs-btn-border-color: var(--rw-color-warning);
+  --bs-btn-hover-color: var(--rw-color-text);
+  --bs-btn-hover-bg: var(--rw-amber-200);
+  --bs-btn-hover-border-color: var(--rw-color-warning);
+  --bs-btn-active-color: var(--rw-color-text);
+  --bs-btn-active-bg: var(--rw-amber-200);
+  --bs-btn-active-border-color: var(--rw-color-warning);
+  --bs-btn-disabled-color: var(--rw-color-text);
+  --bs-btn-disabled-bg: var(--rw-color-warning);
+  --bs-btn-disabled-border-color: var(--rw-color-warning);
+}
+
+.btn-outline-warning {
+  --bs-btn-color: var(--rw-color-warning-text);
+  --bs-btn-border-color: var(--rw-color-warning);
+  --bs-btn-hover-color: var(--rw-color-text);
+  --bs-btn-hover-bg: var(--rw-color-warning);
+  --bs-btn-hover-border-color: var(--rw-color-warning);
+  --bs-btn-active-color: var(--rw-color-text);
+  --bs-btn-active-bg: var(--rw-color-warning);
+  --bs-btn-active-border-color: var(--rw-color-warning);
+}
+
+.btn-info {
+  --bs-btn-color: var(--rw-color-text-inverse);
+  --bs-btn-bg: var(--rw-blue-600);
+  --bs-btn-border-color: var(--rw-blue-600);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-blue-700);
+  --bs-btn-hover-border-color: var(--rw-blue-700);
+  --bs-btn-active-color: var(--rw-color-text-inverse);
+  --bs-btn-active-bg: var(--rw-blue-700);
+  --bs-btn-active-border-color: var(--rw-blue-700);
+}
+
+.btn-outline-info {
+  --bs-btn-color: var(--rw-blue-600);
+  --bs-btn-border-color: var(--rw-blue-300);
+  --bs-btn-hover-color: var(--rw-color-text-inverse);
+  --bs-btn-hover-bg: var(--rw-blue-600);
+  --bs-btn-hover-border-color: var(--rw-blue-600);
+  --bs-btn-active-color: var(--rw-color-text-inverse);
+  --bs-btn-active-bg: var(--rw-blue-700);
+  --bs-btn-active-border-color: var(--rw-blue-700);
+}
+
+.btn-link {
+  --bs-btn-font-weight: var(--rw-weight-regular);
+  text-underline-offset: 0.15em;
+}
+
+/* ----------------------------------------------------------------- forms */
+
+.form-control,
+.form-select {
+  border-color: var(--rw-color-border-strong);
+  background-color: var(--rw-color-surface);
+}
+
+.form-control::placeholder {
+  color: var(--rw-color-text-faint);
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+  border-color: var(--rw-color-focus);
+  box-shadow: 0 0 0 0.2rem var(--rw-color-focus-ring);
+}
+
+.form-label {
+  font-size: var(--rw-text-sm);
+  font-weight: var(--rw-weight-medium);
+  margin-bottom: var(--rw-space-1);
+}
+
+.form-text {
+  font-size: var(--rw-text-sm);
+}
+
+.form-check-input {
+  border-color: var(--rw-ink-400);
+}
+
+/* On is selected, and selected is blue. */
+.form-check-input:checked,
+.form-check-input[type='checkbox']:indeterminate {
+  background-color: var(--rw-color-focus);
+  border-color: var(--rw-color-focus);
+}
+
+.form-range::-webkit-slider-thumb {
+  background-color: var(--rw-color-focus);
+}
+
+.form-range::-moz-range-thumb {
+  background-color: var(--rw-color-focus);
+}
+
+/* ------------------------------------------------------------ navigation */
+
+/* The masthead. Ink, with the brand's red spent on the mark and on the line
+ * under the page you are on. */
+.navbar.bg-dark {
+  --bs-navbar-color: var(--rw-color-text-inverse-muted);
+  --bs-navbar-hover-color: var(--rw-color-text-inverse);
+  --bs-navbar-active-color: var(--rw-color-text-inverse);
+  --bs-navbar-brand-color: var(--rw-color-text-inverse);
+  --bs-navbar-brand-hover-color: var(--rw-color-text-inverse);
+  --bs-navbar-padding-y: 0;
+  --bs-navbar-nav-link-padding-x: var(--rw-space-3);
+  min-height: 3rem;
+}
+
+.navbar.bg-dark .nav-link {
+  font-size: var(--rw-text-base);
+  font-weight: var(--rw-weight-medium);
+  padding-top: var(--rw-space-3);
+  padding-bottom: var(--rw-space-3);
+  border-bottom: 2px solid transparent;
+}
+
+.navbar.bg-dark .nav-link.active {
+  border-bottom-color: var(--rw-color-brand);
+}
+
+.navbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rw-space-2);
+  font-weight: var(--rw-weight-semibold);
+  font-size: var(--rw-text-lg);
+  letter-spacing: -0.01em;
+}
+
+/* Tabs switch between views of one thing, so they sit on the rule under them
+ * and the current one is underlined rather than boxed. */
+.nav-tabs {
+  --bs-nav-tabs-border-width: 0;
+  --bs-nav-link-color: var(--rw-color-text-muted);
+  --bs-nav-link-hover-color: var(--rw-color-text);
+  --bs-nav-tabs-link-active-color: var(--rw-color-text);
+  --bs-nav-tabs-link-active-bg: transparent;
+  --bs-nav-link-font-weight: var(--rw-weight-medium);
+  gap: var(--rw-space-1);
+  border-bottom: 1px solid var(--rw-color-border);
+}
+
+.nav-tabs .nav-link {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+}
+
+.nav-tabs .nav-link:hover {
+  border-bottom-color: var(--rw-color-border-strong);
+}
+
+.nav-tabs .nav-link.active {
+  border-bottom-color: var(--rw-color-brand);
+}
+
+.nav-pills {
+  --bs-nav-pills-link-active-bg: var(--rw-color-action);
+}
+
+.breadcrumb {
+  --bs-breadcrumb-divider-color: var(--rw-color-text-faint);
+  --bs-breadcrumb-item-active-color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+}
+
+.dropdown-menu {
+  --bs-dropdown-font-size: var(--rw-text-base);
+  --bs-dropdown-border-color: var(--rw-color-border);
+  --bs-dropdown-border-radius: var(--rw-radius-md);
+  --bs-dropdown-link-hover-bg: var(--rw-color-hover);
+  --bs-dropdown-link-active-color: var(--rw-color-text);
+  --bs-dropdown-link-active-bg: var(--rw-color-selected);
+  --bs-dropdown-header-color: var(--rw-color-text-muted);
+  box-shadow: var(--rw-shadow-md);
+}
+
+.list-group {
+  --bs-list-group-border-color: var(--rw-color-border);
+  --bs-list-group-action-hover-bg: var(--rw-color-hover);
+  --bs-list-group-active-color: var(--rw-color-text);
+  --bs-list-group-active-bg: var(--rw-color-selected);
+  --bs-list-group-active-border-color: var(--rw-blue-100);
+}
+
+.pagination {
+  --bs-pagination-active-bg: var(--rw-color-action);
+  --bs-pagination-active-border-color: var(--rw-color-action);
+}
+
+/* -------------------------------------------------------------- surfaces */
+
+.card {
+  --bs-card-border-color: var(--rw-color-border);
+  --bs-card-cap-bg: var(--rw-color-surface);
+  --bs-card-bg: var(--rw-color-surface);
+  --bs-card-title-spacer-y: var(--rw-space-2);
+}
+
+.card-title {
+  font-size: var(--rw-text-lg);
+}
+
+.modal {
+  --bs-modal-bg: var(--rw-color-surface);
+  --bs-modal-border-color: var(--rw-color-border);
+  --bs-modal-border-radius: var(--rw-radius-lg);
+  --bs-modal-header-border-color: var(--rw-color-border);
+  --bs-modal-footer-border-color: var(--rw-color-border);
+  --bs-modal-box-shadow: var(--rw-shadow-lg);
+}
+
+.modal-content {
+  box-shadow: var(--rw-shadow-lg);
+}
+
+.modal-title {
+  font-size: var(--rw-text-xl);
+}
+
+.offcanvas {
+  --bs-offcanvas-bg: var(--rw-color-surface);
+  --bs-offcanvas-border-color: var(--rw-color-border);
+  --bs-offcanvas-box-shadow: var(--rw-shadow-lg);
+}
+
+.table {
+  --bs-table-bg: var(--rw-color-surface);
+  --bs-table-border-color: var(--rw-color-border);
+  --bs-table-hover-bg: var(--rw-color-hover);
+  --bs-table-striped-bg: var(--rw-ink-50);
+}
+
+/* Column heads are labels, like every other label. */
+.table > thead th {
+  font-size: var(--rw-text-xs);
+  font-weight: var(--rw-weight-semibold);
+  letter-spacing: var(--rw-tracking-caps);
+  text-transform: uppercase;
+  color: var(--rw-color-text-muted);
+}
+
+.table td,
+.table th {
+  font-variant-numeric: tabular-nums;
+}
+
+.alert {
+  --bs-alert-border-radius: var(--rw-radius-md);
+}
+
+/* Status is said in a tint with dark text, never a block of saturated colour:
+ * a row of badges should read as words, not as traffic lights. */
+.badge {
+  --bs-badge-font-size: var(--rw-text-xs);
+  --bs-badge-font-weight: var(--rw-weight-semibold);
+  --bs-badge-border-radius: var(--rw-radius-sm);
+  --bs-badge-padding-x: 0.45em;
+  --bs-badge-padding-y: 0.3em;
+  letter-spacing: 0.01em;
+}
+
+.badge.bg-success {
+  background-color: var(--rw-color-success-subtle) !important;
+  color: var(--rw-color-success-strong) !important;
+}
+
+.badge.bg-danger {
+  background-color: var(--rw-color-danger-subtle) !important;
+  color: var(--rw-color-danger-strong) !important;
+}
+
+.badge.bg-warning {
+  background-color: var(--rw-color-warning-subtle) !important;
+  color: var(--rw-color-warning-text) !important;
+}
+
+.badge.bg-info {
+  background-color: var(--rw-blue-100) !important;
+  color: var(--rw-blue-700) !important;
+}
+
+.badge.bg-secondary {
+  background-color: var(--rw-ink-200) !important;
+  color: var(--rw-ink-700) !important;
+}
+
+.badge.bg-light {
+  background-color: var(--rw-color-surface-sunken) !important;
+  color: var(--rw-ink-700) !important;
+}
+
+.progress {
+  --bs-progress-bg: var(--rw-color-surface-sunken);
+  --bs-progress-bar-bg: var(--rw-color-focus);
+}
+
+.tooltip {
+  --bs-tooltip-bg: var(--rw-color-surface-inverse);
+  --bs-tooltip-font-size: var(--rw-text-sm);
+}
+
+.popover {
+  --bs-popover-border-color: var(--rw-color-border);
+  --bs-popover-box-shadow: var(--rw-shadow-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}

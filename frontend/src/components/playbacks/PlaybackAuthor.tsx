@@ -61,7 +61,7 @@ function PlaybackAuthor({ mapId, playback, onClose }: PlaybackAuthorProps) {
       }
       return {
         ...node,
-        style: { ...node.style, outline: '3px solid #0d6efd', outlineOffset: 2 },
+        style: { ...node.style, outline: '3px solid var(--rw-color-focus)', outlineOffset: 2 },
         data: {
           ...node.data,
           analyzeDisplay: `step ${(order.get(node.id) ?? 0) + 1}`,

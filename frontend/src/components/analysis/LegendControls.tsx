@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Form, Offcanvas } from 'react-bootstrap';
 import { legendsApi, type Legend, type LegendEntry } from '../../services/api';
+import { DEFAULT_HIGHLIGHT } from '../../styles/highlights';
 
 /**
  * The floating legend box — the diagram's colours, explained in place.
@@ -211,7 +212,7 @@ export function LegendPanel({
               size="sm"
               className="me-2"
               onClick={() =>
-                setEntries((current) => [...current, { color: '#fecaca', label: '' }])
+                setEntries((current) => [...current, { color: DEFAULT_HIGHLIGHT, label: '' }])
               }
             >
               Add colour

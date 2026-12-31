@@ -5,8 +5,7 @@ import {
   type AdminPropertyDefinition,
   type PropertyDefinitionUpdate,
 } from '../../services/api';
-
-const DEFAULT_COLOR = '#64748b';
+import { DEFAULT_PROPERTY_COLOR } from '../../styles/highlights';
 
 function words(value: string): string {
   return value.replace(/_/g, ' ');
@@ -28,7 +27,7 @@ function PropertyAdmin() {
   const [valueType, setValueType] = useState('text');
   const [tooltip, setTooltip] = useState('');
   const [useColor, setUseColor] = useState(false);
-  const [color, setColor] = useState(DEFAULT_COLOR);
+  const [color, setColor] = useState(DEFAULT_PROPERTY_COLOR);
   const [enumerated, setEnumerated] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -329,7 +328,7 @@ function EditPropertyModal({ definition, onClose, onSave }: EditPropertyModalPro
   const [label, setLabel] = useState(definition.label);
   const [tooltip, setTooltip] = useState(definition.help_text ?? '');
   const [useColor, setUseColor] = useState(definition.color !== null);
-  const [color, setColor] = useState(definition.color ?? DEFAULT_COLOR);
+  const [color, setColor] = useState(definition.color ?? DEFAULT_PROPERTY_COLOR);
   const [enumerated, setEnumerated] = useState(definition.enumerated);
 
   return (

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Col, Container, Form, Row } from 'react-bootstrap';
+import AuthBrand from '../components/AuthBrand';
 import { Link } from 'react-router-dom';
 import { authApi } from '../services/api';
 
@@ -26,11 +27,12 @@ function ForgotPassword() {
   };
 
   return (
-    <Container className="py-5">
+    <Container className="auth-page py-5">
       <Row className="justify-content-center">
         <Col md={6} lg={4}>
           <Card>
             <Card.Body>
+              <AuthBrand />
               <h2 className="h4 text-center mb-4">Reset your password</h2>
 
               {error && <Alert variant="danger">{error}</Alert>}

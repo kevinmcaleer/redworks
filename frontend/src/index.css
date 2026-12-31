@@ -1,12 +1,8 @@
 /* Base document styles only. Everything visual is Bootstrap's job (CLAUDE.md),
-   so this file deliberately does not restyle buttons, links or colours — the
-   Vite starter template used to, which shrink-wrapped the app to its content
-   width and fought Bootstrap's palette. */
+   themed by styles/theme.css from the tokens in styles/tokens.css — so this
+   file deliberately does not restyle buttons, links or colours. */
 
 :root {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

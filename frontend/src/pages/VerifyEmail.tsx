@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Card, Col, Container, Row, Spinner } from 'react-bootstrap';
+import AuthBrand from '../components/AuthBrand';
 import { Link, useSearchParams } from 'react-router-dom';
 import { authApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
@@ -40,11 +41,12 @@ function VerifyEmail() {
   }, [token, refreshUser]);
 
   return (
-    <Container className="py-5">
+    <Container className="auth-page py-5">
       <Row className="justify-content-center">
         <Col md={6} lg={5}>
           <Card>
             <Card.Body className="text-center">
+              <AuthBrand />
               <h2 className="h4 mb-4">Confirming your address</h2>
 
               {state === 'working' && (

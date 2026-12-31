@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Col, Container, Form, Row } from 'react-bootstrap';
+import AuthBrand from '../components/AuthBrand';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
@@ -38,11 +39,12 @@ function Register() {
   };
 
   return (
-    <Container className="py-5">
+    <Container className="auth-page py-5">
       <Row className="justify-content-center">
         <Col md={6} lg={5}>
           <Card>
             <Card.Body>
+              <AuthBrand />
               <h2 className="text-center mb-4">Create an account</h2>
 
               {error && (

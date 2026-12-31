@@ -17,6 +17,9 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^6.0.2",
+    "@fontsource/ibm-plex-sans": "^6.0.2",
+    "@fontsource/ibm-plex-sans-condensed": "^6.0.2",
     "@types/react-bootstrap": "^1.0.1",
     "@xyflow/react": "^12.10.0",
     "bootstrap": "^5.3.8",

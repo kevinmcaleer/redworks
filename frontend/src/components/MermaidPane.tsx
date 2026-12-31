@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, Button, ButtonGroup } from 'react-bootstrap';
 import mermaid from 'mermaid';
 
-mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' });
+mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral' });
 
 interface MermaidPaneProps {
   code: string;

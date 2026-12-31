@@ -38,3 +38,11 @@ See [`agents.md`](../agents.md) at the repository root. The ones that bite most
 often here: Bootstrap for layout over custom CSS, separate files for HTML, CSS
 and JS, and tests for everything — the coverage gate runs in CI and will fail
 the build.
+
+## Styling
+
+Colours, type sizes, spacing, radii and shadows come from the tokens in
+`src/styles/tokens.css`; `src/styles/theme.css` hands them to Bootstrap. Use a
+Bootstrap variant in a component and a `--rw-*` token in a stylesheet, and
+never a raw colour — `src/styles/tokens.test.ts` fails if you do. The rules are
+in [`design/design-system.md`](../design/design-system.md).
