@@ -9,7 +9,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_membership, require_admin
+from app.api.deps import get_current_user, get_membership, get_verified_user, require_admin
 from app.database import get_db
 from app.models import Invitation, Organization, User
 from app.models.membership import OrganizationMember
@@ -21,7 +21,10 @@ from app.schemas.organization import (
     InviteRequest,
     MemberRead,
     MemberUpdate,
+    OrganizationChoice,
+    OrganizationCreate,
     OrganizationRead,
+    OrganizationSwitch,
     OrganizationUpdate,
 )
 from app.services import organizations as org_service
@@ -64,6 +67,43 @@ async def _current_org(db: AsyncSession, membership: OrganizationMember) -> Orga
 
 
 # ------------------------------------------------------------ organization
+
+
+@router.get("", response_model=list[OrganizationChoice])
+async def list_my_organizations(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    current: OrganizationMember = Depends(get_membership),
+) -> list[OrganizationChoice]:
+    return [
+        OrganizationChoice(
+            id=member.organization_id,
+            name=member.organization.name,
+            role=member.role,
+            is_admin=member.is_admin,
+            is_current=member.organization_id == current.organization_id,
+        )
+        for member in await org_service.list_memberships(db, user)
+    ]
+
+
+@router.post("", response_model=OrganizationRead, status_code=status.HTTP_201_CREATED)
+async def create_organization(
+    payload: OrganizationCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_verified_user),
+) -> Organization:
+    return await org_service.create(db, user, payload.name.strip())
+
+
+@router.post("/switch", status_code=status.HTTP_204_NO_CONTENT)
+async def switch_organization(
+    payload: OrganizationSwitch,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    await org_service.switch(db, user, payload.organization_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/current", response_model=OrganizationRead)

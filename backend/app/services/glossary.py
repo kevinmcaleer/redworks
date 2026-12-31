@@ -29,15 +29,31 @@ class DuplicateTerm(Exception):
 
 
 async def find(
-    db: AsyncSession, organization_id: uuid.UUID, category: str, value: str
+    db: AsyncSession,
+    organization_id: uuid.UUID,
+    category: str,
+    value: str,
+    *,
+    excluding: uuid.UUID | None = None,
 ) -> GlossaryValue | None:
-    """The existing term this value is, if it is one. Case-insensitive."""
+    """The existing term this value names, by its name or an alias of it.
+
+    Case-insensitive. A name wins over somebody else's alias.
+    """
+    spoken = value.strip().lower()
+    alias = func.jsonb_array_elements_text(GlossaryValue.aliases).column_valued("alias")
+    is_name = func.lower(GlossaryValue.value) == spoken
+    is_alias = select(alias).where(func.lower(alias) == spoken).exists()
     return await db.scalar(
-        select(GlossaryValue).where(
+        select(GlossaryValue)
+        .where(
             GlossaryValue.organization_id == organization_id,
             GlossaryValue.category == category,
-            func.lower(GlossaryValue.value) == value.strip().lower(),
+            GlossaryValue.id.is_distinct_from(excluding),
+            is_name | is_alias,
         )
+        .order_by(is_name.desc())
+        .limit(1)
     )
 
 
@@ -67,6 +83,13 @@ async def capture(
     db.add(term)
     await db.flush()
     return term
+
+
+async def keep(db: AsyncSession, term: GlossaryValue) -> None:
+    """Hold on to a term whether or not anything uses it yet."""
+    if term.visibility_status == vocabulary.WHEN_USED:
+        term.visibility_status = vocabulary.ALWAYS
+        await db.flush()
 
 
 async def capture_participants(

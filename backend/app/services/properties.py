@@ -293,6 +293,8 @@ async def write(
             for entry in entries
         ]
 
+        entries, terms = _without_aliases(entries, terms)
+
         await db.execute(
             delete(ElementPropertyValue).where(
                 ElementPropertyValue.target_kind == target_kind,
@@ -314,6 +316,24 @@ async def write(
             )
 
     await db.flush()
+
+
+def _without_aliases(entries: list, terms: list) -> tuple[list, list]:
+    """Answer with each term's own name, and with each term once.
+
+    "APO" typed where "SAP APO" is on the list means SAP APO.
+    """
+    kept_entries, kept_terms, seen = [], [], set()
+    for entry, term in zip(entries, terms):
+        if term is not None:
+            if term.id in seen:
+                continue
+            seen.add(term.id)
+            if str(entry).strip().lower() != term.value.lower():
+                entry = term.value
+        kept_entries.append(entry)
+        kept_terms.append(term)
+    return kept_entries, kept_terms
 
 
 def _is_vocabulary(definition: PropertyDefinition) -> bool:

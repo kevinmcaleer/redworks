@@ -108,33 +108,11 @@ async def list_maps(
     db: AsyncSession = Depends(get_db),
     membership: OrganizationMember = Depends(get_membership),
 ) -> list[ProcessMap]:
-    """The blueprints this caller may know exist.
-
-    Archived ones are hidden unless asked for. Viewers see only published,
-    non-archived blueprints — to a viewer, the rest do not exist at all.
-    """
+    """The blueprints this caller may know exist."""
     from app.services import spaces as spaces_service
     from app.services import tags as tags_service
 
-    query = select(ProcessMap).where(
-        ProcessMap.organization_id == membership.organization_id
-    )
-    if membership.role == roles.VIEWER:
-        query = query.where(
-            ProcessMap.published_snapshot_id.is_not(None),
-            ProcessMap.status != "archived",
-        )
-    elif not include_archived:
-        query = query.where(ProcessMap.status != "archived")
-
-    access = await spaces_service.access_for(db, membership)
-    maps = [
-        process_map
-        for process_map in await db.scalars(
-            query.order_by(ProcessMap.created_at.desc())
-        )
-        if access.can_view(process_map.space_id)
-    ]
+    maps = await spaces_service.visible_maps(db, membership, include_archived)
 
     tag_names = await tags_service.tags_for(
         db, tags_service.MAP, [process_map.id for process_map in maps]

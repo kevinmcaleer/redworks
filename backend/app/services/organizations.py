@@ -26,6 +26,55 @@ settings = get_settings()
 INVITATION_EXPIRY_DAYS = mail.INVITATION_EXPIRY_DAYS
 
 
+async def current_membership(
+    db: AsyncSession, user: User
+) -> OrganizationMember | None:
+    """The membership a request acts under.
+
+    The organization the user last switched to, or their earliest membership
+    when they have never switched or no longer belong to the one they chose.
+    """
+    return await db.scalar(
+        select(OrganizationMember)
+        .where(OrganizationMember.user_id == user.id)
+        .options(selectinload(OrganizationMember.organization))
+        .order_by(
+            (OrganizationMember.organization_id == user.current_organization_id)
+            .desc()
+            .nulls_last(),
+            OrganizationMember.created_at,
+        )
+        .limit(1)
+    )
+
+
+async def list_memberships(db: AsyncSession, user: User) -> list[OrganizationMember]:
+    """Every organization a user belongs to, by name."""
+    result = await db.scalars(
+        select(OrganizationMember)
+        .join(OrganizationMember.organization)
+        .where(OrganizationMember.user_id == user.id)
+        .options(selectinload(OrganizationMember.organization))
+        .order_by(Organization.name, Organization.id)
+    )
+    return list(result)
+
+
+async def switch(db: AsyncSession, user: User, organization_id: uuid.UUID) -> None:
+    """Work in another organization the user belongs to."""
+    await get_member(db, organization_id, user.id)
+    user.current_organization_id = organization_id
+    await db.flush()
+
+
+async def create(db: AsyncSession, user: User, name: str) -> Organization:
+    """Start an organization, administered by whoever made it, and switch to it."""
+    organization = await auth_service.create_organization(db, user, name)
+    user.current_organization_id = organization.id
+    await db.flush()
+    return organization
+
+
 async def list_members(
     db: AsyncSession, organization_id: uuid.UUID
 ) -> list[OrganizationMember]:
@@ -208,6 +257,7 @@ async def accept_invitation(
     )
     if existing is not None:
         invitation.accepted_at = now()
+        user.current_organization_id = invitation.organization_id
         await db.flush()
         return existing
 
@@ -220,6 +270,8 @@ async def accept_invitation(
     )
     db.add(member)
     invitation.accepted_at = now()
+    # Accepting is saying "take me there"; the switcher leads back.
+    user.current_organization_id = invitation.organization_id
     await db.flush()
 
     logger.info(
