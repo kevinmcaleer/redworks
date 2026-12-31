@@ -233,6 +233,9 @@ function Home() {
                   key={map.id}
                   map={map}
                   overview={overviews[map.id]}
+                  currentName={
+                    maps.find((other) => other.id === map.current_state_id)?.name
+                  }
                   canEdit={canEdit}
                   onRename={() => {
                     setRenaming(map);
@@ -299,6 +302,8 @@ interface ProcessRowProps {
   map: ProcessMap;
   /** Missing for a viewer, or while it is still on its way. */
   overview: MapOverview | undefined;
+  /** On a future state, the process it proposes to replace. */
+  currentName?: string;
   canEdit: boolean;
   onRename: () => void;
   onArchive: () => void;
@@ -308,6 +313,7 @@ interface ProcessRowProps {
 function ProcessRow({
   map,
   overview,
+  currentName,
   canEdit,
   onRename,
   onArchive,
@@ -319,6 +325,9 @@ function ProcessRow({
         <Link to={`/maps/${map.id}`}>{map.name}</Link>
         {map.description && (
           <div className="text-muted small fw-normal">{map.description}</div>
+        )}
+        {currentName && (
+          <div className="text-muted small fw-normal">Future state of {currentName}</div>
         )}
         <div className="text-muted small fw-normal">
           Updated {formatUpdated(map.updated_at)}

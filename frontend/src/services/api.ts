@@ -164,6 +164,8 @@ export interface ProcessMap {
   organization_id: string;
   team_id: string | null;
   parent_map_id: string | null;
+  /** On a future state, the process it proposes to replace. */
+  current_state_id?: string | null;
   created_by: string;
   name: string;
   description: string | null;
@@ -506,6 +508,12 @@ export interface PropertyDefinitionUpdate {
   hidden?: boolean;
 }
 
+/** Both halves of a process, as far as the reader may see them. */
+export interface ProcessStates {
+  current: { id: string; name: string } | null;
+  future: { id: string; name: string } | null;
+}
+
 export interface Problem {
   id: string;
   title: string;
@@ -516,6 +524,8 @@ export interface Problem {
   frequency: string | null;
   priority: string;
   status: string;
+  /** On a copied map, the problem this one was copied from. */
+  copied_from_id?: string | null;
 }
 
 export interface ProblemCreate {
@@ -577,6 +587,11 @@ export const mapsApi = {
   create: (data: CreateMapRequest) => api.post<ProcessMap>('/maps', data),
   update: (id: string, data: UpdateMapRequest) => api.put<ProcessMap>(`/maps/${id}`, data),
   delete: (id: string) => api.delete<void>(`/maps/${id}`),
+
+  getStates: (id: string) => api.get<ProcessStates>(`/maps/${id}/states`),
+  /** Start a future state as a copy of this process. */
+  createFutureState: (id: string) =>
+    api.post<ProcessMap>(`/maps/${id}/future-state`, {}),
 
   getCanvas: (id: string, published = false) =>
     api.get<Canvas>(`/maps/${id}/canvas${publishedQuery(published)}`),

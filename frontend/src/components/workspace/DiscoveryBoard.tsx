@@ -1,12 +1,14 @@
 import { Button } from 'react-bootstrap';
 import { distinct, type CapturePhase } from '../../utils/capture';
 import type { RankedPain } from '../../utils/painPoints';
-import { marksFor } from './marks';
+import { marksFor, type MarkedChange } from './marks';
 import StepMarks from './StepMarks';
 
 export interface MapViewProps {
   phases: CapturePhase[];
   pains: RankedPain[];
+  /** On a future state, the steps that differ from the current one. */
+  changes?: Record<string, MarkedChange>;
   selectedId: string | null;
   highlight: string | null;
   onHighlight: (system: string) => void;
@@ -20,6 +22,7 @@ export interface MapViewProps {
 function DiscoveryBoard({
   phases,
   pains,
+  changes = {},
   selectedId,
   highlight,
   onHighlight,
@@ -51,7 +54,7 @@ function DiscoveryBoard({
                 onClick={() => onOpenStep(id)}
               >
                 {step.label || 'Unnamed step'}
-                <StepMarks marks={marksFor(id, step, pains)} />
+                <StepMarks marks={marksFor(id, step, pains, changes[id])} />
               </button>
             ))}
             {onAddStep && (

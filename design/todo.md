@@ -176,6 +176,6 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Paste a list; undo
 - [x] Processes page as a table, searchable by system
 - [x] Two items in the main menu; everything else under More, Share or the account
-- [ ] A future state linked to the current one, with what changed
+- [x] A future state linked to the current one, with what changed
 - [ ] Load a list of systems from a file; merge two entries
 - [ ] Levels: open a phase as its own process (#62)

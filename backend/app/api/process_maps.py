@@ -27,6 +27,8 @@ from app.schemas import (
     ProcessMapCreate,
     ProcessMapRead,
     ProcessMapUpdate,
+    StateRead,
+    StatesRead,
     SubprocessCreate,
 )
 from app.schemas.overview import (
@@ -203,6 +205,13 @@ async def delete_map(
         # is a backstop for rows deleted by other routes, but a session holding
         # this node would go on reporting a target that no longer exists.
         caller.linked_map_id = None
+
+    # Its future state becomes a process of its own, for the same reason.
+    future = await db.scalar(
+        select(ProcessMap).where(ProcessMap.current_state_id == process_map.id)
+    )
+    if future is not None:
+        future.current_state_id = None
 
     await canvas_service.clear_canvas(db, process_map.id)
     await canvas_service.delete_improvement_areas(db, process_map.id)
@@ -390,6 +399,72 @@ async def get_callers(
         )
         for node, map_name in rows
     ]
+
+
+@router.get("/{map_id}/states", response_model=StatesRead)
+async def get_states(
+    process_map: ProcessMap = Depends(get_owned_map),
+    db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
+) -> StatesRead:
+    """The other half of a process: what it is now, or what it is to become."""
+    from app.services import spaces as spaces_service
+
+    current_id = process_map.current_state_id or process_map.id
+    # Archived ones included: a future state on the shelf still holds the place.
+    seen = await spaces_service.visible_maps(db, membership, include_archived=True)
+    current = next((each for each in seen if each.id == current_id), None)
+    future = next((each for each in seen if each.current_state_id == current_id), None)
+    return StatesRead(
+        current=StateRead.model_validate(current) if current else None,
+        future=StateRead.model_validate(future) if future else None,
+    )
+
+
+@router.post(
+    "/{map_id}/future-state",
+    response_model=ProcessMapRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_future_state(
+    process_map: ProcessMap = Depends(get_writable_map),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ProcessMap:
+    """Start a future state as a copy, so that what changes is what was changed."""
+    if process_map.artifact_type != "process":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Only a process has a future state."
+        )
+    if process_map.current_state_id is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "This is already the future state of a process."
+        )
+    if await db.scalar(
+        select(ProcessMap.id).where(ProcessMap.current_state_id == process_map.id)
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "This process already has a future state."
+        )
+
+    # Room for the ending within the 255 a name may have.
+    name = await snapshots_service.free_name(
+        db, process_map.organization_id, f"{process_map.name[:225]} (future state)"
+    )
+    future = await snapshots_service.duplicate_map(
+        db,
+        process_map,
+        name=name,
+        space_id=process_map.space_id,
+        created_by=user.id,
+        current_state_id=process_map.id,
+    )
+    await revisions_service.record(
+        db, future.id, user, revision_kinds.MAP_CREATED,
+        detail=f"Started as the future state of '{process_map.name}'",
+    )
+    await db.refresh(future)
+    return future
 
 
 @router.get("/{map_id}/numbering")

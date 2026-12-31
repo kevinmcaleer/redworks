@@ -12,6 +12,7 @@ const listCatalogue = vi.fn();
 vi.mock('../services/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/api')>()),
   mapsApi: {
+    getStates: () => Promise.resolve({ current: null, future: null }),
     getDiscovery: (...a: unknown[]) => getDiscovery(...a),
     saveDiscovery: (...a: unknown[]) => saveDiscovery(...a),
     addProblem: (...a: unknown[]) => addProblem(...a),
@@ -46,6 +47,7 @@ function workspace(props: Props) {
       tabs={null}
       statusSlot={statusSlot}
       onOpenLinked={onOpenLinked}
+      onOpenState={vi.fn()}
       onOpenDiagram={onOpenDiagram}
       {...props}
     />
@@ -511,7 +513,7 @@ describe('pain points', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Resolve' }));
     expect(await screen.findByRole('button', { name: 'Reopen' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'No pain points yet' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'No open pain points' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(screen.queryByText('Problem a')).toBeNull());

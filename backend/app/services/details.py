@@ -203,6 +203,7 @@ def problem_json(problem: ImprovementArea) -> dict:
         "frequency": problem.frequency,
         "priority": problem.priority,
         "status": problem.status,
+        "copied_from_id": problem.copied_from_id,
     }
 
 

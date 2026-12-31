@@ -586,8 +586,8 @@ body.palette-dragging * {
 }
 
 .process-name {
-  width: 300px;
   min-width: 0;
+  max-width: min(100%, 40vw);
   margin: 0;
   padding: 3px var(--rw-space-2);
   background: transparent;
@@ -598,7 +598,7 @@ body.palette-dragging * {
 }
 
 h1.process-name {
-  width: auto;
+  max-width: none;
 }
 
 input.process-name:hover {

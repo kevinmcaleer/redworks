@@ -7,13 +7,20 @@ export interface StepMark {
   text: string;
 }
 
+/** How a step on the map differs from the current state. */
+export type MarkedChange = 'new' | 'changed';
+
 /** What to say on a step, on either map. */
 export function marksFor(
   stepId: string,
   step: DiscoveryActivity,
-  pains: RankedPain[]
+  pains: RankedPain[],
+  change?: MarkedChange
 ): StepMark[] {
   const marks: StepMark[] = [];
+  if (change) {
+    marks.push({ tone: 'info', text: change === 'new' ? 'New' : 'Changed' });
+  }
   const own = pains.filter((pain) => pain.stepId === stepId);
   if (own.length > 0) {
     marks.push({

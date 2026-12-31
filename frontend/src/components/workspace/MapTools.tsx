@@ -8,6 +8,10 @@ interface MapToolsProps {
   painCount: number | null;
   painsOpen: boolean;
   onTogglePains: () => void;
+  /** Null unless this is a future state with something to compare it to. */
+  changeCount: number | null;
+  changesOpen: boolean;
+  onToggleChanges: () => void;
 }
 
 /** The row above either map: pick out a system, or see what hurts. */
@@ -18,6 +22,9 @@ function MapTools({
   painCount,
   painsOpen,
   onTogglePains,
+  changeCount,
+  changesOpen,
+  onToggleChanges,
 }: MapToolsProps) {
   return (
     <div className="ws-tools">
@@ -33,14 +40,25 @@ function MapTools({
           {name} <span className="text-muted">{count}</span>
         </button>
       ))}
+      <span className="ms-auto" />
+      {changeCount !== null && (
+        <button
+          type="button"
+          className="ws-chip"
+          aria-pressed={changesOpen}
+          onClick={onToggleChanges}
+        >
+          {changeCount ? plural(changeCount, 'change') : 'No changes yet'}
+        </button>
+      )}
       {painCount !== null && (
         <button
           type="button"
-          className={`ws-chip ms-auto${painCount ? ' is-pain' : ''}`}
+          className={`ws-chip${painCount ? ' is-pain' : ''}`}
           aria-pressed={painsOpen}
           onClick={onTogglePains}
         >
-          {painCount ? plural(painCount, 'pain point') : 'No pain points yet'}
+          {painCount ? plural(painCount, 'pain point') : 'No open pain points'}
         </button>
       )}
     </div>

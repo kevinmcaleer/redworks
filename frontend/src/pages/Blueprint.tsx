@@ -239,6 +239,7 @@ function Blueprint() {
         onOpenLinked={(linked) =>
           navigate(drillPath(parseTrail(location.search), mapId, linked, active))
         }
+        onOpenState={(id) => navigate(`/maps/${id}/${active}`)}
         onOpenDiagram={() => show('diagram')}
       />
     );
@@ -262,7 +263,7 @@ function Blueprint() {
         />
         <ProcessCallers key={`callers-${mapId}`} mapId={mapId} view={active} />
         <div className="ms-auto d-flex align-items-center gap-2">
-          <span ref={setStatusSlot} className="d-flex align-items-center" />
+          <span ref={setStatusSlot} className="d-flex align-items-center gap-2" />
           <MoreMenu
             canEdit={canEdit}
             isViewer={isViewer}

@@ -44,6 +44,15 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     parent_map_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("process_maps.id"), nullable=True, index=True
     )
+    # The process this one proposes to replace: set on a future state, null on
+    # everything else. Unique, so "the future state" of a process is one thing.
+    # SET NULL: a proposal outlives the record of how things used to be.
+    current_state_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("process_maps.id", ondelete="SET NULL"),
+        nullable=True,
+        unique=True,
+    )
     # The shelf this blueprint lives on (Roadmap 14). Null means unfiled —
     # visible to the whole organisation by role alone, which is also what every
     # blueprint was before spaces existed. SET NULL: deleting a space must
@@ -108,7 +117,7 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     organization: Mapped["Organization"] = relationship(back_populates="process_maps")
     team: Mapped[Optional["Team"]] = relationship(back_populates="process_maps")
     parent_map: Mapped[Optional["ProcessMap"]] = relationship(
-        remote_side="ProcessMap.id", backref="child_maps"
+        remote_side="ProcessMap.id", backref="child_maps", foreign_keys=[parent_map_id]
     )
     creator: Mapped["User"] = relationship()
     swimlanes: Mapped[list["Swimlane"]] = relationship(back_populates="process_map")

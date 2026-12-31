@@ -68,9 +68,13 @@ from app.schemas.process_map import (
     ProcessMapCreate,
     ProcessMapRead,
     ProcessMapUpdate,
+    StateRead,
+    StatesRead,
 )
 
 __all__ = [
+    "StateRead",
+    "StatesRead",
     "AdminPropertyDefinitionRead",
     "AttachmentRead",
     "DetailsRead",

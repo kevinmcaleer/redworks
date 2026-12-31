@@ -180,6 +180,7 @@ Table process_maps {
   organization_id uuid [ref: > organizations.id, not null]
   team_id uuid [ref: > teams.id, note: 'optional - can be org-wide']
   parent_map_id uuid [ref: > process_maps.id, note: 'for hierarchy/sub-processes']
+  current_state_id uuid [unique, ref: - process_maps.id, note: 'ON DELETE SET NULL; on a future state, the process it proposes to replace (migration 018)']
   created_by uuid [ref: > users.id, not null]
 
   name varchar(255) [not null]
@@ -407,6 +408,7 @@ Table improvement_areas {
   // which this is. priority predates them and stays as the triage answer.
   severity varchar(20) [note: 'low, medium, high, critical']
   frequency varchar(20) [note: 'rare, occasional, frequent, constant']
+  copied_from_id uuid [ref: > improvement_areas.id, note: 'ON DELETE SET NULL; on a copied map, the problem this came from (migration 018)']
 
   created_by uuid [ref: > users.id, not null]
   created_at timestamptz [not null, default: `now()`]

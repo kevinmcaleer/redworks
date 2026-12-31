@@ -146,6 +146,10 @@ LOOP_MARKERS: Final = (LOOP_SIMPLE, LOOP_MULTI_INSTANCE)
 #: the next step, so it needs no record.
 NO_TO: Final = "no_to"
 
+#: On a step of a copied map: the step it was copied from, however much it has
+#: been reworded since.
+COPIED_FROM: Final = "copied_from"
+
 INTERRUPTING: Final = "interrupting"
 EXTERNAL_PARTICIPANT: Final = "external_participant"
 

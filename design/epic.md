@@ -202,6 +202,8 @@ omits is deleted.
 | `POST` | `/api/organizations/switch` | Work in a different one |
 | `GET` / `POST` | `/api/catalogue/{systems\|roles}` | The organisation's list, with where each is used; add to it |
 | `PUT` | `/api/catalogue/{systems\|roles}/{id}` | Rename, other names, status |
+| `POST` | `/api/maps/{id}/future-state` | Start a future state as a copy |
+| `GET` | `/api/maps/{id}/states` | The current and future state, as far as the caller may see |
 | `GET` | `/api/maps/overview` | Steps, systems and open pain points per process |
 
 ## The process blueprint
@@ -258,6 +260,19 @@ when there are any.
 
 **Undo** covers everything in the table. A deleted step comes back with its id,
 and so with its pain points and documentation.
+
+### Future state
+
+"+ Future state" copies the process, pain points included, into a second map
+that points back at the first (`current_state_id`). One per process, and a
+future state cannot have its own. Each copied step holds the step it came from
+(`copied_from` in its `data`), and each copied pain point the one it came from.
+
+What changed is worked out in the browser (`utils/compareStates.ts`) from the
+two outlines, so it is never out of date: steps new, removed, reworded, done by
+someone else or in another system, and a "no" that goes elsewhere. Steps that
+only moved are not listed. A pain point is settled when its copy is marked
+resolved or its step is gone.
 
 ### Pain points
 
