@@ -1,4 +1,5 @@
 import { Button, Form } from 'react-bootstrap';
+import { OUTLINE_FIELD } from '../../hooks/useUndoKeys';
 import type { CatalogueKind, DiscoveryActivity } from '../../services/api';
 import {
   isDecision,
@@ -41,7 +42,7 @@ function StepPanel({
   children,
 }: StepPanelProps) {
   const setData = (key: string, value: unknown) =>
-    onChange((current) => ({ data: { ...current.data, [key]: value } }), key);
+    onChange((current) => ({ data: { ...current.data, [key]: value } }), `${key}-${id}`);
 
   return (
     <SidePanel title={`Step ${number}`} onClose={onClose}>
@@ -51,6 +52,7 @@ function StepPanel({
           as="textarea"
           rows={2}
           maxLength={500}
+          {...OUTLINE_FIELD}
           data-focus="panel-label"
           readOnly={readOnly}
           value={step.label}
@@ -99,6 +101,7 @@ function StepPanel({
         <Form.Control
           as="textarea"
           rows={3}
+          {...OUTLINE_FIELD}
           placeholder="Workarounds, exceptions, timings"
           readOnly={readOnly}
           value={step.description ?? ''}

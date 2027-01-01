@@ -200,6 +200,34 @@ describe('writing a process down', () => {
     expect(stepBox(1).value).toBe('Extract sales history');
   });
 
+  it('undoes and redoes from the keyboard, even in a step being typed', async () => {
+    await open();
+    fireEvent.change(stepBox(1), { target: { value: 'Pull history' } });
+
+    fireEvent.keyDown(stepBox(1), { key: 'z', ctrlKey: true });
+    expect(stepBox(1).value).toBe('Extract sales history');
+
+    fireEvent.keyDown(stepBox(1), { key: 'Z', ctrlKey: true, shiftKey: true });
+    expect(stepBox(1).value).toBe('Pull history');
+
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
+    expect(stepBox(1).value).toBe('Extract sales history');
+    fireEvent.click(within(statusSlot).getByText('Redo'));
+    expect(stepBox(1).value).toBe('Pull history');
+  });
+
+  it('leaves undo to the browser in a search box or a dialog', async () => {
+    await open();
+    fireEvent.change(stepBox(1), { target: { value: 'Pull history' } });
+
+    fireEvent.click(systemCell(1));
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'z', ctrlKey: true });
+    fireEvent.click(screen.getByRole('button', { name: /paste/i }));
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'z', ctrlKey: true });
+
+    expect(stepBox(1).value).toBe('Pull history');
+  });
+
   it('offers to try again when a save fails', async () => {
     saveDiscovery.mockRejectedValueOnce(new Error('Offline'));
     await open();

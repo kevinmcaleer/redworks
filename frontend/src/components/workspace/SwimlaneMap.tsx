@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react';
+import { OUTLINE_FIELD } from '../../hooks/useUndoKeys';
 import { useDrag } from '../../hooks/useDrag';
 import {
   DECISION_HEIGHT,
@@ -230,6 +231,7 @@ function PhaseHead({
   return (
     <div className="ws-phase-head" style={{ height: HEADER_HEIGHT }}>
       <input
+        {...OUTLINE_FIELD}
         data-focus={`map-phase-${id}`}
         aria-label="Phase name on the map"
         placeholder="Name this phase"
