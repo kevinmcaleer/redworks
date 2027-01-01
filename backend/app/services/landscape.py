@@ -31,6 +31,10 @@ class LinkRefused(Exception):
     """This hand-over cannot be made."""
 
 
+class OrderOutOfDate(Exception):
+    """The order names other areas than the ones that are there."""
+
+
 @dataclass
 class Landscape:
     organization_name: str
@@ -71,9 +75,8 @@ def open_areas(access: spaces_service.SpaceAccess) -> list[Space]:
             )
         return kept[space.id]
 
-    return sorted(
-        (space for space in access.spaces.values() if is_open(space)),
-        key=lambda space: space.name.lower(),
+    return spaces_service.in_order(
+        space for space in access.spaces.values() if is_open(space)
     )
 
 
@@ -149,10 +152,30 @@ async def create_area(
         organization_id=access.membership.organization_id,
         parent_space_id=parent_id,
         name=name.strip(),
+        position=spaces_service.last_position(access, parent_id),
     )
     db.add(space)
     await db.flush()
     return space
+
+
+async def order_areas(
+    db: AsyncSession,
+    access: spaces_service.SpaceAccess,
+    *,
+    parent_id: uuid.UUID | None,
+    area_ids: list[uuid.UUID],
+) -> None:
+    """Put the areas in one place in the order given, for everybody."""
+    shown = [
+        area.id for area in open_areas(access) if area.parent_space_id == parent_id
+    ]
+    if sorted(shown) != sorted(area_ids):
+        raise OrderOutOfDate(
+            "The areas here have changed since you opened this page. "
+            "Reload it and try again."
+        )
+    await spaces_service.reorder(db, access, parent_id, area_ids)
 
 
 async def add_link(

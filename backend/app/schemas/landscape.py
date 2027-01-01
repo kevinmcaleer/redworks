@@ -19,6 +19,13 @@ class AreaCreate(BaseModel):
     parent_id: uuid.UUID | None = None
 
 
+class AreaOrder(BaseModel):
+    """Every area in one place, first to last."""
+
+    parent_id: uuid.UUID | None = None
+    area_ids: list[uuid.UUID]
+
+
 class LandscapeProcessRead(BaseModel):
     id: uuid.UUID
     name: str

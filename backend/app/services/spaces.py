@@ -18,6 +18,7 @@ Effective ability is org role ∩ space privilege throughout: a space row never
 makes a viewer an editor, and an editor without a row cannot see the space.
 """
 import uuid
+from collections.abc import Iterable
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -184,7 +185,60 @@ def subtree_ids(access: SpaceAccess, root_id: uuid.UUID) -> set[uuid.UUID]:
     return wanted
 
 
+def in_order(spaces: Iterable[Space]) -> list[Space]:
+    """Placed spaces as they were placed, then the rest by name."""
+    return sorted(
+        spaces,
+        key=lambda space: (
+            space.position is None,
+            space.position or 0,
+            space.name.lower(),
+        ),
+    )
+
+
+def siblings(access: SpaceAccess, parent_id: uuid.UUID | None) -> list[Space]:
+    return in_order(
+        space for space in access.spaces.values() if space.parent_space_id == parent_id
+    )
+
+
+def last_position(access: SpaceAccess, parent_id: uuid.UUID | None) -> int | None:
+    """The position after the last sibling, or none while they go by name."""
+    placed = [
+        space.position
+        for space in siblings(access, parent_id)
+        if space.position is not None
+    ]
+    return max(placed) + 1 if placed else None
+
+
 # ---------------------------------------------------------------- space ops
+
+
+async def reorder(
+    db: AsyncSession,
+    access: SpaceAccess,
+    parent_id: uuid.UUID | None,
+    ordered_ids: list[uuid.UUID],
+) -> None:
+    """Put the named siblings in this order.
+
+    The caller may not see every sibling. One that is not named keeps its
+    slot, so nobody disturbs a space they do not know is there.
+    """
+    if parent_id is not None:
+        if not access.can_edit_space(parent_id):
+            raise SpaceRefused("You cannot change the order here.")
+    elif not access.membership.allows(roles.EDITOR):
+        raise SpaceRefused("Only an editor can change the order.")
+
+    named = iter(ordered_ids)
+    wanted = set(ordered_ids)
+    for position, space in enumerate(siblings(access, parent_id)):
+        placed = access.spaces[next(named)] if space.id in wanted else space
+        placed.position = position
+    await db.flush()
 
 
 async def create(
@@ -206,6 +260,7 @@ async def create(
         parent_space_id=parent_space_id,
         name=name.strip(),
         description=(description or "").strip() or None,
+        position=last_position(access, parent_space_id),
     )
     db.add(space)
     await db.flush()
@@ -265,6 +320,8 @@ async def move(
     elif not access.membership.allows(roles.EDITOR):
         raise SpaceRefused("Only an editor can move a space to the top level.")
 
+    if new_parent_id != space.parent_space_id:
+        space.position = last_position(access, new_parent_id)
     space.parent_space_id = new_parent_id
     await db.flush()
     return space

@@ -634,6 +634,7 @@ Table spaces {
   description text
   inherit_permissions boolean [not null, default: true]
   archived boolean [not null, default: false]
+  position int [note: 'Order among siblings; null until ordered, then by name']
 
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]

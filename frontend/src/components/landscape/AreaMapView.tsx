@@ -1,10 +1,13 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useDrag } from '../../hooks/useDrag';
+import DragGhost from '../workspace/DragGhost';
 import {
   BLOCK_HEIGHT,
   BLOCK_WIDTH,
   placePath,
   plural,
+  type AreaDrop,
   type AreaMap,
   type Block,
 } from '../../utils/landscape';
@@ -19,18 +22,53 @@ function facts(block: Block): string {
   return parts.join(' · ');
 }
 
+/** The area nearest the pointer, and which side of it a drop would go. */
+function dropAt(canvas: HTMLElement | null, x: number, y: number): AreaDrop | null {
+  let nearest: AreaDrop | null = null;
+  let least = Infinity;
+  canvas?.querySelectorAll<HTMLElement>('[data-area]').forEach((block) => {
+    const { left, top, width, height } = block.getBoundingClientRect();
+    const middle = left + width / 2;
+    const distance = Math.hypot(x - middle, y - (top + height / 2));
+    if (distance < least) {
+      least = distance;
+      nearest = { besideId: block.dataset.area!, after: x > middle };
+    }
+  });
+  return nearest;
+}
+
 interface Props {
   map: AreaMap;
   /** The menu of things to do to a block, when there are any. */
   menu?: (block: Block) => ReactNode;
   /** What sits where the next block would go. */
   add?: ReactNode;
+  /** Put one area beside another. Left out when the order cannot be changed. */
+  onPlace?: (id: string, drop: AreaDrop) => void;
 }
 
 /** The map of one area: its children as blocks, and the hand-overs between them. */
-export function AreaMapView({ map, menu, add }: Props) {
+export function AreaMapView({ map, menu, add, onPlace }: Props) {
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const { drag, start } = useDrag<AreaDrop>({
+    targetAt: (x, y) => dropAt(canvasRef.current, x, y),
+    onDrop: (id, drop) => onPlace?.(id, drop),
+  });
+  // Where a linked block goes is decided by its arrows, not by the order.
+  const movable = (block: Block) => !!onPlace && block.kind === 'area' && block.loose;
+  const dropSide = (block: Block) => {
+    const target = drag?.target;
+    if (target?.besideId !== block.id || drag?.id === block.id) return '';
+    return target.after ? 'is-drop-after' : 'is-drop-before';
+  };
+
   return (
-    <div className="ls-canvas" style={{ width: map.width, height: map.height }}>
+    <div
+      ref={canvasRef}
+      className={`ls-canvas${drag ? ' is-dragging' : ''}`}
+      style={{ width: map.width, height: map.height }}
+    >
       <svg
         width={map.width}
         height={map.height}
@@ -57,7 +95,18 @@ export function AreaMapView({ map, menu, add }: Props) {
       {map.blocks.map((block) => (
         <div
           key={block.id}
-          className={`ls-block ls-block-${block.kind}`}
+          className={[
+            'ls-block',
+            `ls-block-${block.kind}`,
+            drag?.id === block.id && 'is-lifted',
+            dropSide(block),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          data-area={movable(block) ? block.id : undefined}
+          onPointerDown={
+            movable(block) ? (event) => start(event, block.id) : undefined
+          }
           style={{
             left: block.x,
             top: block.y,
@@ -66,7 +115,11 @@ export function AreaMapView({ map, menu, add }: Props) {
           }}
         >
           <span className="ls-kind">{block.kind === 'area' ? 'Area' : 'Process'}</span>
-          <Link to={placePath(block)} className="ls-name stretched-link">
+          <Link
+            to={placePath(block)}
+            className="ls-name stretched-link"
+            draggable={false}
+          >
             {block.name}
           </Link>
           <span className="ls-facts">{facts(block)}</span>
@@ -82,7 +135,14 @@ export function AreaMapView({ map, menu, add }: Props) {
               </span>
             ))}
           </span>
-          {menu && <span className="ls-menu">{menu(block)}</span>}
+          {menu && (
+            <span
+              className="ls-menu"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {menu(block)}
+            </span>
+          )}
         </div>
       ))}
       {add && (
@@ -97,6 +157,11 @@ export function AreaMapView({ map, menu, add }: Props) {
         >
           {add}
         </div>
+      )}
+      {drag && (
+        <DragGhost x={drag.x} y={drag.y}>
+          {map.blocks.find((block) => block.id === drag.id)?.name ?? ''}
+        </DragGhost>
       )}
     </div>
   );

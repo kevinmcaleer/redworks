@@ -180,6 +180,26 @@
   border-radius: var(--rw-radius-md);
 }
 
+/* The line sits in the gap beside a block, so nothing moves to make room. */
+.ls-block.is-drop-before::before,
+.ls-block.is-drop-after::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--rw-color-focus);
+  border-radius: 2px;
+}
+
+.ls-block.is-drop-before::before {
+  left: -15px;
+}
+
+.ls-block.is-drop-after::before {
+  right: -15px;
+}
+
 /* An area is a stack: there is more underneath. */
 .ls-block-area {
   box-shadow: 5px 5px 0 var(--rw-color-border);

@@ -18,7 +18,7 @@ a row cannot see the space at all.
 import uuid
 from typing import Final
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -54,6 +54,9 @@ class Space(Base, UUIDMixin, TimestampMixin):
         Boolean, nullable=False, default=True
     )
     archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    #: Where it comes among its siblings. Null until somebody puts them in
+    #: order, and then they are read by name.
+    position: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class SpaceMember(Base, UUIDMixin, TimestampMixin):

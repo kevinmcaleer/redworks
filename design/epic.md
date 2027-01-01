@@ -315,6 +315,16 @@ shows as a chip on the block ("From Purchasing"). Blocks nothing is linked to
 sit in rows underneath. Nobody maintains a separate overview drawing. `/` is the
 top, `/areas/{id}` one area, and the flat table of processes is at `/list`.
 
+**Areas are in any order.** They go by name until somebody orders them: drag a
+block on the map, or use "Move earlier" and "Move later" in its menu, which also
+work by touch and keyboard. The order is saved for everybody (`spaces.position`,
+migration 022, `PUT /api/landscape/areas/order`), and the map, the outline and
+the Library follow it. It takes whoever may add areas there. An area made or
+moved in later goes last. Arrows still win on the map: areas that hand over to
+each other run in that sequence, so only blocks with no arrows can be dragged,
+and the order shows for the others in the outline. Processes keep the order
+they were made in, after the areas.
+
 **A hand-over is entered once** (`process_links`, migration 020). In a process,
 "+ Link to another process" says it hands over to, or picks up from, another,
 and optionally what is handed over. Either end can add it, change what is
@@ -345,7 +355,7 @@ the processes it was opened through or, opened directly, the process it is a
 step of. The area maps carry an outline of everything beside them.
 
 Not built: a hand-over from a particular step or to a particular step (it is
-process to process), dragging blocks on an area map, and links in the BPMN
+process to process), putting processes in order, and links in the BPMN
 export.
 
 ### Procedure view

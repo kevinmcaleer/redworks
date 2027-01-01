@@ -107,12 +107,9 @@ async def list_spaces(
 ) -> list[SpaceRead]:
     """The Library tree: every space the caller may see, flat with parents."""
     access = await _access(db, membership)
-    visible = [
-        space
-        for space in access.spaces.values()
-        if access.can_view(space.id)
-    ]
-    visible.sort(key=lambda space: space.name.lower())
+    visible = spaces_service.in_order(
+        space for space in access.spaces.values() if access.can_view(space.id)
+    )
     return await _space_reads(db, access, visible)
 
 
@@ -203,13 +200,16 @@ async def copy_space(
     elif not membership.allows(roles.EDITOR):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an editor can copy a space.")
 
-    async def copy_tree(node: Space, parent_id: uuid.UUID | None) -> Space:
+    async def copy_tree(
+        node: Space, parent_id: uuid.UUID | None, position: int | None
+    ) -> Space:
         duplicate = Space(
             organization_id=membership.organization_id,
             parent_space_id=parent_id,
             name=node.name if node.id != source.id else f"{node.name} (copy)",
             description=node.description,
             inherit_permissions=node.inherit_permissions,
+            position=position,
         )
         db.add(duplicate)
         await db.flush()
@@ -232,10 +232,14 @@ async def copy_space(
             select(Space).where(Space.parent_space_id == node.id)
         )
         for child in children:
-            await copy_tree(child, duplicate.id)
+            await copy_tree(child, duplicate.id, child.position)
         return duplicate
 
-    copied = await copy_tree(source, payload.parent_space_id)
+    copied = await copy_tree(
+        source,
+        payload.parent_space_id,
+        spaces_service.last_position(access, payload.parent_space_id),
+    )
     fresh = await _access(db, membership)
     return (await _space_reads(db, fresh, [copied]))[0]
 

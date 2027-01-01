@@ -15,6 +15,7 @@ from app.models import ProcessLink, ProcessMap, User, revision_kinds
 from app.models.membership import OrganizationMember
 from app.schemas.landscape import (
     AreaCreate,
+    AreaOrder,
     AreaRead,
     LandscapeProcessRead,
     LandscapeRead,
@@ -79,6 +80,15 @@ async def get_landscape(
     )
 
 
+def _check_parent(
+    access: spaces_service.SpaceAccess, parent_id: uuid.UUID | None
+) -> None:
+    if parent_id is not None and (
+        parent_id not in access.spaces or not access.can_view(parent_id)
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such area.")
+
+
 @router.post("/areas", response_model=AreaRead, status_code=status.HTTP_201_CREATED)
 async def create_area(
     payload: AreaCreate,
@@ -86,12 +96,7 @@ async def create_area(
     membership: OrganizationMember = Depends(get_membership),
 ) -> AreaRead:
     access = await spaces_service.access_for(db, membership)
-    if payload.parent_id is not None:
-        parent = await spaces_service.owned_space(
-            db, membership.organization_id, payload.parent_id
-        )
-        if parent is None or not access.can_view(parent.id):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such area.")
+    _check_parent(access, payload.parent_id)
     try:
         space = await landscape_service.create_area(
             db, access, name=payload.name, parent_id=payload.parent_id
@@ -99,6 +104,26 @@ async def create_area(
     except spaces_service.SpaceRefused as refusal:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(refusal)) from refusal
     return _area(await spaces_service.access_for(db, membership), space)
+
+
+@router.put("/areas/order", status_code=status.HTTP_204_NO_CONTENT)
+async def order_areas(
+    payload: AreaOrder,
+    db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
+) -> Response:
+    """Put the areas in one place in a new order."""
+    access = await spaces_service.access_for(db, membership)
+    _check_parent(access, payload.parent_id)
+    try:
+        await landscape_service.order_areas(
+            db, access, parent_id=payload.parent_id, area_ids=payload.area_ids
+        )
+    except spaces_service.SpaceRefused as refusal:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(refusal)) from refusal
+    except landscape_service.OrderOutOfDate as stale:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(stale)) from stale
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @links_router.post(
