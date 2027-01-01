@@ -1522,3 +1522,63 @@ export const organizationsApi = {
   acceptInvitation: (token: string) =>
     api.post<MessageResponse>('/organizations/invitations/accept', { token }),
 };
+
+// ------------------------------------------------------------- landscape
+
+/** A part of the organisation that holds more maps: Finance, or Payables. */
+export interface Area {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  /** Whether the caller may add areas and processes here. */
+  can_add: boolean;
+  can_manage: boolean;
+}
+
+export interface LandscapeProcess {
+  id: string;
+  name: string;
+  area_id: string | null;
+  /** The process this one is a step of, when it is the level below a step. */
+  parent_map_id: string | null;
+  /** Sums of the working version; null for a viewer. */
+  steps: number | null;
+  roles: number | null;
+  pain_points: number | null;
+  systems: string[];
+}
+
+/** One process handing over to another, said once and drawn at both ends. */
+export interface ProcessLink {
+  id: string;
+  from_map_id: string;
+  to_map_id: string;
+  what: string | null;
+}
+
+export interface Landscape {
+  organization_name: string;
+  can_add: boolean;
+  areas: Area[];
+  processes: LandscapeProcess[];
+  links: ProcessLink[];
+}
+
+export const landscapeApi = {
+  get: () => api.get<Landscape>('/landscape'),
+  createArea: (name: string, parentId: string | null) =>
+    api.post<Area>('/landscape/areas', { name, parent_id: parentId }),
+  /** `out`: this process hands over to the other. `in`: it picks up from it. */
+  addLink: (mapId: string, direction: 'out' | 'in', otherMapId: string) =>
+    api.post<ProcessLink>(`/maps/${mapId}/links`, {
+      direction,
+      other_map_id: otherMapId,
+    }),
+  updateLink: (mapId: string, linkId: string, what: string) =>
+    api.put<ProcessLink>(`/maps/${mapId}/links/${linkId}`, { what }),
+  removeLink: (mapId: string, linkId: string) =>
+    api.delete<void>(`/maps/${mapId}/links/${linkId}`),
+  /** Start the level below a step: a process of its own, named after it. */
+  createBelow: (mapId: string, name: string) =>
+    api.post<ProcessMap>(`/maps/${mapId}/below`, { name }),
+};

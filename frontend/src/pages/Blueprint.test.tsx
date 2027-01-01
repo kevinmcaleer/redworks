@@ -48,6 +48,7 @@ vi.mock('../components/versions/HistoryPanel', () => ({
 const get = vi.fn();
 const list = vi.fn();
 const getCallers = vi.fn();
+const getLandscape = vi.fn();
 const update = vi.fn();
 const getCanvas = vi.fn();
 const createDiagram = vi.fn();
@@ -63,6 +64,7 @@ vi.mock('../services/api', () => ({
     createDiagram: (...args: unknown[]) => createDiagram(...args),
     getMermaid: (...args: unknown[]) => getMermaid(...args),
   },
+  landscapeApi: { get: (...args: unknown[]) => getLandscape(...args) },
   followsApi: {
     list: () => Promise.resolve([]),
     follow: (...args: unknown[]) => follow(...args),
@@ -110,6 +112,7 @@ beforeEach(() => {
     { id: 'grandparent', name: 'Trading' },
   ]);
   getCallers.mockReset().mockResolvedValue([]);
+  getLandscape.mockReset().mockRejectedValue(new Error('no landscape'));
   update.mockReset();
   getCanvas.mockReset().mockResolvedValue({ nodes: [], edges: [] });
   createDiagram.mockReset().mockResolvedValue({});
@@ -402,6 +405,27 @@ describe('the trail through linked processes', () => {
     const trail = await screen.findByLabelText('Process hierarchy');
     expect(within(trail).getByRole('link', { name: 'Processes' })).toBeTruthy();
     expect(within(trail).queryByRole('button')).toBeNull();
+  });
+
+  it('names the areas a process sits in, and the process it is a step of', async () => {
+    getLandscape.mockResolvedValue({
+      organization_name: 'Acme Co',
+      can_add: true,
+      areas: [{ id: 'fin', parent_id: null, name: 'Finance', can_add: true, can_manage: true }],
+      processes: [
+        { id: 'ap', name: 'Accounts payable', area_id: 'fin', parent_map_id: null },
+        { id: 'map-1', name: 'Customer Onboarding', area_id: 'fin', parent_map_id: 'ap' },
+      ].map((each) => ({ ...each, steps: 1, roles: 1, pain_points: 0, systems: [] })),
+      links: [],
+    });
+    renderAt('/maps/map-1/map');
+
+    const trail = await screen.findByLabelText('Process hierarchy');
+    const area = await within(trail).findByRole('link', { name: 'Finance' });
+    expect(area.getAttribute('href')).toBe('/areas/fin');
+    expect(
+      within(trail).getByRole('link', { name: 'Accounts payable' }).getAttribute('href')
+    ).toBe('/maps/ap/map');
   });
 
   it('adds this process to the trail when opening a linked one', async () => {

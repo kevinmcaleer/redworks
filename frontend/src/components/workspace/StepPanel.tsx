@@ -22,6 +22,10 @@ interface StepPanelProps {
   onOpenDetails: () => void;
   /** Present when the step is another process. */
   onOpenLinked?: () => void;
+  /** The name of that process, when it is known. */
+  linkedName?: string;
+  /** Start a map of what happens inside this step. */
+  onCreateBelow?: () => void;
   onClose: () => void;
   /** The pain points section, which saves on its own. */
   children: React.ReactNode;
@@ -38,6 +42,8 @@ function StepPanel({
   onDelete,
   onOpenDetails,
   onOpenLinked,
+  linkedName,
+  onCreateBelow,
   onClose,
   children,
 }: StepPanelProps) {
@@ -115,12 +121,29 @@ function StepPanel({
         checked={isToConfirm(step)}
         onChange={(event) => setData('to_confirm', event.target.checked || undefined)}
       />
+      {(onOpenLinked || onCreateBelow) && (
+        <div className="ws-below">
+          <span className="ws-below-title">The level below</span>
+          {onOpenLinked ? (
+            <>
+              <p>
+                This step has a map of its own{linkedName ? `: ${linkedName}` : ''}.
+              </p>
+              <Button variant="outline-primary" size="sm" onClick={onOpenLinked}>
+                Open the map below
+              </Button>
+            </>
+          ) : (
+            <>
+              <p>Is this step hiding too much? Give it a map of its own.</p>
+              <Button variant="outline-secondary" size="sm" onClick={onCreateBelow}>
+                Create a map below this step
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <div className="d-flex flex-wrap gap-2">
-        {onOpenLinked && (
-          <Button variant="outline-secondary" size="sm" onClick={onOpenLinked}>
-            Open linked process
-          </Button>
-        )}
         {!readOnly && (
           <>
             <Button variant="outline-secondary" size="sm" onClick={onOpenDetails}>

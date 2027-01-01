@@ -835,6 +835,25 @@ Table playbacks {
 // AUTHENTICATION (migration 003)
 // ============================================
 
+Table process_links {
+  id uuid [pk, default: `gen_random_uuid()`]
+  organization_id uuid [ref: > organizations.id, not null, note: 'ON DELETE CASCADE']
+  from_map_id uuid [ref: > process_maps.id, not null, note: 'the process that hands over; ON DELETE CASCADE']
+  to_map_id uuid [ref: > process_maps.id, not null, note: 'the process that picks up; ON DELETE CASCADE']
+  what varchar(255) [note: 'what is handed over, e.g. Approved invoices']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    organization_id
+    from_map_id
+    to_map_id
+    (from_map_id, to_map_id) [unique, name: 'uq_process_link_pair']
+  }
+
+  Note: 'A hand-over between two processes. CHECK from_map_id <> to_map_id.'
+}
+
 Table sessions {
   id uuid [pk, default: `gen_random_uuid()`]
   user_id uuid [ref: > users.id, not null, note: 'ON DELETE CASCADE']

@@ -306,6 +306,7 @@ function MapStep({
           placed.decision && 'is-decision',
           placed.wait && 'is-wait',
           placed.exception && 'is-exception',
+          step.linked_map_id && 'has-below',
           selected && 'is-selected',
         ]
           .filter(Boolean)
@@ -316,6 +317,11 @@ function MapStep({
       >
         {symbol && <StepSymbol kind={kind} />}
         <span>{step.label || 'Unnamed step'}</span>
+        {step.linked_map_id && (
+          <span className="ws-node-below" title="Has a map below">
+            +
+          </span>
+        )}
       </button>
       <div className="ws-node-marks" style={{ left: left + 6, top: top - 11 }}>
         <StepMarks marks={marksFor(id, step, pains, change)} />

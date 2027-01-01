@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Button, Spinner } from 'react-bootstrap';
-import { mapsApi, type CatalogueKind, type ProblemCreate } from '../services/api';
+import {
+  landscapeApi,
+  mapsApi,
+  type CatalogueKind,
+  type Landscape,
+  type ProblemCreate,
+} from '../services/api';
 import { useCaptureActions } from '../hooks/useCaptureActions';
 import { useCatalogue } from '../hooks/useCatalogue';
 import { useDiscovery } from '../hooks/useDiscovery';
@@ -13,6 +19,7 @@ import { useProcessStates } from '../hooks/useProcessStates';
 import { useUndoKeys } from '../hooks/useUndoKeys';
 import { addParsedSteps } from '../utils/addParsedSteps';
 import { gapsIn, phasesOf, systemsUsed } from '../utils/capture';
+import { handoversOf, whereIs, type Tree } from '../utils/landscape';
 import { compareStates } from '../utils/compareStates';
 import { savesSettled } from '../utils/pendingSaves';
 import {
@@ -32,6 +39,13 @@ import MapTools from '../components/workspace/MapTools';
 import PainList from '../components/workspace/PainList';
 import PainPoints from '../components/workspace/PainPoints';
 import PasteSteps from '../components/workspace/PasteSteps';
+import {
+  LinkPanel,
+  LinkPicker,
+  LinkRows,
+  LinkShapes,
+  type Side,
+} from '../components/workspace/ProcessLinks';
 import SaveStatus from '../components/workspace/SaveStatus';
 import StateSwitch from '../components/workspace/StateSwitch';
 import StepPanel from '../components/workspace/StepPanel';
@@ -58,7 +72,26 @@ interface WorkspaceProps {
   /** Go to the current or future state of this process. */
   onOpenState: (mapId: string) => void;
   onOpenDiagram: () => void;
+  /**
+   * The organisation's areas, processes and hand-overs. With it the workspace
+   * shows where this process picks up from and hands over to, and lets a step
+   * have a map below it.
+   */
+  levels?: Levels | null;
+  /** A hand-over to show on arrival, by its id. */
+  initialLink?: string | null;
+  /** Go to the process at the other end of a hand-over. */
+  onOpenProcess?: (mapId: string, linkId: string) => void;
 }
+
+export interface Levels {
+  landscape: Landscape;
+  tree: Tree;
+  reload: () => Promise<void>;
+}
+
+/** The room a column of link shapes takes beside the process map. */
+const LINKS_WIDTH = 176;
 
 interface Picking {
   stepId: string;
@@ -87,6 +120,9 @@ function Workspace({
   onOpenLinked,
   onOpenState,
   onOpenDiagram,
+  levels = null,
+  initialLink = null,
+  onOpenProcess,
 }: WorkspaceProps) {
   const {
     outline,
@@ -115,7 +151,11 @@ function Workspace({
   const focusOn = useFocusKey(rootRef);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'step' | 'pains' | 'changes' | null>(null);
+  const [panel, setPanel] = useState<'step' | 'pains' | 'changes' | 'link' | null>(
+    initialLink ? 'link' : null,
+  );
+  const [linkId, setLinkId] = useState(initialLink);
+  const [linking, setLinking] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [highlight, setHighlight] = useState(initialHighlight);
   const [capturing, setCapturing] = useState(!readOnly);
@@ -134,17 +174,39 @@ function Workspace({
   const systems = useMemo(() => systemsUsed(outline), [outline]);
   const comparison = useMemo(
     () => current && compareStates(current, { outline, problems }),
-    [current, outline, problems]
+    [current, outline, problems],
   );
   const steps = phases.flatMap((phase) => phase.steps);
   const topSteps = steps.filter((entry) => entry.depth === 0).length;
   const selected = steps.find((entry) => entry.id === selectedId);
   const isEmpty = !steps.some((entry) => entry.step.label.trim());
 
+  const handovers = useMemo(
+    () =>
+      levels ? handoversOf(levels.landscape, mapId) : { incoming: [], outgoing: [] },
+    [levels, mapId],
+  );
+  const shownLink =
+    panel === 'link'
+      ? (
+          [
+            ['in', handovers.incoming],
+            ['out', handovers.outgoing],
+          ] as const
+        )
+          .flatMap(([side, found]) => found.map((handover) => ({ side, handover })))
+          .find(({ handover }) => handover.link.id === linkId)
+      : undefined;
+
   const openStep = useCallback((id: string) => {
     setSelectedId(id);
     setPanel('step');
   }, []);
+  const openLink = (id: string) => {
+    setSelectedId(null);
+    setLinkId(id);
+    setPanel('link');
+  };
   const unselect = () => {
     setSelectedId(null);
     setPanel((current) => (current === 'step' ? null : current));
@@ -156,12 +218,14 @@ function Workspace({
   });
   /** A click on the map itself, rather than on anything drawn there. */
   const handleCanvasClick = (event: React.MouseEvent) => {
-    if (!(event.target as Element).closest('button, input')) unselect();
+    if ((event.target as Element).closest('button, input')) return;
+    unselect();
+    setPanel((current) => (current === 'link' ? null : current));
   };
   const pick = useCallback(
     (stepId: string, kind: CatalogueKind, anchor: HTMLElement, typed?: string) =>
       setPicking({ stepId, kind, anchor, typed, fromPanel: false }),
-    []
+    [],
   );
   const actions = useCaptureActions({
     phases,
@@ -197,9 +261,7 @@ function Workspace({
   const closePicker = () => {
     if (!picking) return;
     focusOn(
-      picking.fromPanel
-        ? `panel-${picking.kind}`
-        : `${picking.kind}-${picking.stepId}`
+      picking.fromPanel ? `panel-${picking.kind}` : `${picking.kind}-${picking.stepId}`,
     );
     setPicking(null);
   };
@@ -226,7 +288,7 @@ function Workspace({
             ? has.filter((other) => other !== name)
             : [...has, name],
         };
-      })
+      }),
     );
     if (picking.kind === 'roles') finishPicking();
   };
@@ -272,6 +334,49 @@ function Workspace({
     await reload();
     setSelectedId(id);
   };
+
+  // ------------------------------------------------- links and the level below
+
+  const addLink = (side: Side, otherId: string) =>
+    attempt(async () => {
+      setLinking(false);
+      const link = await landscapeApi.addLink(mapId, side, otherId);
+      await levels?.reload();
+      openLink(link.id);
+    });
+
+  const changeLink = (work: Promise<unknown>) =>
+    attempt(async () => {
+      await work;
+      await levels?.reload();
+    });
+
+  /** A process of its own for what happens inside the chosen step. */
+  const createBelow = () =>
+    attempt(async () => {
+      const step = selected!;
+      const made = await landscapeApi.createBelow(mapId, step.step.label.trim());
+      edit((current) =>
+        patchActivity(current, step.id, () => ({ linked_map_id: made.id })),
+      );
+      // The step has to point at the new map before anything opens it.
+      await saveNow();
+      await savesSettled(mapId);
+      await levels?.reload();
+      onOpenLinked(made.id);
+    });
+
+  const belowId = selected?.step.linked_map_id;
+  const belowName = levels?.landscape.processes.find(
+    (each) => each.id === belowId,
+  )?.name;
+  const linkList = {
+    selectedId: shownLink ? linkId : null,
+    onSelect: openLink,
+  };
+  const sideWidth =
+    (handovers.incoming.length ? LINKS_WIDTH : 0) +
+    (handovers.outgoing.length ? LINKS_WIDTH : 0);
 
   /** The copy is made from what is saved, so the last edit has to be. */
   const startFutureState = async () => {
@@ -342,8 +447,8 @@ function Workspace({
     pains: painLabels ? pains : [],
     changes: Object.fromEntries(
       (comparison?.steps ?? []).flatMap(({ kind, stepId }) =>
-        stepId && kind !== 'removed' ? [[stepId, kind]] : []
-      )
+        stepId && kind !== 'removed' ? [[stepId, kind]] : [],
+      ),
     ),
     selectedId,
     highlight,
@@ -363,6 +468,9 @@ function Workspace({
           actions={actions}
           onPaste={() => setPasting(true)}
           onHide={() => setCapturing(false)}
+          before={<LinkRows side="in" handovers={handovers.incoming} {...linkList} />}
+          after={<LinkRows side="out" handovers={handovers.outgoing} {...linkList} />}
+          onLink={levels && !readOnly ? () => setLinking(true) : undefined}
         />
       )}
 
@@ -422,7 +530,9 @@ function Workspace({
         )}
         {handDrawn && view === 'map' && (
           <div className="ws-notice">
-            <span>Shapes and lines drawn by hand are on the detailed diagram only.</span>
+            <span>
+              Shapes and lines drawn by hand are on the detailed diagram only.
+            </span>
             <Button variant="link" size="sm" onClick={onOpenDiagram}>
               Open the detailed diagram
             </Button>
@@ -436,6 +546,12 @@ function Workspace({
         )}
 
         <div className="ws-canvas" ref={canvasRef} onClick={handleCanvasClick}>
+          {isEmpty && sideWidth > 0 && (
+            <div className="ws-linked">
+              <LinkShapes side="in" handovers={handovers.incoming} {...linkList} />
+              <LinkShapes side="out" handovers={handovers.outgoing} {...linkList} />
+            </div>
+          )}
           {isEmpty ? (
             <div className="ws-empty">
               <h2>{readOnly ? 'Nothing here yet' : 'What happens first?'}</h2>
@@ -448,46 +564,55 @@ function Workspace({
               )}
             </div>
           ) : view === 'map' ? (
-            <SwimlaneMap
-              {...mapProps}
-              fitWidth={width}
-              laneOrder={outline.laneOrder}
-              phaseEditing={
-                readOnly
-                  ? undefined
-                  : {
-                      onRename: actions.renamePhase,
-                      onAddAfter: actions.addPhaseAfter,
-                      onEnter: (id) => {
-                        const first = phases.find((phase) => phase.id === id)?.steps[0];
-                        if (first) openStep(first.id);
-                        focusOn('panel-label');
-                      },
-                    }
-              }
-              onMoveLane={
-                readOnly
-                  ? undefined
-                  : (lanes, lane, before) =>
-                      edit((current) => moveLane(current, lanes, lane, before))
-              }
-              onAddAfter={
-                readOnly ? undefined : (id) => fromMap(() => actions.addAfter(id))
-              }
-            />
+            <div className="ws-linked">
+              <LinkShapes side="in" handovers={handovers.incoming} {...linkList} />
+              <SwimlaneMap
+                {...mapProps}
+                fitWidth={width === null ? null : Math.max(240, width - sideWidth)}
+                laneOrder={outline.laneOrder}
+                phaseEditing={
+                  readOnly
+                    ? undefined
+                    : {
+                        onRename: actions.renamePhase,
+                        onAddAfter: actions.addPhaseAfter,
+                        onEnter: (id) => {
+                          const first = phases.find((phase) => phase.id === id)
+                            ?.steps[0];
+                          if (first) openStep(first.id);
+                          focusOn('panel-label');
+                        },
+                      }
+                }
+                onMoveLane={
+                  readOnly
+                    ? undefined
+                    : (lanes, lane, before) =>
+                        edit((current) => moveLane(current, lanes, lane, before))
+                }
+                onAddAfter={
+                  readOnly ? undefined : (id) => fromMap(() => actions.addAfter(id))
+                }
+              />
+              <LinkShapes side="out" handovers={handovers.outgoing} {...linkList} />
+            </div>
           ) : (
-            <DiscoveryBoard
-              {...mapProps}
-              onMoveStep={
-                readOnly
-                  ? undefined
-                  : (id, phaseId, beforeId) =>
-                      edit((current) => dropActivity(current, id, phaseId, beforeId))
-              }
-              onAddStep={
-                readOnly ? undefined : (id) => fromMap(() => actions.addStep(id))
-              }
-            />
+            <div className="ws-linked">
+              <LinkShapes side="in" handovers={handovers.incoming} {...linkList} />
+              <DiscoveryBoard
+                {...mapProps}
+                onMoveStep={
+                  readOnly
+                    ? undefined
+                    : (id, phaseId, beforeId) =>
+                        edit((current) => dropActivity(current, id, phaseId, beforeId))
+                }
+                onAddStep={
+                  readOnly ? undefined : (id) => fromMap(() => actions.addStep(id))
+                }
+              />
+              <LinkShapes side="out" handovers={handovers.outgoing} {...linkList} />
+            </div>
           )}
         </div>
       </section>
@@ -500,6 +625,37 @@ function Workspace({
           comparison={comparison}
           onOpenStep={openStep}
           onClose={() => setPanel(null)}
+        />
+      )}
+      {shownLink && levels && (
+        <LinkPanel
+          key={shownLink.handover.link.id}
+          side={shownLink.side}
+          handover={shownLink.handover}
+          where={whereIs(levels.tree, shownLink.handover.otherId)}
+          readOnly={readOnly}
+          onOpen={() =>
+            onOpenProcess?.(shownLink.handover.otherId, shownLink.handover.link.id)
+          }
+          onWhat={(what) =>
+            void changeLink(
+              landscapeApi.updateLink(mapId, shownLink.handover.link.id, what),
+            )
+          }
+          onRemove={() => {
+            setPanel(null);
+            void changeLink(landscapeApi.removeLink(mapId, shownLink.handover.link.id));
+          }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {linking && levels && (
+        <LinkPicker
+          mapId={mapId}
+          landscape={levels.landscape}
+          tree={levels.tree}
+          onAdd={(side, otherId) => void addLink(side, otherId)}
+          onClose={() => setLinking(false)}
         />
       )}
       {panel === 'step' && selected && (
@@ -527,6 +683,10 @@ function Workspace({
               ? () => onOpenLinked(selected.step.linked_map_id!)
               : undefined
           }
+          linkedName={belowName}
+          onCreateBelow={
+            levels && !readOnly && selected.step.label.trim() ? createBelow : undefined
+          }
           onClose={unselect}
         >
           {!published && (
@@ -546,7 +706,7 @@ function Workspace({
                   });
                   setProblems(
                     stepId,
-                    ownProblems.map((other) => (other.id === saved.id ? saved : other))
+                    ownProblems.map((other) => (other.id === saved.id ? saved : other)),
                   );
                 })
               }
@@ -555,7 +715,7 @@ function Workspace({
                   await mapsApi.deleteProblem(mapId, problem.id);
                   setProblems(
                     stepId,
-                    ownProblems.filter((other) => other.id !== problem.id)
+                    ownProblems.filter((other) => other.id !== problem.id),
                   );
                 })
               }
@@ -583,7 +743,7 @@ function Workspace({
           onClose={() => setPasting(false)}
           onAdd={(text) => {
             edit((current) =>
-              addParsedSteps(current, parseSteps(text), catalogue.nameFor)
+              addParsedSteps(current, parseSteps(text), catalogue.nameFor),
             );
             setPasting(false);
           }}

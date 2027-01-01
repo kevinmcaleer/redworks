@@ -3,9 +3,22 @@ import { Button } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { mapsApi, type Caller, type MapView } from '../../services/api';
 import { crumbPath, parseTrail } from '../../utils/breadcrumbs';
+import type { Place } from '../../utils/landscape';
 
-/** The way back up: the list of processes, then each one you came through. */
-export function ProcessTrail({ view }: { view: MapView }) {
+interface TrailProps {
+  view: MapView;
+  /**
+   * Where this process sits: its areas from the top down, then the process it
+   * is a step of, if it is the level below one. Without it only the visits show.
+   */
+  above?: Place[];
+}
+
+/**
+ * The way back up: the top, the areas this process sits in, then each
+ * process you came through (or, opened directly, the one it is a step of).
+ */
+export function ProcessTrail({ view, above = [] }: TrailProps) {
   const navigate = useNavigate();
   const { search } = useLocation();
   const trail = useMemo(() => parseTrail(search), [search]);
@@ -32,6 +45,16 @@ export function ProcessTrail({ view }: { view: MapView }) {
     <nav aria-label="Process hierarchy" className="process-trail">
       <Link to="/">Processes</Link>
       <span aria-hidden="true">/</span>
+      {above
+        .filter((place) => place.kind === 'area' || (place.kind === 'process' && !trail.length))
+        .map((place) => (
+          <span key={place.id}>
+            <Link to={place.kind === 'area' ? `/areas/${place.id}` : `/maps/${place.id}/${view}`}>
+              {place.name}
+            </Link>{' '}
+            <span aria-hidden="true">/</span>
+          </span>
+        ))}
       {trail.map((id, index) => (
         <span key={id}>
           <Button

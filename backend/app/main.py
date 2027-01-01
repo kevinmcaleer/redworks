@@ -16,6 +16,7 @@ from app.api import (
     realtime,
     elements,
     glossary,
+    landscape,
     organizations,
     process_maps,
     snapshots,
@@ -93,6 +94,8 @@ app.include_router(
     details.definitions_router, prefix="/api/property-definitions", tags=["element_details"]
 )
 app.include_router(catalogue.router, prefix="/api/catalogue", tags=["catalogue"])
+app.include_router(landscape.router, prefix="/api/landscape", tags=["landscape"])
+app.include_router(landscape.links_router, prefix="/api/maps", tags=["landscape"])
 app.include_router(glossary.router, prefix="/api/glossary", tags=["glossary"])
 
 

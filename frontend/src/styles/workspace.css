@@ -1041,3 +1041,200 @@ button.ws-pain:hover {
     flex-wrap: wrap;
   }
 }
+
+/* ------------------------------------------------ links to other processes */
+
+/* A map with the processes it picks up from and hands over to either side. */
+.ws-linked {
+  display: flex;
+  align-items: flex-start;
+  width: max-content;
+  min-width: 100%;
+}
+
+.ws-links {
+  flex: 0 0 176px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--rw-space-4);
+  padding: 52px var(--rw-space-3) var(--rw-space-4);
+}
+
+.ws-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rw-space-1);
+}
+
+/* Pointed like an off-page connector: the work carries on somewhere else. */
+.ws-link-shape {
+  display: block;
+  width: 100%;
+  height: 52px;
+  padding: 1.5px;
+  border: 0;
+  background: var(--rw-canvas-activity);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%);
+  font-family: var(--rw-font-condensed);
+  text-align: left;
+}
+
+.ws-link-shape > span {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  padding: 0 var(--rw-space-5) 0 var(--rw-space-3);
+  background: var(--rw-color-surface);
+  clip-path: inherit;
+  line-height: var(--rw-leading-tight);
+}
+
+.ws-link-shape small {
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-2xs);
+  font-weight: var(--rw-weight-semibold);
+  letter-spacing: var(--rw-tracking-caps);
+  text-transform: uppercase;
+}
+
+.ws-link-shape em {
+  color: var(--rw-color-text);
+  font-size: var(--rw-text-sm);
+  font-style: normal;
+  font-weight: var(--rw-weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-link-shape:hover > span,
+.ws-link-shape[aria-pressed='true'] > span {
+  background: var(--rw-color-hover);
+}
+
+.ws-link-shape[aria-pressed='true'] {
+  padding: 3px;
+}
+
+.ws-link-what {
+  padding: 0 var(--rw-space-1);
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-xs);
+  line-height: var(--rw-leading-tight);
+}
+
+.ws-link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--rw-space-2);
+  width: 100%;
+  padding: var(--rw-space-2) var(--rw-space-3);
+  border: 0;
+  border-bottom: 1px solid var(--rw-color-border-faint);
+  background: var(--rw-canvas-lane-tint);
+  font-size: var(--rw-text-sm);
+  text-align: left;
+}
+
+.ws-link-row:hover,
+.ws-link-row.is-selected {
+  background: var(--rw-canvas-lane-tint-selected);
+}
+
+.ws-link-mark {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 11px;
+  background: var(--rw-canvas-activity);
+  clip-path: polygon(0 0, 65% 0, 100% 50%, 65% 100%, 0 100%);
+}
+
+.ws-link-row-what {
+  margin-left: auto;
+  color: var(--rw-color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-link-says {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--rw-space-3);
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+}
+
+.ws-link-says strong {
+  color: var(--rw-color-text);
+  font-size: var(--rw-text-lg);
+}
+
+.ws-link-note {
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+}
+
+.ws-link-choices {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  margin-top: var(--rw-space-3);
+  overflow: auto;
+}
+
+.ws-link-choice {
+  display: flex;
+  flex-direction: column;
+  padding: var(--rw-space-2) var(--rw-space-3);
+  border: 0;
+  border-bottom: 1px solid var(--rw-color-border-faint);
+  background: none;
+  text-align: left;
+}
+
+.ws-link-choice:hover,
+.ws-link-choice:focus-visible {
+  background: var(--rw-color-hover);
+}
+
+.ws-link-choice span {
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+}
+
+/* ------------------------------------------------- the map below one step */
+
+.ws-below {
+  margin-bottom: var(--rw-space-4);
+  padding: var(--rw-space-3);
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-md);
+  font-size: var(--rw-text-sm);
+}
+
+.ws-below p {
+  margin: var(--rw-space-1) 0 var(--rw-space-2);
+  color: var(--rw-color-text-muted);
+}
+
+.ws-below-title {
+  font-weight: var(--rw-weight-semibold);
+}
+
+/* The mark BPMN puts on a step that opens into a process of its own. */
+.ws-node .ws-node-below {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  display: block;
+  width: 13px;
+  height: 13px;
+  margin-left: -6.5px;
+  border: 1px solid var(--rw-canvas-activity);
+  border-radius: var(--rw-radius-xs);
+  background: var(--rw-color-surface);
+  font-size: var(--rw-text-xs);
+  line-height: 10px;
+}
