@@ -152,6 +152,7 @@ function Home() {
     <Container className="py-4 overflow-auto">
       <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
         <h1 className="me-auto mb-0">Processes</h1>
+        <Link to="/">Show as a map</Link>
         {canEdit && (
           <Form.Check
             type="switch"

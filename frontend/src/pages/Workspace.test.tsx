@@ -613,7 +613,7 @@ describe('one step in detail', () => {
     await open();
     fireEvent.click(screen.getByLabelText('Details of step 1'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open linked process' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open the map below' }));
 
     expect(onOpenLinked).toHaveBeenCalledWith('map-2');
   });

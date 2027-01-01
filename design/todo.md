@@ -191,4 +191,7 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Drag steps between phases, and lanes into another order
 - [x] Kinds of step on the process map: decision, check, wait, automatic, message
 - [ ] Load a list of systems from a file; merge two entries
-- [ ] Levels: open a phase as its own process (#62)
+- [x] Levels: areas that hold more maps, drawn from what is in them (#62)
+- [x] Links between processes, entered once and shown at both ends
+- [x] A map below any step
+- [ ] Links between processes in the BPMN export

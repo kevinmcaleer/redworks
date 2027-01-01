@@ -32,6 +32,7 @@ from app.models import properties
 from app.models import roles
 from app.models.oauth import OAuthAccount
 from app.models.organization import Organization
+from app.models.process_link import ProcessLink
 from app.models.process_map import ProcessMap
 from app.models.session import Session
 from app.models import space as space_kinds
@@ -43,6 +44,7 @@ from app.models.team import Team
 from app.models.user import User
 
 __all__ = [
+    "ProcessLink",
     "analysis",
     "ArtifactTag",
     "Attachment",

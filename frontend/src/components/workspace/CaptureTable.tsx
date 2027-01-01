@@ -35,6 +35,12 @@ interface CaptureTableProps {
   actions: CaptureActions;
   onPaste: () => void;
   onHide: () => void;
+  /** Rows for the processes this one picks up from, drawn above the phases. */
+  before?: React.ReactNode;
+  /** Rows for the processes this one hands over to, drawn below them. */
+  after?: React.ReactNode;
+  /** Link this process to another. */
+  onLink?: () => void;
 }
 
 /**
@@ -52,6 +58,9 @@ function CaptureTable({
   actions,
   onPaste,
   onHide,
+  before,
+  after,
+  onLink,
 }: CaptureTableProps) {
   return (
     <section className="ws-capture" aria-label="Capture">
@@ -72,6 +81,7 @@ function CaptureTable({
           <span>Which system?</span>
           <span />
         </div>
+        {before}
         {phases.map((phase) => (
           <div key={phase.id} role="group" aria-label={phase.name || 'Unnamed phase'}>
             <PhaseHeading
@@ -92,10 +102,16 @@ function CaptureTable({
             ))}
           </div>
         ))}
-        <div className="p-2">
+        {after}
+        <div className="p-2 d-flex gap-2">
           <Button variant="outline-secondary" size="sm" onClick={actions.addPhase}>
             + Phase
           </Button>
+          {onLink && (
+            <Button variant="outline-secondary" size="sm" onClick={onLink}>
+              + Link to another process
+            </Button>
+          )}
         </div>
       </div>
       <div className="ws-foot">

@@ -294,6 +294,51 @@ map, the "+" that adds a step after it. A click on an empty part of either map,
 Escape, or closing the panel leaves none chosen and takes the "+" away. A pain
 point half typed is still there on coming back to the step.
 
+### Levels and links between processes
+
+Approved from a mockup on 2027-01-01. There are two kinds of thing and the
+levels are never named or numbered: an **area** holds more maps (Acme Co,
+Finance), a **process** holds steps (Accounts payable). They nest as deep as is
+useful.
+
+**Areas are spaces.** An area is a row of `spaces`, so it nests, moves, renames
+and archives through the spaces API. One made from the map (`POST
+/api/landscape/areas`) has no participants, which leaves it open to the whole
+organisation by role; restricting one is still done from the Library. A process
+with no area sits at the top.
+
+**The upper maps draw themselves.** `GET /api/landscape` returns every area,
+process and hand-over the caller may see, and `utils/landscape.ts` lays out one
+area from it: a block per child, and an arrow wherever a process inside one
+child hands over to a process inside another. A hand-over that leaves the area
+shows as a chip on the block ("From Purchasing"). Blocks nothing is linked to
+sit in rows underneath. Nobody maintains a separate overview drawing. `/` is the
+top, `/areas/{id}` one area, and the flat table of processes is at `/list`.
+
+**A hand-over is entered once** (`process_links`, migration 020). In a process,
+"+ Link to another process" says it hands over to, or picks up from, another,
+and optionally what is handed over. Either end can add it, change what is
+handed over, or remove it. It is drawn as a pointed shape before the first step
+or after the last, and as a row in Capture; the other process shows the
+matching shape, and every map above shows the arrow. A pair links once each
+way. Hand-overs belong to the process and not to a version of it, so a
+published process shows them as they are now.
+
+**Any step can have a map below it.** "Create a map below this step" in the step
+panel makes a process named after the step (`POST /api/maps/{id}/below`), in
+the same area, with `parent_map_id` set, and points the step's `linked_map_id`
+at it. The step then carries a small "+" on the process map, as a collapsed
+subprocess does in BPMN. A map below sits under its parent process in the
+outline and the breadcrumb, and is not a block on the area's map.
+
+**Finding the way.** The breadcrumb on a process lists its areas, then either
+the processes it was opened through or, opened directly, the process it is a
+step of. The area maps carry an outline of everything beside them.
+
+Not built: a hand-over from a particular step or to a particular step (it is
+process to process), dragging blocks on an area map, and links in the BPMN
+export.
+
 ### Kinds of step
 
 The step panel asks "What kind of step?". The answer is the step's `subtype`, so

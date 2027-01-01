@@ -5,6 +5,7 @@ import Layout from './components/Layout';
 import RequireAuth from './components/RequireAuth';
 import RequireAdmin from './components/RequireAdmin';
 import Home from './pages/Home';
+import Landscape from './pages/Landscape';
 import Blueprint from './pages/Blueprint';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -38,7 +39,11 @@ function App() {
 
           <Route element={<RequireAuth />}>
             <Route path="/" element={<Layout />}>
-              <Route index element={<Home />} />
+              {/* The organisation as levels: the top, then each area, each
+                  drawn from what is inside it. The flat list stays at /list. */}
+              <Route index element={<Landscape />} />
+              <Route path="areas/:areaId" element={<Landscape />} />
+              <Route path="list" element={<Home />} />
               {/* A blueprint is three views of one process. Without a view in
                   the address the Discovery Map opens, because capture comes
                   before drawing. */}

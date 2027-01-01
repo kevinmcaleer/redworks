@@ -4,6 +4,7 @@ import { render, screen, cleanup, waitFor } from '@testing-library/react';
 
 // The pages have their own tests; here only the routing table matters.
 vi.mock('./pages/Home', () => ({ default: () => <div>Home page</div> }));
+vi.mock('./pages/Landscape', () => ({ default: () => <div>Landscape page</div> }));
 vi.mock('./pages/Blueprint', () => ({ default: () => <div>Blueprint</div> }));
 vi.mock('./pages/Login', () => ({ default: () => <div>Login page</div> }));
 vi.mock('./pages/Register', () => ({ default: () => <div>Register page</div> }));
@@ -58,8 +59,20 @@ function renderAt(path: string) {
 }
 
 describe('App routing when signed in', () => {
-  it('renders the map list at the root', async () => {
+  it('renders the map of the organisation at the root', async () => {
     renderAt('/');
+
+    expect(await screen.findByText('Landscape page')).toBeTruthy();
+  });
+
+  it('renders the map of one area', async () => {
+    renderAt('/areas/a1');
+
+    expect(await screen.findByText('Landscape page')).toBeTruthy();
+  });
+
+  it('keeps the flat list of processes', async () => {
+    renderAt('/list');
 
     expect(await screen.findByText('Home page')).toBeTruthy();
   });

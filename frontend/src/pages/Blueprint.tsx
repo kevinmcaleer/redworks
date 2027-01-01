@@ -20,6 +20,8 @@ import MermaidSource from '../components/blueprint/MermaidSource';
 import MoreMenu, { type ShellPanel } from '../components/blueprint/MoreMenu';
 import ProcessName from '../components/blueprint/ProcessName';
 import { ProcessCallers, ProcessTrail } from '../components/blueprint/ProcessTrail';
+import { useLandscape } from '../hooks/useLandscape';
+import { pathTo } from '../utils/landscape';
 import ShareMenu from '../components/blueprint/ShareMenu';
 import ViewTabs from '../components/blueprint/ViewTabs';
 import PublishedDiagram from '../components/published/PublishedDiagram';
@@ -102,6 +104,9 @@ function Blueprint() {
   const { user, can } = useAuth();
   const { loaded, refresh, rename } = useMap(mapId);
   const { following, toggleFollow } = useFollow(mapId);
+  // Where this process sits, and what it hands over to. A page that cannot
+  // read it still opens the process: it only loses the levels around it.
+  const levels = useLandscape();
 
   const isViewer = user?.role === 'viewer';
   const canEdit = can('editor');
@@ -241,6 +246,13 @@ function Blueprint() {
         }
         onOpenState={(id) => navigate(`/maps/${id}/${active}`)}
         onOpenDiagram={() => show('diagram')}
+        levels={
+          levels.landscape && levels.tree
+            ? { landscape: levels.landscape, tree: levels.tree, reload: levels.reload }
+            : null
+        }
+        initialLink={searchParams.get('link')}
+        onOpenProcess={(id, link) => navigate(`/maps/${id}/${active}?link=${link}`)}
       />
     );
   };
@@ -252,7 +264,10 @@ function Blueprint() {
   return (
     <div className="blueprint">
       <div className="blueprint-header d-flex align-items-center flex-wrap gap-2 px-3 py-2 border-bottom">
-        <ProcessTrail view={active} />
+        <ProcessTrail
+          view={active}
+          above={levels.tree && mapId ? pathTo(levels.tree, mapId).slice(1, -1) : []}
+        />
         <ProcessName
           key={mapId}
           name={map.name}
