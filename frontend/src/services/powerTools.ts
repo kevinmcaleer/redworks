@@ -72,7 +72,7 @@ export const BUNDLED_TOOLS = parseTools({
     { id: 'wellyboot-bi', name: 'Wellyboot BI', url: 'https://wellyboot.kevspowertools.com/', description: 'Charts and dashboards from Puddle data', status: 'soon' },
     { id: 'redworks', name: 'Redworks', url: 'https://redworks.kevspowertools.com/', description: 'Map how work gets done' },
     { id: 'tables', name: 'Tables', url: 'https://tables.kevspowertools.com/', description: 'A simple database, viewed your way' },
-    { id: 'noodleplanner', name: 'NoodlePlanner', url: 'https://www.noodleplanner.com/', description: 'Plan it out, step by step' },
+    { id: 'noodleplanner', name: 'NoodlePlanner', url: 'https://noodleplanner.com/', description: 'Plan it out, step by step' },
     { id: 'filmcolab', name: 'FilmColab', url: 'https://www.filmcolab.net/', description: 'Make films together' },
   ],
 });

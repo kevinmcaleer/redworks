@@ -26,7 +26,7 @@ describe('parseTools', () => {
 
   it('marks a tool on another site as external', () => {
     const tools = parseTools({
-      apps: [entry(), entry({ id: 'n', url: 'https://www.noodleplanner.com/' })],
+      apps: [entry(), entry({ id: 'n', url: 'https://noodleplanner.com/' })],
     });
 
     expect(tools.map((t) => t.external)).toEqual([false, true]);
