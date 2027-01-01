@@ -10,18 +10,22 @@ const WORDS: Record<SaveState, string> = {
   error: 'Not saved',
 };
 
-/** Whether the last change is safe, and a way to take it back. */
+/** Whether the last change is safe, and the ways to take it back or bring it back. */
 function SaveStatus({
   state,
   message,
   canUndo,
+  canRedo,
   onUndo,
+  onRedo,
   onRetry,
 }: {
   state: SaveState;
   message: string | null;
   canUndo: boolean;
+  canRedo: boolean;
   onUndo: () => void;
+  onRedo: () => void;
   onRetry: () => void;
 }) {
   return (
@@ -38,8 +42,23 @@ function SaveStatus({
           Try again
         </Button>
       )}
-      <Button variant="link" size="sm" disabled={!canUndo} onClick={onUndo}>
+      <Button
+        variant="link"
+        size="sm"
+        title="Undo (Ctrl/Cmd+Z)"
+        disabled={!canUndo}
+        onClick={onUndo}
+      >
         Undo
+      </Button>
+      <Button
+        variant="link"
+        size="sm"
+        title="Redo (Ctrl/Cmd+Shift+Z)"
+        disabled={!canRedo}
+        onClick={onRedo}
+      >
+        Redo
       </Button>
     </>
   );

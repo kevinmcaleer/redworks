@@ -11,6 +11,7 @@ vi.mock('@xyflow/react', () => ({
 const {
   BoundaryErrorNode,
   BoundaryTimerNode,
+  CheckTaskNode,
   DecisionTaskNode,
   EndErrorNode,
   EndMessageNode,
@@ -20,6 +21,7 @@ const {
   IntermediateMessageNode,
   IntermediateTimerNode,
   ParallelGatewayNode,
+  MessageTaskNode,
   RobotTaskNode,
   StartMessageNode,
   StartNode,
@@ -28,6 +30,7 @@ const {
   SystemNode,
   TaskNode,
   UserTaskNode,
+  WaitNode,
 } = await import('./BpmnNodes');
 const { SwimlaneNode } = await import('./SwimlaneNode');
 const {
@@ -169,6 +172,9 @@ describe('the full element set', () => {
     ['decision', DecisionTaskNode],
     ['user', UserTaskNode],
     ['robot', RobotTaskNode],
+    ['check', CheckTaskNode],
+    ['wait', WaitNode],
+    ['message', MessageTaskNode],
   ])('the %s task type renders its label with an icon', (_name, Component) => {
     render(<Component {...props()} />);
 

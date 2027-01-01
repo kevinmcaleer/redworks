@@ -1,6 +1,7 @@
 import type { DiscoveryActivity } from '../services/api';
 import { isDecision, isException, type CapturePhase } from './capture';
 import { routesThrough, type Route } from './flowPaths';
+import { kindOf } from './stepKinds';
 
 /**
  * Where everything goes on the process map.
@@ -18,6 +19,9 @@ export const STEP_WIDTH = 132;
 export const STEP_HEIGHT = 54;
 export const DECISION_WIDTH = 140;
 export const DECISION_HEIGHT = 72;
+/** A wait is a circle, as BPMN draws it, with its name underneath. */
+export const WAIT_SIZE = 36;
+export const WAIT_NAME_HEIGHT = 28;
 export const SYSTEMS_WIDTH = 150;
 
 const COLUMN = 168;
@@ -39,6 +43,7 @@ export interface PlacedStep {
   id: string;
   decision: boolean;
   exception: boolean;
+  wait: boolean;
   /** The centre of the shape. */
   x: number;
   y: number;
@@ -117,6 +122,7 @@ export function layoutSwimlanes(
     return {
       id,
       decision: isDecision(step),
+      wait: kindOf(step) === 'wait',
       exception,
       x: FIRST_COLUMN + index * COLUMN + COLUMN / 2,
       y: exception ? lane.exceptionY : lane.y + STEP_LINE,
@@ -208,8 +214,16 @@ function placePhases(columns: CapturePhase[]): SwimlaneLayout['phases'] {
     });
 }
 
-const halfWidth = (step: PlacedStep) =>
-  (step.decision ? DECISION_WIDTH : STEP_WIDTH) / 2;
+export function sizeOf(step: PlacedStep): { width: number; height: number } {
+  if (step.decision) return { width: DECISION_WIDTH, height: DECISION_HEIGHT };
+  if (step.wait) return { width: WAIT_SIZE, height: WAIT_SIZE };
+  return { width: STEP_WIDTH, height: STEP_HEIGHT };
+}
+
+const halfWidth = (step: PlacedStep) => sizeOf(step).width / 2;
+
+/** The room a step takes either side: a wait's name is as wide as a step. */
+const halfRoom = (step: PlacedStep) => Math.max(halfWidth(step), STEP_WIDTH / 2);
 
 interface Point {
   x: number;
@@ -218,6 +232,8 @@ interface Point {
 
 /** One end of a line: where it meets the shape, and the column that is in. */
 interface LineEnd extends Point {
+  /** Where the space beside it starts, which is past the shape for a wait. */
+  clear: number;
   column: number;
   step?: PlacedStep;
 }
@@ -250,17 +266,17 @@ class Drawing {
 
     if (kind === 'happy') {
       // Level with the step it leaves, where only the happy path runs.
-      this.direct(from, to, isNext ? from.x + GAP : to.x - 27, false);
+      this.direct(from, to, isNext ? from.clear + GAP : to.clear - 27, false);
       this.labelAhead(from, label);
     } else if (exception && isNext && (label !== 'No' || to.step?.exception)) {
       // Leaves through the diamond, but arrives clear of the happy path.
-      this.direct(from, to, from.step?.exception ? to.x - 19 : from.x + GAP, true);
+      this.direct(from, to, from.step?.exception ? to.clear - 19 : from.clear + GAP, true);
       this.labelBend(from, to, label);
     } else if (label === 'No') {
       this.drawNo(from, to, exception);
     } else {
       const foot = this.nextTrack(this.footOf(from, to));
-      this.alongFoot(`M${from.x} ${from.y}H${from.x + GAP}V${foot}`, to, true);
+      this.alongFoot(`M${from.x} ${from.y}H${from.clear + GAP}V${foot}`, to, true);
       this.labelAhead(from, label);
     }
   }
@@ -275,24 +291,42 @@ class Drawing {
     );
     return this.steps
       .filter((step) => parting.has(step.id) && !step.decision)
-      .map((step) => ({ x: step.x + halfWidth(step) + GAP, y: step.y }));
+      .map((step) => ({ x: step.x + halfRoom(step) + GAP, y: step.y }));
   }
 
   private leaving(id: string | null): LineEnd {
     const column = this.steps.findIndex((step) => step.id === id);
     const step = this.steps[column];
     return step
-      ? { x: step.x + halfWidth(step), y: step.y, column, step }
-      : { x: this.start.x + EVENT_RADIUS, y: this.start.y, column: -1 };
+      ? {
+          x: step.x + halfWidth(step),
+          clear: step.x + halfRoom(step),
+          y: step.y,
+          column,
+          step,
+        }
+      : {
+          x: this.start.x + EVENT_RADIUS,
+          clear: this.start.x + EVENT_RADIUS,
+          y: this.start.y,
+          column: -1,
+        };
   }
 
   private entering(id: string | null): LineEnd {
     const column = this.steps.findIndex((step) => step.id === id);
     const step = this.steps[column];
     return step
-      ? { x: step.x - halfWidth(step), y: step.y, column, step }
+      ? {
+          x: step.x - halfWidth(step),
+          clear: step.x - halfRoom(step),
+          y: step.y,
+          column,
+          step,
+        }
       : {
           x: this.end.x - EVENT_RADIUS - 2,
+          clear: this.end.x - EVENT_RADIUS - 2,
           y: this.end.y,
           column: this.steps.length,
         };
@@ -332,19 +366,20 @@ class Drawing {
 
   /** From the foot of a lane, up or down the gap before the target and in. */
   private alongFoot(path: string, to: LineEnd, exception: boolean): void {
-    const y = to.step ? to.y + 15 : to.y;
+    // Below the middle, apart from the happy path; a wait is too small for that.
+    const y = to.step && !to.step.wait ? to.y + 15 : to.y;
     const head = { x: to.x + (to.step?.decision ? 14 : 0), y };
-    this.line(`${path}H${to.x - 11}V${y}H${head.x - 6}`, head, exception);
+    this.line(`${path}H${to.clear - 11}V${y}H${head.x - 6}`, head, exception);
   }
 
   private labelAhead(from: Point, text: Route['label']): void {
     if (text) this.labels.push({ x: from.x - 18, y: from.y - 26, text });
   }
 
-  private labelBend(from: Point, to: Point, text: Route['label']): void {
+  private labelBend(from: LineEnd, to: Point, text: Route['label']): void {
     if (from.y === to.y) return this.labelAhead(from, text);
     const away = to.y < from.y ? -44 : 28;
-    if (text) this.labels.push({ x: from.x + GAP + 3, y: from.y + away, text });
+    if (text) this.labels.push({ x: from.clear + GAP + 3, y: from.y + away, text });
   }
 
   private line(path: string, head: Point, exception: boolean): void {

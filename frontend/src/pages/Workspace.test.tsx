@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { demandPlanning, phase, problem, step } from '../test/outlines';
 
 const getDiscovery = vi.fn();
@@ -200,6 +200,34 @@ describe('writing a process down', () => {
     expect(stepBox(1).value).toBe('Extract sales history');
   });
 
+  it('undoes and redoes from the keyboard, even in a step being typed', async () => {
+    await open();
+    fireEvent.change(stepBox(1), { target: { value: 'Pull history' } });
+
+    fireEvent.keyDown(stepBox(1), { key: 'z', ctrlKey: true });
+    expect(stepBox(1).value).toBe('Extract sales history');
+
+    fireEvent.keyDown(stepBox(1), { key: 'Z', ctrlKey: true, shiftKey: true });
+    expect(stepBox(1).value).toBe('Pull history');
+
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
+    expect(stepBox(1).value).toBe('Extract sales history');
+    fireEvent.click(within(statusSlot).getByText('Redo'));
+    expect(stepBox(1).value).toBe('Pull history');
+  });
+
+  it('leaves undo to the browser in a search box or a dialog', async () => {
+    await open();
+    fireEvent.change(stepBox(1), { target: { value: 'Pull history' } });
+
+    fireEvent.click(systemCell(1));
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'z', ctrlKey: true });
+    fireEvent.click(screen.getByRole('button', { name: /paste/i }));
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'z', ctrlKey: true });
+
+    expect(stepBox(1).value).toBe('Pull history');
+  });
+
   it('offers to try again when a save fails', async () => {
     saveDiscovery.mockRejectedValueOnce(new Error('Offline'));
     await open();
@@ -350,6 +378,90 @@ describe('the two maps', () => {
     expect(stepNames()).toHaveLength(5);
   });
 
+  describe('leaving a step', () => {
+    const chosen = () => document.querySelectorAll('.ws-stage .is-selected').length;
+    const canvas = () => document.querySelector('.ws-canvas')!;
+    const choose = () => fireEvent.click(document.querySelector('[data-step="s4"]')!);
+    const expectNoneChosen = () => {
+      expect(chosen()).toBe(0);
+      expect(screen.queryByLabelText('Add a step after this one')).toBeNull();
+      expect(screen.queryByLabelText('What happens?')).toBeNull();
+    };
+
+    it.each([
+      ['a click on empty map', () => fireEvent.click(canvas().querySelector('svg')!)],
+      ['Escape', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+      [
+        'closing its panel',
+        () => fireEvent.click(screen.getByRole('button', { name: 'Close' })),
+      ],
+    ])('%s leaves no step chosen', async (_, leave) => {
+      await open({ view: 'map' });
+      choose();
+      expect(chosen()).toBe(1);
+      expect(screen.getByLabelText('Add a step after this one')).toBeTruthy();
+
+      leave();
+
+      expectNoneChosen();
+    });
+
+    it('works on the discovery map too', async () => {
+      await open();
+      choose();
+
+      fireEvent.click(canvas());
+
+      expectNoneChosen();
+    });
+
+    it('takes the caret out of the capture table on Escape', async () => {
+      await open({ view: 'map' });
+      act(() => stepBox(4).focus());
+      expect(chosen()).toBe(1);
+
+      fireEvent.keyDown(stepBox(4), { key: 'Escape' });
+
+      expectNoneChosen();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('keeps the step when Escape only closes the list of roles', async () => {
+      await open({ view: 'map' });
+      choose();
+      fireEvent.click(screen.getByLabelText(/^Who does it\?/));
+
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+
+      expect(screen.queryByRole('combobox')).toBeNull();
+      expect(chosen()).toBe(1);
+    });
+
+    it('leaves Escape in a box outside the workspace alone', async () => {
+      await open({ view: 'map' });
+      choose();
+      const outside = document.createElement('input');
+      statusSlot.append(outside);
+
+      fireEvent.keyDown(outside, { key: 'Escape' });
+
+      expect(chosen()).toBe(1);
+    });
+
+    it('keeps a pain point that was half typed', async () => {
+      await open({ view: 'map' });
+      choose();
+      fireEvent.change(screen.getByLabelText('Describe a pain point'), {
+        target: { value: 'Always late' },
+      });
+
+      fireEvent.click(canvas());
+      choose();
+
+      expect(screen.getByDisplayValue('Always late')).toBeTruthy();
+    });
+  });
+
   it('fits the map to the space there is', async () => {
     const observe = vi.fn();
     vi.stubGlobal(
@@ -450,6 +562,19 @@ describe('one step in detail', () => {
     const [, second, first] = saveDiscovery.mock.calls[0][1].milestones[0].activities;
     expect(first).toMatchObject({ label: 'Ask for a file', data: { exception: true } });
     expect(second.data).toEqual({ exception: true, then_to: 's3' });
+  });
+
+  it('makes it a wait, on the map and in what is saved', async () => {
+    await open({ view: 'map' });
+    fireEvent.click(screen.getByLabelText('Details of step 4'));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Wait' }));
+
+    expect(document.querySelector('[data-step="s4"].is-wait')).toBeTruthy();
+    await waitFor(() => expect(saveDiscovery).toHaveBeenCalled(), { timeout: 2000 });
+    expect(saveDiscovery.mock.calls[0][1].milestones[1].activities[0].subtype).toBe(
+      'wait'
+    );
   });
 
   it('chooses a role there, and stays there', async () => {

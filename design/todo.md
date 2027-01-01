@@ -181,11 +181,14 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Happy path and exception paths on the process map
 - [x] Ranked pain points on both maps; highlight a system
 - [x] Hide the pain labels on both maps
+- [x] Leave no step chosen: empty map, Escape or closing the panel
 - [x] Paste a list; undo
+- [x] Redo, and keyboard shortcuts for both
 - [x] Processes page as a table, searchable by system
 - [x] Two items in the main menu; everything else under More, Share or the account
 - [x] A future state linked to the current one, with what changed
 - [x] Add and rename phases on the process map
 - [x] Drag steps between phases, and lanes into another order
+- [x] Kinds of step on the process map: decision, check, wait, automatic, message
 - [ ] Load a list of systems from a file; merge two entries
 - [ ] Levels: open a phase as its own process (#62)

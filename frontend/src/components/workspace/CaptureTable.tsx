@@ -1,6 +1,9 @@
 import { Button } from 'react-bootstrap';
+import { OUTLINE_FIELD } from '../../hooks/useUndoKeys';
 import type { CatalogueKind } from '../../services/api';
 import { isException, type CapturePhase, type CaptureStep } from '../../utils/capture';
+import { kindName, kindOf } from '../../utils/stepKinds';
+import StepSymbol from './StepSymbol';
 
 export interface CaptureActions {
   renameStep: (id: string, label: string) => void;
@@ -129,6 +132,7 @@ function PhaseHeading({
   return (
     <div className="ws-phase">
       <input
+        {...OUTLINE_FIELD}
         data-focus={`phase-${phase.id}`}
         aria-label="Phase name"
         placeholder="Name this phase"
@@ -175,11 +179,16 @@ function StepRow({
         .filter(Boolean)
         .join(' ')}
     >
-      <span className="ws-number" title={exception ? 'On an exception path' : undefined}>
+      <span
+        className="ws-number"
+        title={exception ? `${kindName(step)}, on an exception path` : kindName(step)}
+      >
         {number}
+        {kindOf(step) !== 'normal' && <StepSymbol kind={kindOf(step)} />}
         {exception && <span className="visually-hidden"> on an exception path</span>}
       </span>
       <input
+        {...OUTLINE_FIELD}
         data-focus={`step-${id}`}
         style={{ paddingLeft: `calc(var(--rw-space-2) + ${depth} * var(--rw-space-4))` }}
         aria-label={`Step ${number}`}
@@ -211,7 +220,7 @@ function StepRow({
         type="button"
         className="ws-open"
         aria-label={`Details of step ${number}`}
-        title="Pain points, notes and branches"
+        title="Kind of step, pain points, notes and branches"
         onClick={() => actions.openStep(id)}
       >
         ›

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { demandPlanning, phase, step } from '../test/outlines';
 import { phasesOf } from './capture';
-import { layoutSwimlanes } from './swimlaneLayout';
+import { layoutSwimlanes, sizeOf } from './swimlaneLayout';
 
 const layoutOf = (steps: ReturnType<typeof step>[]) =>
   layoutSwimlanes(phasesOf({ milestones: [phase('p', 'Plan', steps)], unassigned: [] }));
@@ -116,6 +116,33 @@ describe('laying out the process map', () => {
       'Yes',
     ]);
     expect(layout.gateways).toEqual([]);
+  });
+
+  it('draws a wait smaller than the steps either side, and reaches it with a line', () => {
+    const layout = layoutOf([
+      step('a', 'Order'),
+      step('b', 'Goods arrive', { subtype: 'wait' }),
+    ]);
+    const [task, wait] = layout.steps;
+
+    expect(wait.wait).toBe(true);
+    expect(sizeOf(wait).width).toBeLessThan(sizeOf(task).width);
+    expect(layout.happy.lines).toContain(`H${wait.x - sizeOf(wait).width / 2 - 6}`);
+  });
+
+  it('enters a wait at its middle, and bends clear of its name', () => {
+    const layout = layoutOf([
+      step('a', 'A', { participant: 'Clerk' }),
+      step('b', 'Goods', { participant: 'Buyer', subtype: 'wait' }),
+      step('c', 'C', { participant: 'Clerk' }),
+      step('d', 'D', { participant: 'Clerk', data: { exception: true, then_to: 'b' } }),
+    ]);
+    const wait = layout.steps[1];
+
+    expect(layout.happy.lines).toContain(`H${wait.x + 66 + 14}V`);
+    expect(layout.exceptions.lines).toContain(
+      `H${wait.x - 66 - 11}V${wait.y}H${wait.x - 18 - 6}`
+    );
   });
 
   it('copes with nothing to draw', () => {

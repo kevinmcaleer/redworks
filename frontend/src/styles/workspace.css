@@ -100,6 +100,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   color: var(--rw-color-text-muted);
   font-size: var(--rw-text-xs);
 }
@@ -678,6 +679,25 @@ button.ws-lane-name:hover {
   -webkit-line-clamp: 3;
 }
 
+.ws-symbol {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.3;
+}
+
+.ws-node .ws-symbol {
+  position: static;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  color: var(--rw-canvas-activity);
+}
+
 .ws-node:hover {
   background: var(--rw-color-selected);
 }
@@ -716,6 +736,32 @@ button.ws-lane-name:hover {
   clip-path: inherit;
   font-size: var(--rw-text-xs);
   line-height: 1.1;
+}
+
+/* BPMN's timer: a double ring with a clock in it, named underneath. */
+.ws-node.is-wait {
+  padding: 3px;
+  border: 4px double var(--rw-canvas-activity);
+  border-radius: 50%;
+}
+
+.ws-node.is-wait.is-exception {
+  border-color: var(--rw-color-warning);
+}
+
+.ws-node.is-wait .ws-symbol {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+.ws-node.is-wait span {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  width: 150px;
+  transform: translateX(-50%);
+  -webkit-line-clamp: 2;
 }
 
 .ws-node-marks {
@@ -810,6 +856,68 @@ button.ws-lane-name:hover {
   color: var(--rw-ink-600);
   font-size: var(--rw-text-sm);
   font-weight: var(--rw-weight-medium);
+}
+
+.ws-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--rw-space-1);
+}
+
+.ws-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 2px 5px;
+  border: 1px solid var(--rw-color-border);
+  border-radius: var(--rw-radius-md);
+  color: var(--rw-color-text-muted);
+  cursor: pointer;
+  font-size: var(--rw-text-xs);
+}
+
+.ws-kind .ws-symbol {
+  width: 20px;
+  height: 20px;
+}
+
+/* The radio is still there for the keyboard; the whole tile shows its state. */
+.ws-kind input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ws-kind:hover {
+  border-color: var(--rw-color-focus);
+}
+
+.ws-kind:has(:checked) {
+  background: var(--rw-color-selected);
+  border-color: var(--rw-color-focus);
+  color: var(--rw-color-link-hover);
+  font-weight: var(--rw-weight-medium);
+}
+
+.ws-kind:has(:focus-visible) {
+  outline: 2px solid var(--rw-color-focus);
+  outline-offset: 1px;
+}
+
+.ws-kind:has(:disabled) {
+  border-color: var(--rw-color-border);
+  cursor: default;
+}
+
+.ws-kind:has(:disabled):not(:has(:checked)) {
+  opacity: 0.5;
+}
+
+.ws-kind-hint {
+  margin: var(--rw-space-1) 0 0;
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-xs);
 }
 
 .ws-scale-label {

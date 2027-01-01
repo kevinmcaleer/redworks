@@ -76,6 +76,15 @@ describe('steps', () => {
     expect(compare(outline).steps[0].details).toEqual([words]);
   });
 
+  it('notices a step becoming another kind', () => {
+    const outline = untouched();
+    outline.milestones[1].activities[0].subtype = 'service';
+
+    expect(compare(outline).steps.map((change) => change.details)).toEqual([
+      ['Kind of step is now automatic, was task'],
+    ]);
+  });
+
   it('notices a decision going somewhere else', () => {
     const outline = untouched();
     outline.milestones[0].activities[1].data = { copied_from: 's3', no_to: 't1' };

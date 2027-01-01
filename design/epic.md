@@ -279,7 +279,39 @@ are shown as "2 inside". Shapes drawn by hand are not on it, and it says so
 when there are any.
 
 **Undo** covers everything in the table. A deleted step comes back with its id,
-and so with its pain points and documentation.
+and so with its pain points and documentation. **Redo** puts back what was undone,
+until something else is changed. Both last until the process is reloaded.
+
+Ctrl+Z and Shift+Ctrl+Z (Cmd on a Mac) do the same from the keyboard on either
+map, in the table and in the step panel (`hooks/useUndoKeys.ts`). A name or note
+being typed goes back to how it was before the typing, and not letter by letter.
+Text that is not in the outline yet keeps the browser's own undo: the role and
+system search, a pain point being written, and anything in a dialog. Pain points
+save on their own, so undo does not cover them.
+
+**A step is chosen or none is.** Choosing one opens its panel and, on the process
+map, the "+" that adds a step after it. A click on an empty part of either map,
+Escape, or closing the panel leaves none chosen and takes the "+" away. A pain
+point half typed is still there on coming back to the step.
+
+### Kinds of step
+
+The step panel asks "What kind of step?". The answer is the step's `subtype`, so
+it travels with snapshots, published versions and exports. Six, because a longer
+list slows down the person capturing; the rest of BPMN is on the detailed diagram.
+
+| Kind | `subtype` | On the process map | In BPMN |
+|---|---|---|---|
+| Task | `normal` | Box | Task |
+| Decision | `decision`, or a name ending in "?" | Diamond | Business rule task on export; a diamond is BPMN's gateway |
+| Check | `check` | Box with a tick | No symbol of its own; exports as a task |
+| Wait | `wait` | Double ring with a clock | Intermediate timer event |
+| Automatic | `service` | Box with a gear | Service task |
+| Message | `message` | Box with an envelope | Send task |
+
+A question is a decision unless another kind was chosen for it (`isDecision` in
+`utils/capture.ts`). Check, wait and message can be changed on the detailed
+diagram, where each is a box with an icon, but are not in its palette.
 
 ### Phases on the process map
 
@@ -503,7 +535,7 @@ Nothing here is a placeholder for "the rest of BPMN later".
 
 | Kind | Subtypes |
 |---|---|
-| Activity | normal, decision, user, service, robot, subprocess |
+| Activity | normal, decision, user, service, robot, subprocess, check, wait, message |
 | Gateway | exclusive, parallel, inclusive |
 | Event | start (normal/message/timer), end (normal/message/error), intermediate (message/timer), boundary (message/timer/error) |
 

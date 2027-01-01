@@ -1,22 +1,23 @@
 import { useMemo, useRef } from 'react';
+import { OUTLINE_FIELD } from '../../hooks/useUndoKeys';
 import { useDrag } from '../../hooks/useDrag';
 import {
-  DECISION_HEIGHT,
-  DECISION_WIDTH,
   HEADER_HEIGHT,
   LANE_NAMES_WIDTH,
   layoutSwimlanes,
-  STEP_HEIGHT,
-  STEP_WIDTH,
+  sizeOf,
   SYSTEMS_WIDTH,
+  WAIT_NAME_HEIGHT,
   type PlacedStep,
 } from '../../utils/swimlaneLayout';
 import type { MapViewProps } from './DiscoveryBoard';
 import type { CaptureStep } from '../../utils/capture';
 import { UNASSIGNED } from '../../utils/outline';
+import { kindName, kindOf } from '../../utils/stepKinds';
 import DragGhost from './DragGhost';
 import { marksFor, type MarkedChange } from './marks';
 import StepMarks from './StepMarks';
+import StepSymbol from './StepSymbol';
 
 const SMALLEST = 0.6;
 const LARGEST = 1.15;
@@ -239,6 +240,7 @@ function PhaseHead({
   return (
     <div className="ws-phase-head" style={{ height: HEADER_HEIGHT }}>
       <input
+        {...OUTLINE_FIELD}
         data-focus={`map-phase-${id}`}
         aria-label="Phase name on the map"
         placeholder="Name this phase"
@@ -286,8 +288,10 @@ function MapStep({
   onOpen: (id: string) => void;
   onAddAfter?: (id: string) => void;
 }) {
-  const width = placed.decision ? DECISION_WIDTH : STEP_WIDTH;
-  const height = placed.decision ? DECISION_HEIGHT : STEP_HEIGHT;
+  const { width, height } = sizeOf(placed);
+  const kind = kindOf(step);
+  // A box needs a symbol to say what it is. A diamond says so by its shape.
+  const symbol = kind !== 'normal' && kind !== 'decision';
   const left = placed.x - width / 2;
   const top = placed.y - height / 2;
   const dimmed = highlight !== null && !step.systems?.includes(highlight);
@@ -297,10 +301,20 @@ function MapStep({
       <button
         type="button"
         data-step={id}
-        className={`ws-node${placed.decision ? ' is-decision' : ''}${placed.exception ? ' is-exception' : ''}${selected ? ' is-selected' : ''}`}
+        className={[
+          'ws-node',
+          placed.decision && 'is-decision',
+          placed.wait && 'is-wait',
+          placed.exception && 'is-exception',
+          selected && 'is-selected',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         style={{ left, top, width, height }}
+        title={symbol ? kindName(step) : undefined}
         onClick={() => onOpen(id)}
       >
+        {symbol && <StepSymbol kind={kind} />}
         <span>{step.label || 'Unnamed step'}</span>
       </button>
       <div className="ws-node-marks" style={{ left: left + 6, top: top - 11 }}>
@@ -310,7 +324,7 @@ function MapStep({
         className="ws-node-systems"
         style={{
           left: placed.x - SYSTEMS_WIDTH / 2,
-          top: top + height + 4,
+          top: top + height + 4 + (placed.wait ? WAIT_NAME_HEIGHT : 0),
           width: SYSTEMS_WIDTH,
         }}
       >

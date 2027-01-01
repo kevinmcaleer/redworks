@@ -197,7 +197,17 @@ export interface ProcessMap {
 export type NodeKind = 'activity' | 'gateway' | 'event' | 'annotation' | 'decision';
 
 export const NODE_SUBTYPES: Record<NodeKind, readonly string[]> = {
-  activity: ['normal', 'decision', 'user', 'service', 'robot', 'subprocess'],
+  activity: [
+    'normal',
+    'decision',
+    'user',
+    'service',
+    'robot',
+    'subprocess',
+    'check',
+    'wait',
+    'message',
+  ],
   gateway: ['exclusive', 'parallel', 'inclusive'],
   event: [
     'start_normal',
