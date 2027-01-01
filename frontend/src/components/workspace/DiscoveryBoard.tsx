@@ -79,7 +79,9 @@ function DiscoveryBoard({
             aria-label={name}
             data-phase={phase.id}
           >
-            <h3>{name}</h3>
+            <h3 title={name}>
+              <span>{name}</span>
+            </h3>
             {phase.steps.map(({ id, depth, step }) => (
               <button
                 key={id}
