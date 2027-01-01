@@ -186,5 +186,6 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] A future state linked to the current one, with what changed
 - [x] Add and rename phases on the process map
 - [x] Drag steps between phases, and lanes into another order
+- [x] Kinds of step on the process map: decision, check, wait, automatic, message
 - [ ] Load a list of systems from a file; merge two entries
 - [ ] Levels: open a phase as its own process (#62)

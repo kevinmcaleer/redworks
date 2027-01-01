@@ -416,6 +416,19 @@ describe('one step in detail', () => {
     });
   });
 
+  it('makes it a wait, on the map and in what is saved', async () => {
+    await open({ view: 'map' });
+    fireEvent.click(screen.getByLabelText('Details of step 4'));
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Wait' }));
+
+    expect(document.querySelector('[data-step="s4"].is-wait')).toBeTruthy();
+    await waitFor(() => expect(saveDiscovery).toHaveBeenCalled(), { timeout: 2000 });
+    expect(saveDiscovery.mock.calls[0][1].milestones[1].activities[0].subtype).toBe(
+      'wait'
+    );
+  });
+
   it('chooses a role there, and stays there', async () => {
     await open();
     fireEvent.click(screen.getByLabelText('Details of step 3'));

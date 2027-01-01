@@ -151,6 +151,18 @@ export function RobotTaskNode(props: NodeProps) {
   return <Activity props={props} icon="🤖" />;
 }
 
+export function CheckTaskNode(props: NodeProps) {
+  return <Activity props={props} icon="☑" />;
+}
+
+export function WaitNode(props: NodeProps) {
+  return <Activity props={props} icon="⏱" />;
+}
+
+export function MessageTaskNode(props: NodeProps) {
+  return <Activity props={props} icon="✉" />;
+}
+
 export function SystemNode(props: NodeProps) {
   return (
     <div className="react-flow__node-system" style={paint(props)}>

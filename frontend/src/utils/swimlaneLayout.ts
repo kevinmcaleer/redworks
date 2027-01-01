@@ -1,4 +1,5 @@
 import { isDecision, noRouteOf, type CapturePhase } from './capture';
+import { kindOf } from './stepKinds';
 
 /**
  * Where everything goes on the process map.
@@ -14,6 +15,9 @@ export const STEP_WIDTH = 132;
 export const STEP_HEIGHT = 54;
 export const DECISION_WIDTH = 140;
 export const DECISION_HEIGHT = 72;
+/** A wait is a circle, as BPMN draws it, with its name underneath. */
+export const WAIT_SIZE = 36;
+export const WAIT_NAME_HEIGHT = 28;
 export const SYSTEMS_WIDTH = 150;
 
 const COLUMN = 168;
@@ -30,6 +34,7 @@ const START_X = 26;
 export interface PlacedStep {
   id: string;
   decision: boolean;
+  wait: boolean;
   /** The centre of the shape. */
   x: number;
   y: number;
@@ -90,6 +95,7 @@ export function layoutSwimlanes(
   const steps = entries.map(({ id, step }, index) => ({
     id,
     decision: isDecision(step),
+    wait: kindOf(step) === 'wait',
     x: FIRST_COLUMN + index * COLUMN + COLUMN / 2,
     y: laneOf(roleOf(step.participant)).y + STEP_LINE,
   }));
@@ -184,8 +190,13 @@ function placePhases(columns: CapturePhase[]): SwimlaneLayout['phases'] {
     });
 }
 
-const halfWidth = (step: PlacedStep) =>
-  (step.decision ? DECISION_WIDTH : STEP_WIDTH) / 2;
+export function sizeOf(step: PlacedStep): { width: number; height: number } {
+  if (step.decision) return { width: DECISION_WIDTH, height: DECISION_HEIGHT };
+  if (step.wait) return { width: WAIT_SIZE, height: WAIT_SIZE };
+  return { width: STEP_WIDTH, height: STEP_HEIGHT };
+}
+
+const halfWidth = (step: PlacedStep) => sizeOf(step).width / 2;
 
 /** Collects path data as lines are drawn. */
 class Pen {

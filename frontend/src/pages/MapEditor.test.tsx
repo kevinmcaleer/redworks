@@ -1089,6 +1089,12 @@ describe('the full element vocabulary', () => {
     }
   });
 
+  it('leaves the kinds chosen on the process map out of the palette', async () => {
+    await renderLoaded();
+
+    expect(screen.queryByTestId('palette-activity/wait')).toBeNull();
+  });
+
   it('leaves boundary events out of the palette', async () => {
     /** They attach to an activity; one dropped on empty canvas is not a thing. */
     await renderLoaded();

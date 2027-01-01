@@ -34,6 +34,7 @@ At most one per node; only populated attributes are written.
 | `milestoneRef` | NCName of the milestone the activity belongs to |
 | `participant` | Who does the work (the lane-coupled column) |
 | `parentRef` | NCName of the containing subprocess, for nested steps |
+| `step` | `check` or `wait`: what the step is on the process map, where the BPMN element does not say |
 
 ### `rw:property` (on a flow node's `extensionElements`)
 
@@ -67,6 +68,7 @@ One per stored property value row.
       <xs:attribute name="milestoneRef" type="xs:NCName"/>
       <xs:attribute name="participant" type="xs:string"/>
       <xs:attribute name="parentRef" type="xs:NCName"/>
+      <xs:attribute name="step" type="xs:string"/>
     </xs:complexType>
   </xs:element>
   <xs:element name="property">
@@ -88,6 +90,9 @@ One per stored property value row.
 | activity / service | `serviceTask` |
 | activity / robot | `scriptTask` |
 | activity / decision | `businessRuleTask` |
+| activity / check | `task` (`rw:display step="check"`) |
+| activity / wait | `intermediateCatchEvent` + `timerEventDefinition` (`rw:display step="wait"`) |
+| activity / message | `sendTask` |
 | activity / subprocess (children) | `subProcess` |
 | activity / subprocess (linked map) | `callActivity` (`calledElement`) |
 | gateway / exclusive, parallel, inclusive | `exclusiveGateway`, `parallelGateway`, `inclusiveGateway` |
@@ -102,7 +107,7 @@ One per stored property value row.
 
 Unsupported elements become the nearest supported ones, and every
 transformation is listed in the per-import report: event/complex gateways,
-data objects and stores, send/receive/manual tasks, transactions and ad-hoc
+data objects and stores, receive/manual tasks, transactions and ad-hoc
 subprocesses, throw events, exotic event flavours, lane-less files (an
 Unassigned swimlane + single milestone), coordinate-less files (grid
 positions). A file that imports silently changed would be a file that lied.

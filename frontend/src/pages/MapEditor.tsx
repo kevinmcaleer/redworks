@@ -1405,7 +1405,9 @@ function MapEditorCanvas() {
                 markDirty();
               },
             },
-            ...NODE_PALETTE.filter((entry) => !entry.attachesToActivity).map(
+            ...NODE_PALETTE.filter(
+              (entry) => !entry.attachesToActivity && !entry.forExistingSteps
+            ).map(
             (entry) => ({
               label: `Insert ${entry.label}`,
               disabled: wouldBreakStartRule(elements, entry.type),

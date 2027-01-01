@@ -313,9 +313,12 @@ def typed(kind: str, subtype: str, label: str = "X", **extra) -> Node:
         (node_kinds.SERVICE, 'n1[/"Do it"/]'),
         (node_kinds.ROBOT, 'n1["Robot: Do it"]'),
         (node_kinds.SUBPROCESS, 'n1[["Do it"]]'),
+        (node_kinds.CHECK, 'n1["Check: Do it"]'),
+        (node_kinds.WAIT, 'n1["Wait: Do it"]'),
+        (node_kinds.MESSAGE, 'n1["Message: Do it"]'),
     ],
 )
-def test_the_five_task_types_are_distinguishable(subtype, expected):
+def test_the_task_types_are_distinguishable(subtype, expected):
     """Mermaid has fewer shapes than BPMN, so the rest rides on the label."""
     output = generate_mermaid([typed(node_kinds.ACTIVITY, subtype, "Do it")], [])
 

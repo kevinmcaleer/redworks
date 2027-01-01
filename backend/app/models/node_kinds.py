@@ -57,6 +57,12 @@ USER: Final = "user"
 SERVICE: Final = "service"
 ROBOT: Final = "robot"
 SUBPROCESS: Final = "subprocess"
+#: The three a step on the process map can be that are not about who does it.
+#: They are activities because they are steps somebody listed, in order, beside
+#: the others; BPMN export writes a wait as the timer event it is.
+CHECK: Final = "check"
+WAIT: Final = "wait"
+MESSAGE: Final = "message"
 
 # Gateways — how flow branches.
 EXCLUSIVE: Final = "exclusive"
@@ -84,7 +90,17 @@ BOUNDARY_TIMER: Final = "boundary_timer"
 BOUNDARY_ERROR: Final = "boundary_error"
 
 SUBTYPES: Final = {
-    ACTIVITY: (NORMAL, DECISION, USER, SERVICE, ROBOT, SUBPROCESS),
+    ACTIVITY: (
+        NORMAL,
+        DECISION,
+        USER,
+        SERVICE,
+        ROBOT,
+        SUBPROCESS,
+        CHECK,
+        WAIT,
+        MESSAGE,
+    ),
     GATEWAY: (EXCLUSIVE, PARALLEL, INCLUSIVE),
     EVENT: (
         START_NORMAL,

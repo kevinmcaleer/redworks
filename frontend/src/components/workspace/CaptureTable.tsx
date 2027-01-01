@@ -1,6 +1,8 @@
 import { Button } from 'react-bootstrap';
 import type { CatalogueKind } from '../../services/api';
 import type { CapturePhase, CaptureStep } from '../../utils/capture';
+import { kindName, kindOf } from '../../utils/stepKinds';
+import StepSymbol from './StepSymbol';
 
 export interface CaptureActions {
   renameStep: (id: string, label: string) => void;
@@ -165,7 +167,10 @@ function StepRow({
     <div
       className={`ws-row${selected ? ' is-selected' : ''}${dimmed ? ' is-dimmed' : ''}`}
     >
-      <span className="ws-number">{number}</span>
+      <span className="ws-number" title={kindName(step)}>
+        {number}
+        {kindOf(step) !== 'normal' && <StepSymbol kind={kindOf(step)} />}
+      </span>
       <input
         data-focus={`step-${id}`}
         style={{ paddingLeft: `calc(var(--rw-space-2) + ${depth} * var(--rw-space-4))` }}
@@ -198,7 +203,7 @@ function StepRow({
         type="button"
         className="ws-open"
         aria-label={`Details of step ${number}`}
-        title="Pain points, notes and branches"
+        title="Kind of step, pain points, notes and branches"
         onClick={() => actions.openStep(id)}
       >
         ›
