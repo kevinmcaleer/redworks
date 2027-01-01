@@ -13,6 +13,7 @@ import { acme } from '../test/landscapes';
 
 const getLandscape = vi.fn();
 const createArea = vi.fn();
+const orderAreas = vi.fn();
 const createMap = vi.fn();
 const updateMap = vi.fn();
 const updateSpace = vi.fn();
@@ -24,6 +25,7 @@ vi.mock('../services/api', async (importOriginal) => ({
   landscapeApi: {
     get: (...a: unknown[]) => getLandscape(...a),
     createArea: (...a: unknown[]) => createArea(...a),
+    orderAreas: (...a: unknown[]) => orderAreas(...a),
   },
   mapsApi: {
     create: (...a: unknown[]) => createMap(...a),
@@ -273,5 +275,86 @@ describe('changing the structure', () => {
 
     expect(screen.queryByRole('button', { name: '+ Area' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull();
+  });
+});
+
+describe('putting areas in order', () => {
+  /** Blocks 100 wide, side by side. */
+  const layOut = () =>
+    vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const left = [...document.querySelectorAll('[data-area]')].indexOf(this) * 100;
+        return { left, top: 0, width: 100, height: 100 } as DOMRect;
+      });
+  const dragTo = (name: string, x: number) => {
+    fireEvent.pointerDown(block(name), { button: 0, clientX: 500, clientY: 500 });
+    fireEvent.pointerMove(window, { clientX: x, clientY: 50 });
+  };
+
+  beforeEach(() => {
+    getLandscape.mockResolvedValue(acme({ links: [] }));
+    orderAreas.mockResolvedValue(undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('drags one before another, and saves the order for everybody', async () => {
+    await open();
+    layOut();
+
+    dragTo('Purchasing', 10);
+    expect(block('Finance').classList.contains('is-drop-before')).toBe(true);
+    fireEvent.pointerUp(window);
+
+    await waitFor(() => expect(orderAreas).toHaveBeenCalledWith(null, ['pur', 'fin']));
+    await waitFor(() => expect(getLandscape).toHaveBeenCalledTimes(2));
+  });
+
+  it('saves nothing when dropped where it was', async () => {
+    await open();
+    layOut();
+
+    dragTo('Purchasing', 190);
+    fireEvent.pointerUp(window);
+
+    expect(orderAreas).not.toHaveBeenCalled();
+  });
+
+  it('moves one along from its menu, as far as the end', async () => {
+    await open();
+
+    act('Finance', 'Move later');
+
+    await waitFor(() => expect(orderAreas).toHaveBeenCalledWith(null, ['pur', 'fin']));
+    await waitFor(() => expect(getLandscape).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Finance' }));
+    expect(
+      screen.getByText('Move earlier').classList.contains('disabled'),
+    ).toBe(true);
+  });
+
+  it('says so when the order is refused', async () => {
+    orderAreas.mockRejectedValue(new Error('The areas here have changed'));
+    await open();
+
+    act('Finance', 'Move later');
+
+    expect(await screen.findByText('The areas here have changed')).toBeTruthy();
+  });
+
+  it('leaves areas with an arrow where the arrow puts them', async () => {
+    getLandscape.mockResolvedValue(acme());
+    await open();
+
+    expect(document.querySelector('[data-area]')).toBeNull();
+  });
+
+  it('is not offered to someone who cannot add areas there', async () => {
+    getLandscape.mockResolvedValue(acme({ can_add: false, links: [] }));
+    await open();
+
+    expect(document.querySelector('[data-area]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Finance' }));
+    expect(screen.queryByText('Move later')).toBeNull();
   });
 });

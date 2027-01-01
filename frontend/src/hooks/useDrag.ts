@@ -21,7 +21,7 @@ interface DragOptions<Target> {
 }
 
 /** The nearest thing around an element that scrolls the maps. */
-const scrollerOf = (element: Element) => element.closest('.ws-canvas');
+const scrollerOf = (element: Element) => element.closest('.ws-canvas, .ls-scroll');
 
 /** How far to scroll along one axis, for a pointer near either end of it. */
 function pull(at: number, from: number, to: number): number {
@@ -31,7 +31,11 @@ function pull(at: number, from: number, to: number): number {
 
 /** The click that ends a drag is not a click on what was dragged. */
 function swallowClick() {
-  const stop = (event: Event) => event.stopPropagation();
+  const stop = (event: Event) => {
+    event.stopPropagation();
+    // A link would still be followed by the browser itself.
+    event.preventDefault();
+  };
   window.addEventListener('click', stop, { capture: true, once: true });
   setTimeout(() => window.removeEventListener('click', stop, { capture: true }));
 }

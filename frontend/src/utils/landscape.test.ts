@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Landscape } from '../services/api';
 import {
+  areasIn,
   BLOCK_WIDTH,
   buildTree,
   handoversOf,
   layoutArea,
   outlineOf,
   pathTo,
+  placeBeside,
   plural,
   sumsOf,
   TOP,
@@ -222,5 +224,30 @@ describe('the map of an area', () => {
     const empty = layoutArea(tree, acme, 'IT');
     expect(empty.blocks).toEqual([]);
     expect(empty.add).toEqual({ x: 32, y: 36 });
+  });
+});
+
+describe('the order of areas', () => {
+  it('lists only the areas directly inside a place', () => {
+    const tree = buildTree({ ...acme, areas: [...acme.areas, area('Tax', 'Finance')] });
+
+    expect(areasIn(tree, TOP)).toEqual(['Finance', 'HR', 'IT', 'Purchasing', 'Sales']);
+    expect(areasIn(tree, 'Finance')).toEqual(['Tax']);
+  });
+
+  it('puts one area before or after another', () => {
+    const order = ['a', 'b', 'c'];
+
+    expect(placeBeside(order, 'c', { besideId: 'a', after: false })).toEqual([
+      'c',
+      'a',
+      'b',
+    ]);
+    expect(placeBeside(order, 'a', { besideId: 'b', after: true })).toEqual([
+      'b',
+      'a',
+      'c',
+    ]);
+    expect(placeBeside(order, 'b', { besideId: 'b', after: true })).toEqual(order);
   });
 });

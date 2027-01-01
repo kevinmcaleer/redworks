@@ -121,6 +121,30 @@ export function outlineOf(
   ];
 }
 
+/** The areas directly inside a place, in order. */
+export function areasIn(tree: Tree, id: string): string[] {
+  const children = tree.get(id)?.children ?? [];
+  return children.filter((child) => tree.get(child)?.kind === 'area');
+}
+
+/** Where a drop goes: to one side of another area. */
+export interface AreaDrop {
+  besideId: string;
+  after: boolean;
+}
+
+/** The order with one area taken out and put beside another. */
+export function placeBeside(
+  order: string[],
+  id: string,
+  { besideId, after }: AreaDrop,
+): string[] {
+  if (id === besideId) return order;
+  const rest = order.filter((each) => each !== id);
+  rest.splice(rest.indexOf(besideId) + Number(after), 0, id);
+  return rest;
+}
+
 export interface Sums {
   processes: number;
   /** Null when the caller is not shown them. */
@@ -199,6 +223,8 @@ export interface Block {
   roles: number | null;
   /** Hand-overs that leave this map: "From Purchasing", "To Sales". */
   beyond: string[];
+  /** Nothing on this map is linked to it, so it sits where the order puts it. */
+  loose: boolean;
 }
 
 export interface AreaMap {
@@ -271,6 +297,7 @@ export function layoutArea(tree: Tree, landscape: Landscape, areaId: string): Ar
         sums: sumsOf(tree, landscape, id),
         roles: processes.get(id)?.roles ?? null,
         beyond: beyond.get(id) ?? [],
+        loose: places.loose.has(id),
       };
     }),
     lines,
@@ -330,6 +357,7 @@ function placeBlocks(children: string[], arrows: Arrow[]) {
   return {
     at,
     add,
+    loose: new Set(loose),
     looseHeadingY: rows && loose.length ? looseY - 28 : null,
     width:
       Math.max(

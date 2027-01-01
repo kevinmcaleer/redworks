@@ -271,3 +271,97 @@ async def test_a_map_below_a_step_is_filed_with_its_parent_under_a_free_name(cli
     assert made.json()["parent_map_id"] == payables["id"]
     assert made.json()["space_id"] == finance["id"]
     assert unnamed.json()["name"] == "Part of Accounts payable"
+
+
+async def order(client, areas, parent_id=None):
+    return await client.put(
+        "/api/landscape/areas/order",
+        json={"parent_id": parent_id, "area_ids": [area["id"] for area in areas]},
+    )
+
+
+async def area_names(client) -> list[str]:
+    return [area["name"] for area in (await landscape(client))["areas"]]
+
+
+async def test_areas_go_by_name_until_they_are_put_in_order(client):
+    projects = await make_area(client, "Projects")
+    initiation = await make_area(client, "Initiation", projects["id"])
+    start_up = await make_area(client, "Start-Up", projects["id"])
+    assert await area_names(client) == ["Initiation", "Projects", "Start-Up"]
+
+    saved = await order(client, [start_up, initiation], projects["id"])
+
+    assert saved.status_code == 204, saved.text
+    names = await area_names(client)
+    assert names.index("Start-Up") < names.index("Initiation")
+    library = [row["name"] for row in (await client.get("/api/spaces")).json()]
+    assert library.index("Start-Up") < library.index("Initiation")
+
+
+async def test_a_new_or_moved_area_goes_after_the_ordered_ones(client):
+    b = await make_area(client, "B")
+    c = await make_area(client, "C")
+    inside = await make_area(client, "Aardvark", b["id"])
+    assert (await order(client, [c, b])).status_code == 204
+
+    await make_area(client, "A")
+    moved = await client.post(
+        f"/api/spaces/{inside['id']}/move", json={"parent_space_id": None}
+    )
+
+    assert moved.status_code == 200, moved.text
+    assert await area_names(client) == ["C", "B", "A", "Aardvark"]
+
+
+async def test_copying_an_area_keeps_the_order_inside_it(client):
+    top = await make_area(client, "Top")
+    a = await make_area(client, "A", top["id"])
+    b = await make_area(client, "B", top["id"])
+    await order(client, [b, a], top["id"])
+
+    copied = await client.post(f"/api/spaces/{top['id']}/copy", json={})
+
+    assert copied.status_code == 200, copied.text
+    inside = [
+        area["name"]
+        for area in (await landscape(client))["areas"]
+        if area["parent_id"] == copied.json()["id"]
+    ]
+    assert inside == ["B", "A"]
+
+
+async def test_an_order_that_names_other_areas_is_refused(client):
+    import uuid
+
+    a = await make_area(client, "A")
+    b = await make_area(client, "B")
+    inside = await make_area(client, "Inside", a["id"])
+
+    assert (await order(client, [b])).status_code == 409
+    assert (await order(client, [b, a, inside])).status_code == 409
+    assert (await order(client, [b, b])).status_code == 409
+    assert (await order(client, [b, a], str(uuid.uuid4()))).status_code == 404
+
+
+async def test_an_area_out_of_sight_keeps_its_place(client):
+    a = await make_area(client, "A")
+    hidden = await make_area(client, "B")
+    c = await make_area(client, "C")
+    await client.post(f"/api/spaces/{hidden['id']}/archive")
+
+    assert (await order(client, [c, a])).status_code == 204
+    await client.post(f"/api/spaces/{hidden['id']}/restore")
+
+    assert await area_names(client) == ["C", "B", "A"]
+
+
+async def test_a_viewer_cannot_change_the_order(client, db_session):
+    a = await make_area(client, "A")
+    b = await make_area(client, "B")
+    viewer = await make_user(
+        db_session, email="viewer@example.com", role=roles.VIEWER, is_admin=False
+    )
+    await authenticate(client, db_session, viewer)
+
+    assert (await order(client, [b, a])).status_code == 403

@@ -1581,6 +1581,12 @@ export const landscapeApi = {
   get: () => api.get<Landscape>('/landscape'),
   createArea: (name: string, parentId: string | null) =>
     api.post<Area>('/landscape/areas', { name, parent_id: parentId }),
+  /** Every area in one place, first to last. */
+  orderAreas: (parentId: string | null, areaIds: string[]) =>
+    api.put<void>('/landscape/areas/order', {
+      parent_id: parentId,
+      area_ids: areaIds,
+    }),
   /** `out`: this process hands over to the other. `in`: it picks up from it. */
   addLink: (mapId: string, direction: 'out' | 'in', otherMapId: string) =>
     api.post<ProcessLink>(`/maps/${mapId}/links`, {

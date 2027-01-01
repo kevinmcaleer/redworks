@@ -7,14 +7,17 @@ import { useLandscape } from '../hooks/useLandscape';
 import { AreaMapView } from '../components/landscape/AreaMapView';
 import { AreaTree } from '../components/landscape/AreaTree';
 import {
+  areasIn,
   layoutArea,
   outlineOf,
   pathTo,
+  placeBeside,
   placePath,
   plural,
   sumsOf,
   TOP,
   within,
+  type AreaDrop,
   type Block,
 } from '../utils/landscape';
 import '../styles/landscape.css';
@@ -111,6 +114,32 @@ function Landscape() {
     }
   };
 
+  const order = areasIn(tree, areaId);
+  const canOrder = canAdd && order.length > 1;
+
+  const place = (id: string, drop: AreaDrop) => {
+    const next = placeBeside(order, id, drop);
+    if (next.join() !== order.join()) {
+      void act(() => landscapeApi.orderAreas(areaId || null, next));
+    }
+  };
+
+  const orderItems = (block: Block) => {
+    const at = order.indexOf(block.id);
+    return [
+      { label: 'Move earlier', besideId: order[at - 1], after: false },
+      { label: 'Move later', besideId: order[at + 1], after: true },
+    ].map(({ label, ...drop }) => (
+      <Dropdown.Item
+        key={label}
+        disabled={busy || !drop.besideId}
+        onClick={() => place(block.id, drop)}
+      >
+        {label}
+      </Dropdown.Item>
+    ));
+  };
+
   const addProcess = async () => {
     setBusy(true);
     setError(null);
@@ -166,7 +195,8 @@ function Landscape() {
       block.kind === 'area'
         ? landscape.areas.find((each) => each.id === block.id)?.can_manage
         : canEdit;
-    if (!managed) return null;
+    const ordered = block.kind === 'area' && canOrder;
+    if (!managed && !ordered) return null;
     return (
       <Dropdown align="end">
         <Dropdown.Toggle
@@ -178,13 +208,18 @@ function Landscape() {
           ⋯
         </Dropdown.Toggle>
         <Dropdown.Menu>
-          <Dropdown.Item onClick={() => ask({ kind: 'rename', block })}>
-            Rename
-          </Dropdown.Item>
-          <Dropdown.Item onClick={() => ask({ kind: 'move', block })}>
-            Move to…
-          </Dropdown.Item>
-          {block.kind === 'area' && (
+          {managed && (
+            <Dropdown.Item onClick={() => ask({ kind: 'rename', block })}>
+              Rename
+            </Dropdown.Item>
+          )}
+          {ordered && orderItems(block)}
+          {managed && (
+            <Dropdown.Item onClick={() => ask({ kind: 'move', block })}>
+              Move to…
+            </Dropdown.Item>
+          )}
+          {managed && block.kind === 'area' && (
             <Dropdown.Item onClick={() => ask({ kind: 'delete', block })}>
               Delete
             </Dropdown.Item>
@@ -254,7 +289,11 @@ function Landscape() {
               </p>
             </div>
           ) : (
-            <AreaMapView map={map} menu={menuFor} />
+            <AreaMapView
+              map={map}
+              menu={menuFor}
+              onPlace={canOrder && !busy ? place : undefined}
+            />
           )}
         </div>
       </div>
