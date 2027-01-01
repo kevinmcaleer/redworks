@@ -162,7 +162,7 @@ tokens, theme, then the app's own styles.
 - **Dark theme.** The roles are split from the palette so one can be added by
   redefining the roles under `[data-bs-theme="dark"]`; nothing has been
   designed for it yet.
-- **Icons.** The app uses text glyphs (↶, ×, 🔔). A real icon set is the
-  obvious next step.
+- **Icons.** The app mostly uses text glyphs (↶, ×); the navbar bell and app
+  switcher are inline SVGs. A real icon set is the obvious next step.
 - **The diagram toolbar.** Twenty palette chips in three rows is on-system but
   still a wall; it wants a layout pass of its own.

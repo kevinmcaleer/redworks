@@ -474,6 +474,16 @@ pre {
   background-color: var(--rw-color-selected);
 }
 
+/* White rather than the muted nav text, so the bell is easy to find. */
+.notifications-bell-icon {
+  fill: none;
+  stroke: var(--rw-color-text-inverse);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: text-bottom;
+}
+
 /* The collapsed bar spreads its children out; keep the wordmark by the switcher. */
 @media (max-width: 991.98px) {
   .app-switcher + .navbar-brand {
