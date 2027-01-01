@@ -267,3 +267,72 @@ describe('the level below a step', () => {
     ).toBeNull();
   });
 });
+
+describe('a map below a step', () => {
+  const below = () => {
+    const landscape = acme();
+    landscape.processes.push({
+      ...landscape.processes[0],
+      id: 'below',
+      name: '3-way match',
+      parent_map_id: 'map-1',
+    });
+    return landscape;
+  };
+  const parentOutline = {
+    map_id: 'map-1',
+    version: 1,
+    unassigned: [],
+    milestones: [
+      phase('p', 'Match', [
+        step('a', 'Check invoice'),
+        step('b', '3-way match', { linked_map_id: 'below' }),
+      ]),
+    ],
+  };
+
+  beforeEach(() => {
+    getDiscovery.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === 'map-1'
+          ? parentOutline
+          : { map_id: 'below', version: 1, ...demandPlanning() },
+      ),
+    );
+  });
+
+  it('shows what leads into its step and what follows, from the process above', async () => {
+    await open({ mapId: 'below' }, below());
+
+    const before = await screen.findByRole('button', {
+      name: 'From Check invoice, in Accounts payable',
+    });
+    // The step is the last of its process, so that process's link carries on.
+    expect(
+      screen.getByRole('button', { name: 'To Payment run, via Accounts payable' }),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByLabelText('Capture')).getByRole('button', {
+        name: /Comes from Check invoice/,
+      }),
+    ).toBeTruthy();
+
+    fireEvent.click(before);
+    expect(onOpenProcess).toHaveBeenCalledWith('map-1');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'To Payment run, via Accounts payable' }),
+    );
+    expect(onOpenProcess).toHaveBeenCalledWith('pay');
+  });
+
+  it('opens without them when the process above cannot be read', async () => {
+    getDiscovery.mockImplementation((id: string) =>
+      id === 'map-1'
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve({ map_id: 'below', version: 1, ...demandPlanning() }),
+    );
+    await open({ mapId: 'below' }, below());
+
+    expect(screen.queryByRole('button', { name: /^From / })).toBeNull();
+  });
+});

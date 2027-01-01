@@ -1238,3 +1238,25 @@ button.ws-pain:hover {
   font-size: var(--rw-text-xs);
   line-height: 10px;
 }
+
+/* Said in the process above, not here: what leads into the step this map is
+ * the inside of, and what follows it. */
+.ws-link-shape.is-inherited {
+  background: var(--rw-ink-500);
+}
+
+.ws-link-shape.is-inherited > span {
+  background: var(--rw-color-surface-sunken);
+}
+
+.ws-link-shape.is-inherited:hover > span {
+  background: var(--rw-color-hover);
+}
+
+.ws-link-row.is-inherited {
+  background: var(--rw-color-surface-sunken);
+}
+
+.ws-link-row.is-inherited .ws-link-mark {
+  background: var(--rw-ink-500);
+}

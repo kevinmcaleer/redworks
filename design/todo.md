@@ -194,4 +194,5 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Levels: areas that hold more maps, drawn from what is in them (#62)
 - [x] Links between processes, entered once and shown at both ends
 - [x] A map below any step
+- [x] A map below a step shows that step's inputs and outputs (#62)
 - [ ] Links between processes in the BPMN export

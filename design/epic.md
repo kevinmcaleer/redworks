@@ -331,6 +331,15 @@ at it. The step then carries a small "+" on the process map, as a collapsed
 subprocess does in BPMN. A map below sits under its parent process in the
 outline and the breadcrumb, and is not a block on the area's map.
 
+**A map below inherits its step's inputs and outputs.** The map below is the
+inside of one step, so it shows what leads into that step in the process above
+and what follows it: the steps either side, exception routes included. Where
+the step is the first or last of its process, that process's own hand-overs
+carry on through instead. They are drawn grey at the start and end of the map
+and as rows in Capture, and open the process they come from. Nothing is stored:
+`utils/stepContext.ts` reads them off the parent's outline each time
+(`hooks/useStepContext.ts`), so they follow the parent as it changes.
+
 **Finding the way.** The breadcrumb on a process lists its areas, then either
 the processes it was opened through or, opened directly, the process it is a
 step of. The area maps carry an outline of everything beside them.
