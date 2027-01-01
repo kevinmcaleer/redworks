@@ -1,3 +1,5 @@
+@import './print.css';
+
 /* The Documentation view: the blueprint read as an ordered document.
  *
  * On screen it is its own scroll region inside the fixed-height blueprint
@@ -195,19 +197,6 @@
 }
 
 @media print {
-  @page {
-    size: A4;
-    margin: 15mm;
-  }
-
-  /* Undo every fixed height and scroll region between the page and the
-   * document — anything that scrolls on screen is clipped on paper. */
-  html,
-  body,
-  #root,
-  .layout,
-  .blueprint,
-  .blueprint-body,
   .documentation-view {
     height: auto !important;
     min-height: 0 !important;
@@ -215,10 +204,6 @@
     display: block !important;
   }
 
-  /* The app chrome is not part of the document. */
-  .layout > .navbar,
-  .blueprint-header,
-  .blueprint-tabs,
   .documentation-toolbar,
   .doc-actions {
     display: none !important;

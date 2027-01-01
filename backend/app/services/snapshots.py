@@ -159,6 +159,7 @@ async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
             "documentation": process_map.documentation,
             "show_numbering": process_map.show_numbering,
             "lane_order": process_map.lane_order,
+            "procedure": process_map.procedure,
         },
         "swimlanes": [
             {
@@ -500,6 +501,7 @@ async def apply_payload(
     process_map.documentation = fields.get("documentation")
     process_map.show_numbering = fields.get("show_numbering", False)
     process_map.lane_order = fields.get("lane_order", [])
+    process_map.procedure = fields.get("procedure", {})
 
     for entry in payload["milestones"]:
         row = await db.get(Milestone, result.milestone_ids[entry["ref"]])

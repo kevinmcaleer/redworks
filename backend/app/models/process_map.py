@@ -110,6 +110,11 @@ class ProcessMap(Base, UUIDMixin, TimestampMixin):
     lane_order: Mapped[list[str]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
     )
+    # What the Procedure view says before the first step: purpose, when, needs,
+    # owner and check_by. The instructions are in each step's ``data``.
+    procedure: Mapped[dict] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
     # The snapshot viewers see. Null means never published, and a blueprint
     # that was never published is entirely invisible to viewers — list, reads
     # and API alike. SET NULL rather than CASCADE so deleting a snapshot can

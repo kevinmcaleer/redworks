@@ -1,4 +1,8 @@
-import type { DiscoveryActivity, DiscoveryMilestone } from '../services/api';
+import type {
+  DiscoveryActivity,
+  DiscoveryMilestone,
+  Procedure,
+} from '../services/api';
 
 /**
  * Editing rules for the discovery map, as pure functions.
@@ -16,6 +20,8 @@ export interface Outline {
   unassigned: DiscoveryActivity[];
   /** Lanes as they were dragged, top first. "" is the one with no role. */
   laneOrder?: string[];
+  /** What the Procedure view says before the first step. */
+  procedure?: Procedure;
 }
 
 /** Where an activity lives: a milestone's local_id, or the unassigned group. */

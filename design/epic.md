@@ -348,6 +348,30 @@ Not built: a hand-over from a particular step or to a particular step (it is
 process to process), dragging blocks on an area map, and links in the BPMN
 export.
 
+### Procedure view
+
+The third tab of every process says exactly how each step is done. It uses the
+same steps as both maps, so there is nothing to keep in step, and no process is
+marked as being "the lowest level".
+
+- A step's instructions are in its `data`: `instructions`, a list of `id`,
+  `text`, `warning` and `picture`, and `done_when`. Undo, versions, publishing
+  and a future state therefore carry them without more code.
+- A `picture` is the id of an attachment on the step. Taking it off leaves the
+  file stored, so undo can bring it back.
+- What to know first is `process_maps.procedure` (migration 021): purpose,
+  when, needs, owner and the day to check it again. What comes in, what goes out
+  and who does it are read from the links and steps, and never typed here.
+- A step is "Not written" until an instruction has words or a screenshot. One
+  with steps inside it, or a process of its own, is explained there instead.
+- "Follow it" shows one step at a time and takes the same routes as the process
+  map (`waysOn` in `utils/procedure.ts`). The ticks are kept in the page and
+  never sent: who followed a procedure, and when, is not recorded.
+- Printing uses the browser. `styles/print.css` removes the app around the page,
+  for this view and Documentation.
+
+The Word, PDF and Documentation exports do not include the instructions.
+
 ### Kinds of step
 
 The step panel asks "What kind of step?". The answer is the step's `subtype`, so

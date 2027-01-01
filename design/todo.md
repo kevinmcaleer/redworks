@@ -195,4 +195,6 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Links between processes, entered once and shown at both ends
 - [x] A map below any step
 - [x] A map below a step shows that step's inputs and outputs (#62)
+- [x] Procedure view: instructions, screenshots, following and printing (#62)
+- [ ] Instructions in the Word, PDF and Documentation exports
 - [ ] Links between processes in the BPMN export

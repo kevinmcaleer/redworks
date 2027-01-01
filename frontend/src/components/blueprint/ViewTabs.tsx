@@ -1,9 +1,10 @@
 import { Nav } from 'react-bootstrap';
 import type { MapView } from '../../services/api';
 
-const MAPS: { key: MapView; label: string }[] = [
+const ALWAYS: { key: MapView; label: string }[] = [
   { key: 'discovery', label: 'Discovery map' },
   { key: 'map', label: 'Process map' },
+  { key: 'procedure', label: 'Procedure' },
 ];
 
 /** The views reached from the More menu, shown as a tab only while open. */
@@ -24,7 +25,7 @@ function ViewTabs({
   onChange: (view: MapView) => void;
 }) {
   const extra = EXTRAS[active];
-  const views = extra ? [...MAPS, { key: active, label: extra }] : MAPS;
+  const views = extra ? [...ALWAYS, { key: active, label: extra }] : ALWAYS;
   return (
     <Nav
       variant="tabs"

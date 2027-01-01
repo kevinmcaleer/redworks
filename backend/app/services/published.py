@@ -102,6 +102,7 @@ def discovery_read(process_map: ProcessMap, snapshot: Snapshot) -> DiscoveryRead
         ],
         unassigned=roots_in(None),
         lane_order=snapshot.payload["map"].get("lane_order", []),
+        procedure=snapshot.payload["map"].get("procedure", {}),
         hand_drawn=is_hand_made(view.nodes, view.edges),
     )
 

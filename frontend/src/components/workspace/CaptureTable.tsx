@@ -39,6 +39,8 @@ interface CaptureTableProps {
   before?: React.ReactNode;
   /** Rows for the processes this one hands over to, drawn below them. */
   after?: React.ReactNode;
+  /** Steps still to be explained, while the procedure is showing. */
+  unwritten?: ReadonlySet<string>;
   /** Link this process to another. */
   onLink?: () => void;
 }
@@ -60,6 +62,7 @@ function CaptureTable({
   onHide,
   before,
   after,
+  unwritten,
   onLink,
 }: CaptureTableProps) {
   return (
@@ -97,6 +100,7 @@ function CaptureTable({
                 dimmed={
                   highlight !== null && !entry.step.systems?.includes(highlight)
                 }
+                unwritten={unwritten?.has(entry.id)}
                 actions={actions}
               />
             ))}
@@ -168,11 +172,13 @@ function StepRow({
   entry: { id, number, depth, step },
   selected,
   dimmed,
+  unwritten = false,
   actions,
 }: {
   entry: CaptureStep;
   selected: boolean;
   dimmed: boolean;
+  unwritten?: boolean;
   actions: CaptureActions;
 }) {
   const handleNameKey = (event: React.KeyboardEvent) => {
@@ -203,19 +209,22 @@ function StepRow({
         {kindOf(step) !== 'normal' && <StepSymbol kind={kindOf(step)} />}
         {exception && <span className="visually-hidden"> on an exception path</span>}
       </span>
-      <input
-        {...OUTLINE_FIELD}
-        data-focus={`step-${id}`}
-        style={{ paddingLeft: `calc(var(--rw-space-2) + ${depth} * var(--rw-space-4))` }}
-        aria-label={`Step ${number}`}
-        placeholder={number === 1 ? 'What happens first?' : 'What happens next?'}
-        title={step.label}
-        value={step.label}
-        maxLength={500}
-        onChange={(event) => actions.renameStep(id, event.target.value)}
-        onKeyDown={handleNameKey}
-        onFocus={() => actions.selectStep(id)}
-      />
+      <span className="ws-step-name">
+        <input
+          {...OUTLINE_FIELD}
+          data-focus={`step-${id}`}
+          style={{ paddingLeft: `calc(var(--rw-space-2) + ${depth} * var(--rw-space-4))` }}
+          aria-label={`Step ${number}`}
+          placeholder={number === 1 ? 'What happens first?' : 'What happens next?'}
+          title={step.label}
+          value={step.label}
+          maxLength={500}
+          onChange={(event) => actions.renameStep(id, event.target.value)}
+          onKeyDown={handleNameKey}
+          onFocus={() => actions.selectStep(id)}
+        />
+        {unwritten && <span className="ws-tag is-warning">Not written</span>}
+      </span>
       <AnswerCell
         id={id}
         kind="roles"

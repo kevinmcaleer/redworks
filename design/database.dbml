@@ -202,6 +202,10 @@ Table process_maps {
   // 019). "" is the lane with no role. Empty means order of first mention.
   lane_order jsonb [not null, default: `'[]'`]
 
+  // What the Procedure view says before the first step: purpose, when, needs,
+  // owner, check_by (migration 021). Instructions are in nodes.data.
+  procedure jsonb [not null, default: `'{}'`]
+
   // The process's own Documentation tab (migration 010). Markdown.
   documentation text
 

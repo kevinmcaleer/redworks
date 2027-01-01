@@ -47,6 +47,7 @@ export function toOutline(discovery: Discovery): Outline {
   return {
     ...withLocalIds(discovery.milestones, discovery.unassigned),
     laneOrder: discovery.lane_order,
+    procedure: discovery.procedure,
   };
 }
 
@@ -160,6 +161,7 @@ export function useDiscovery(
           milestones: outlineRef.current.milestones,
           unassigned: outlineRef.current.unassigned,
           lane_order: outlineRef.current.laneOrder,
+          procedure: outlineRef.current.procedure,
         });
         // Only the ids are taken from the answer. Adopting the whole outline
         // would be simpler, but it would undo any keystroke that arrived while

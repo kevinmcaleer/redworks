@@ -1,0 +1,29 @@
+/* Printing a page of the app: the document, without the app around it. */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+
+  /* Undo every fixed height and scroll region between the page and the
+   * document — anything that scrolls on screen is clipped on paper. */
+  html,
+  body,
+  #root,
+  .layout,
+  .blueprint,
+  .blueprint-body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  /* The app chrome is not part of the document. */
+  .layout > .navbar,
+  .blueprint-header,
+  .blueprint-tabs {
+    display: none !important;
+  }
+}
