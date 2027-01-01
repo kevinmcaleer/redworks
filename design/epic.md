@@ -269,6 +269,11 @@ Text that is not in the outline yet keeps the browser's own undo: the role and
 system search, a pain point being written, and anything in a dialog. Pain points
 save on their own, so undo does not cover them.
 
+**A step is chosen or none is.** Choosing one opens its panel and, on the process
+map, the "+" that adds a step after it. A click on an empty part of either map,
+Escape, or closing the panel leaves none chosen and takes the "+" away. A pain
+point half typed is still there on coming back to the step.
+
 ### Phases on the process map
 
 A phase's name can be typed over in the map's header. Pointing at the line

@@ -180,6 +180,7 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Decisions from a question mark, with a "no" route
 - [x] Ranked pain points on both maps; highlight a system
 - [x] Hide the pain labels on both maps
+- [x] Leave no step chosen: empty map, Escape or closing the panel
 - [x] Paste a list; undo
 - [x] Redo, and keyboard shortcuts for both
 - [x] Processes page as a table, searchable by system

@@ -6,6 +6,7 @@ import { useCaptureActions } from '../hooks/useCaptureActions';
 import { useCatalogue } from '../hooks/useCatalogue';
 import { useDiscovery } from '../hooks/useDiscovery';
 import { useElementWidth } from '../hooks/useElementWidth';
+import { useEscape } from '../hooks/useEscape';
 import { useFocusKey } from '../hooks/useFocusKey';
 import { usePainLabels } from '../hooks/usePainLabels';
 import { useProcessStates } from '../hooks/useProcessStates';
@@ -122,6 +123,8 @@ function Workspace({
   const [fitting, setFitting] = useState(false);
   const [detailsOf, setDetailsOf] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
+  /** Pain points half typed, by step, so leaving a step does not lose them. */
+  const [painDrafts, setPainDrafts] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
   const [painLabels, togglePainLabels] = usePainLabels();
   const width = useElementWidth(canvasRef, fitting);
@@ -142,6 +145,19 @@ function Workspace({
     setSelectedId(id);
     setPanel('step');
   }, []);
+  const unselect = () => {
+    setSelectedId(null);
+    setPanel((current) => (current === 'step' ? null : current));
+  };
+  useEscape(rootRef, () => {
+    if (!selectedId || picking) return;
+    (document.activeElement as HTMLElement | null)?.blur();
+    unselect();
+  });
+  /** A click on the map itself, rather than on anything drawn there. */
+  const handleCanvasClick = (event: React.MouseEvent) => {
+    if (!(event.target as Element).closest('button, input')) unselect();
+  };
   const pick = useCallback(
     (stepId: string, kind: CatalogueKind, anchor: HTMLElement, typed?: string) =>
       setPicking({ stepId, kind, anchor, typed, fromPanel: false }),
@@ -419,7 +435,7 @@ function Workspace({
           </div>
         )}
 
-        <div className="ws-canvas" ref={canvasRef}>
+        <div className="ws-canvas" ref={canvasRef} onClick={handleCanvasClick}>
           {isEmpty ? (
             <div className="ws-empty">
               <h2>{readOnly ? 'Nothing here yet' : 'What happens first?'}</h2>
@@ -499,7 +515,7 @@ function Workspace({
           }
           onDelete={() => {
             edit((current) => removeActivity(current, selected.id));
-            setPanel(null);
+            unselect();
           }}
           onOpenDetails={() => void openDetails()}
           onOpenLinked={
@@ -507,13 +523,17 @@ function Workspace({
               ? () => onOpenLinked(selected.step.linked_map_id!)
               : undefined
           }
-          onClose={() => setPanel(null)}
+          onClose={unselect}
         >
           {!published && (
             <PainPoints
               key={selected.id}
               problems={ownProblems}
               readOnly={readOnly}
+              draft={painDrafts[selected.id] ?? ''}
+              onDraft={(draft) =>
+                setPainDrafts((drafts) => ({ ...drafts, [selected.id]: draft }))
+              }
               onAdd={addProblem}
               onResolve={(problem, resolved) =>
                 void attempt(async () => {

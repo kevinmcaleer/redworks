@@ -12,14 +12,24 @@ import {
 interface PainPointsProps {
   problems: Problem[];
   readOnly: boolean;
+  /** What is typed but not added yet. */
+  draft: string;
+  onDraft: (draft: string) => void;
   onAdd: (problem: ProblemCreate) => Promise<void>;
   onResolve: (problem: Problem, resolved: boolean) => void;
   onRemove: (problem: Problem) => void;
 }
 
 /** What hurts at one step, and a way to say so. */
-function PainPoints({ problems, readOnly, onAdd, onResolve, onRemove }: PainPointsProps) {
-  const [title, setTitle] = useState('');
+function PainPoints({
+  problems,
+  readOnly,
+  draft,
+  onDraft,
+  onAdd,
+  onResolve,
+  onRemove,
+}: PainPointsProps) {
   const [severity, setSeverity] = useState('medium');
   const [frequency, setFrequency] = useState('occasional');
   const [adding, setAdding] = useState(false);
@@ -27,8 +37,8 @@ function PainPoints({ problems, readOnly, onAdd, onResolve, onRemove }: PainPoin
   const add = async () => {
     setAdding(true);
     try {
-      await onAdd({ title: title.trim(), severity, frequency });
-      setTitle('');
+      await onAdd({ title: draft.trim(), severity, frequency });
+      onDraft('');
     } finally {
       setAdding(false);
     }
@@ -54,11 +64,11 @@ function PainPoints({ problems, readOnly, onAdd, onResolve, onRemove }: PainPoin
           maxLength={255}
           placeholder="Describe a pain point"
           aria-label="Describe a pain point"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          value={draft}
+          onChange={(event) => onDraft(event.target.value)}
         />
       )}
-      {title.trim() && (
+      {draft.trim() && (
         <>
           <Scale label="How bad?" options={SEVERITIES} value={severity} onChange={setSeverity} />
           <Scale

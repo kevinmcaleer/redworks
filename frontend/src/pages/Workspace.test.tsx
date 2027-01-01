@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { demandPlanning, phase, problem, step } from '../test/outlines';
 
 const getDiscovery = vi.fn();
@@ -376,6 +376,90 @@ describe('the two maps', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('What happens?'));
     fireEvent.click(screen.getByRole('button', { name: 'Show capture' }));
     expect(stepNames()).toHaveLength(5);
+  });
+
+  describe('leaving a step', () => {
+    const chosen = () => document.querySelectorAll('.ws-stage .is-selected').length;
+    const canvas = () => document.querySelector('.ws-canvas')!;
+    const choose = () => fireEvent.click(document.querySelector('[data-step="s4"]')!);
+    const expectNoneChosen = () => {
+      expect(chosen()).toBe(0);
+      expect(screen.queryByLabelText('Add a step after this one')).toBeNull();
+      expect(screen.queryByLabelText('What happens?')).toBeNull();
+    };
+
+    it.each([
+      ['a click on empty map', () => fireEvent.click(canvas().querySelector('svg')!)],
+      ['Escape', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+      [
+        'closing its panel',
+        () => fireEvent.click(screen.getByRole('button', { name: 'Close' })),
+      ],
+    ])('%s leaves no step chosen', async (_, leave) => {
+      await open({ view: 'map' });
+      choose();
+      expect(chosen()).toBe(1);
+      expect(screen.getByLabelText('Add a step after this one')).toBeTruthy();
+
+      leave();
+
+      expectNoneChosen();
+    });
+
+    it('works on the discovery map too', async () => {
+      await open();
+      choose();
+
+      fireEvent.click(canvas());
+
+      expectNoneChosen();
+    });
+
+    it('takes the caret out of the capture table on Escape', async () => {
+      await open({ view: 'map' });
+      act(() => stepBox(4).focus());
+      expect(chosen()).toBe(1);
+
+      fireEvent.keyDown(stepBox(4), { key: 'Escape' });
+
+      expectNoneChosen();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('keeps the step when Escape only closes the list of roles', async () => {
+      await open({ view: 'map' });
+      choose();
+      fireEvent.click(screen.getByLabelText(/^Who does it\?/));
+
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+
+      expect(screen.queryByRole('combobox')).toBeNull();
+      expect(chosen()).toBe(1);
+    });
+
+    it('leaves Escape in a box outside the workspace alone', async () => {
+      await open({ view: 'map' });
+      choose();
+      const outside = document.createElement('input');
+      statusSlot.append(outside);
+
+      fireEvent.keyDown(outside, { key: 'Escape' });
+
+      expect(chosen()).toBe(1);
+    });
+
+    it('keeps a pain point that was half typed', async () => {
+      await open({ view: 'map' });
+      choose();
+      fireEvent.change(screen.getByLabelText('Describe a pain point'), {
+        target: { value: 'Always late' },
+      });
+
+      fireEvent.click(canvas());
+      choose();
+
+      expect(screen.getByDisplayValue('Always late')).toBeTruthy();
+    });
   });
 
   it('fits the map to the space there is', async () => {
