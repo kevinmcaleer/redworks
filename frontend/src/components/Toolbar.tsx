@@ -143,7 +143,10 @@ function Toolbar({
           <div className="node-palette-group" key={group}>
             <span className="node-palette-label">{group}</span>
             {NODE_PALETTE.filter(
-              (node) => node.group === group && !node.attachesToActivity
+              (node) =>
+                node.group === group &&
+                !node.attachesToActivity &&
+                !node.forExistingSteps
             ).map((node) => (
               <div
                 key={node.type}

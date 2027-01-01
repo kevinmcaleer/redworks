@@ -8,6 +8,7 @@ import {
   type CaptureStep,
 } from '../../utils/capture';
 import SidePanel from './SidePanel';
+import StepKindPicker from './StepKindPicker';
 
 interface StepPanelProps {
   entry: CaptureStep;
@@ -62,6 +63,13 @@ function StepPanel({
           }}
         />
       </Form.Group>
+      {step.subtype !== 'subprocess' && (
+        <StepKindPicker
+          step={step}
+          readOnly={readOnly}
+          onPick={(kind) => onChange(() => ({ subtype: kind }), 'kind')}
+        />
+      )}
       <PanelAnswer
         label="Who does it?"
         kind="roles"

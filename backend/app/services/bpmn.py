@@ -59,8 +59,13 @@ TASK_OF_SUBTYPE = {
     "service": "serviceTask",
     "robot": "scriptTask",
     "decision": "businessRuleTask",
+    node_kinds.MESSAGE: "sendTask",
 }
 SUBTYPE_OF_TASK = {value: key for key, value in TASK_OF_SUBTYPE.items()}
+
+#: Steps written as an element that means something else, or nothing so exact,
+#: when it is read back. ``rw:display`` carries the subtype so that it survives.
+NAMED_IN_EXTENSION = (node_kinds.CHECK, node_kinds.WAIT)
 
 GATEWAY_OF_SUBTYPE = {
     "exclusive": "exclusiveGateway",
@@ -235,6 +240,8 @@ def _export_node(process, node: Node, values: list, keys: dict) -> None:
             element = ET.SubElement(process, _q(BPMN, "callActivity"), attrs)
         else:
             element = ET.SubElement(process, _q(BPMN, "subProcess"), attrs)
+    elif node.subtype == node_kinds.WAIT:
+        element = ET.SubElement(process, _q(BPMN, "intermediateCatchEvent"), attrs)
     else:
         tag = TASK_OF_SUBTYPE.get(node.subtype, "task")
         element = ET.SubElement(process, _q(BPMN, tag), attrs)
@@ -255,6 +262,8 @@ def _export_node(process, node: Node, values: list, keys: dict) -> None:
         display_attrs["participant"] = node.participant
     if node.parent_node_id:
         display_attrs["parentRef"] = _ncname(node.parent_node_id)
+    if node.kind == node_kinds.ACTIVITY and node.subtype in NAMED_IN_EXTENSION:
+        display_attrs["step"] = node.subtype
     if display_attrs:
         ET.SubElement(extension, _q(RW, "display"), display_attrs)
     for value in values:
@@ -275,6 +284,11 @@ def _export_node(process, node: Node, values: list, keys: dict) -> None:
         )
     if len(extension) == 0:
         element.remove(extension)
+    # BPMN wants what triggers an event after its documentation and extensions.
+    if node.kind == node_kinds.ACTIVITY and node.subtype == node_kinds.WAIT:
+        ET.SubElement(
+            element, _q(BPMN, "timerEventDefinition"), {"id": _ncname(uuid.uuid4())}
+        )
 
 
 def _export_event(process, node: Node, attrs: dict):
@@ -366,7 +380,6 @@ NORMALIZATIONS = {
     "dataObjectReference": "a data object became a normal activity",
     "dataObject": "a data object became a normal activity",
     "dataStoreReference": "a data store became a normal activity",
-    "sendTask": "a send task became a normal task",
     "receiveTask": "a receive task became a normal task",
     "manualTask": "a manual task became a user task",
     "transaction": "a transaction became a subprocess",
@@ -479,16 +492,20 @@ async def import_bpmn(
             associations.append(element)
             continue
 
-        kind, subtype = _normalize(tag, element, report)
+        extension = element.find(_q(BPMN, "extensionElements"))
+        display = (
+            extension.find(_q(RW, "display")) if extension is not None else None
+        )
+        step = display.get("step") if display is not None else None
+        if step in NAMED_IN_EXTENSION:
+            kind, subtype = node_kinds.ACTIVITY, step
+        else:
+            kind, subtype = _normalize(tag, element, report)
         if kind is None:
             report.append(f"'{tag}' is not supported and was skipped")
             continue
 
         x, y, width, height = position_of(ref)
-        extension = element.find(_q(BPMN, "extensionElements"))
-        display = (
-            extension.find(_q(RW, "display")) if extension is not None else None
-        )
         milestone_ref = display.get("milestoneRef") if display is not None else None
         parent_ref = display.get("parentRef") if display is not None else None
 
@@ -642,7 +659,7 @@ def _normalize(tag: str, element: ET.Element, report: list[str]):
             return node_kinds.ACTIVITY, node_kinds.SUBPROCESS
         if tag == "manualTask":
             return node_kinds.ACTIVITY, "user"
-        if tag in ("sendTask", "receiveTask"):
+        if tag == "receiveTask":
             return node_kinds.ACTIVITY, node_kinds.NORMAL
         if tag == "intermediateThrowEvent":
             return node_kinds.EVENT, "intermediate_message"

@@ -7,6 +7,7 @@ import {
   DecisionNode,
   BoundaryMessageNode,
   BoundaryTimerNode,
+  CheckTaskNode,
   DecisionTaskNode,
   EndErrorNode,
   EndMessageNode,
@@ -15,6 +16,7 @@ import {
   InclusiveGatewayNode,
   IntermediateMessageNode,
   IntermediateTimerNode,
+  MessageTaskNode,
   ParallelGatewayNode,
   RobotTaskNode,
   StartMessageNode,
@@ -24,6 +26,7 @@ import {
   SystemNode,
   TaskNode,
   UserTaskNode,
+  WaitNode,
 } from './BpmnNodes';
 import { SwimlaneNode } from './SwimlaneNode';
 import { MilestoneColumnNode } from './MilestoneColumnNode';
@@ -65,6 +68,9 @@ export const nodeTypes = {
   'activity/service': SystemNode,
   'activity/robot': RobotTaskNode,
   'activity/subprocess': SubprocessNode,
+  'activity/check': CheckTaskNode,
+  'activity/wait': WaitNode,
+  'activity/message': MessageTaskNode,
 
   // Gateways — one diamond, a symbol for how flow branches.
   'gateway/exclusive': ExclusiveGatewayNode,
@@ -108,6 +114,12 @@ export interface PaletteEntry {
    * else — a boundary event on empty canvas is not a thing.
    */
   attachesToActivity?: boolean;
+  /**
+   * Chosen for a step on the process map. A step can be changed to or from one
+   * here, but the palette, which has the BPMN event for the same thing, does
+   * not offer it as another shape to drag.
+   */
+  forExistingSteps?: boolean;
 }
 
 /** Every element type, in the order the palette shows them. */
@@ -118,6 +130,14 @@ export const NODE_PALETTE: readonly PaletteEntry[] = [
   { type: 'activity/service', label: 'Service', group: 'Tasks' },
   { type: 'activity/robot', label: 'Robot', group: 'Tasks' },
   { type: 'activity/subprocess', label: 'Subprocess', group: 'Tasks' },
+  { type: 'activity/check', label: 'Check', group: 'Tasks', forExistingSteps: true },
+  { type: 'activity/wait', label: 'Wait', group: 'Tasks', forExistingSteps: true },
+  {
+    type: 'activity/message',
+    label: 'Send message',
+    group: 'Tasks',
+    forExistingSteps: true,
+  },
 
   { type: 'gateway/exclusive', label: 'Exclusive', group: 'Gateways' },
   { type: 'gateway/parallel', label: 'Parallel', group: 'Gateways' },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { demandPlanning, phase, step } from '../test/outlines';
 import { phasesOf } from './capture';
-import { layoutSwimlanes } from './swimlaneLayout';
+import { layoutSwimlanes, sizeOf } from './swimlaneLayout';
 
 const layoutOf = (steps: ReturnType<typeof step>[]) =>
   layoutSwimlanes(phasesOf({ milestones: [phase('p', 'Plan', steps)], unassigned: [] }));
@@ -67,6 +67,18 @@ describe('laying out the process map', () => {
     ]);
 
     expect(layout.labels.map((label) => label.text)).toEqual(['Yes', 'Yes']);
+  });
+
+  it('draws a wait smaller than the steps either side, and reaches it with a line', () => {
+    const layout = layoutOf([
+      step('a', 'Order'),
+      step('b', 'Goods arrive', { subtype: 'wait' }),
+    ]);
+    const [task, wait] = layout.steps;
+
+    expect(wait.wait).toBe(true);
+    expect(sizeOf(wait).width).toBeLessThan(sizeOf(task).width);
+    expect(layout.lines).toContain(`H${wait.x - sizeOf(wait).width / 2 - 6}`);
   });
 
   it('copes with nothing to draw', () => {

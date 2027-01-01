@@ -1,6 +1,7 @@
 import type { DiscoveryActivity, Problem } from '../services/api';
 import { distinct, noRouteOf, phasesOf, type CaptureStep } from './capture';
 import type { Outline } from './outline';
+import { kindName } from './stepKinds';
 import { rankPains, RESOLVED, type RankedPain } from './painPoints';
 
 /** What a future state does differently, step by step and pain by pain. */
@@ -60,6 +61,12 @@ function whoChange(before: DiscoveryActivity, after: DiscoveryActivity): string[
   return was === is ? [] : [`Done by ${is}, was ${was}`];
 }
 
+function kindChange(before: DiscoveryActivity, after: DiscoveryActivity): string[] {
+  const was = kindName(before).toLowerCase();
+  const is = kindName(after).toLowerCase();
+  return was === is ? [] : [`Kind of step is now ${is}, was ${was}`];
+}
+
 /** What is different about one step. Empty when nothing is. */
 function detailsOf(
   before: DiscoveryActivity,
@@ -72,6 +79,7 @@ function detailsOf(
     ...(before.label.trim() === after.label.trim()
       ? []
       : [`Was “${before.label.trim()}”`]),
+    ...kindChange(before, after),
     ...whoChange(before, after),
     ...systemChanges(before, after),
     ...(routeSource === noRouteOf(before) ? [] : ['“No” goes somewhere else']),

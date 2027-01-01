@@ -274,6 +274,25 @@ map, the "+" that adds a step after it. A click on an empty part of either map,
 Escape, or closing the panel leaves none chosen and takes the "+" away. A pain
 point half typed is still there on coming back to the step.
 
+### Kinds of step
+
+The step panel asks "What kind of step?". The answer is the step's `subtype`, so
+it travels with snapshots, published versions and exports. Six, because a longer
+list slows down the person capturing; the rest of BPMN is on the detailed diagram.
+
+| Kind | `subtype` | On the process map | In BPMN |
+|---|---|---|---|
+| Task | `normal` | Box | Task |
+| Decision | `decision`, or a name ending in "?" | Diamond | Business rule task on export; a diamond is BPMN's gateway |
+| Check | `check` | Box with a tick | No symbol of its own; exports as a task |
+| Wait | `wait` | Double ring with a clock | Intermediate timer event |
+| Automatic | `service` | Box with a gear | Service task |
+| Message | `message` | Box with an envelope | Send task |
+
+A question is a decision unless another kind was chosen for it (`isDecision` in
+`utils/capture.ts`). Check, wait and message can be changed on the detailed
+diagram, where each is a box with an icon, but are not in its palette.
+
 ### Phases on the process map
 
 A phase's name can be typed over in the map's header. Pointing at the line
@@ -495,7 +514,7 @@ Nothing here is a placeholder for "the rest of BPMN later".
 
 | Kind | Subtypes |
 |---|---|
-| Activity | normal, decision, user, service, robot, subprocess |
+| Activity | normal, decision, user, service, robot, subprocess, check, wait, message |
 | Gateway | exclusive, parallel, inclusive |
 | Event | start (normal/message/timer), end (normal/message/error), intermediate (message/timer), boundary (message/timer/error) |
 

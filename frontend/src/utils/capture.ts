@@ -49,8 +49,15 @@ export function phasesOf(outline: Outline): CapturePhase[] {
   return phases;
 }
 
-/** A step worded as a question is a decision. */
-export function isDecision(step: Pick<DiscoveryActivity, 'label'>): boolean {
+/** Kinds somebody has to choose, so the wording of the name does not matter. */
+const CHOSEN_KINDS = ['check', 'wait', 'message', 'service', 'robot'];
+
+/** A decision is a step said to be one, or one worded as a question. */
+export function isDecision(
+  step: Pick<DiscoveryActivity, 'label' | 'subtype'>
+): boolean {
+  if (step.subtype === 'decision') return true;
+  if (CHOSEN_KINDS.includes(step.subtype ?? '')) return false;
   return /\?\s*$/.test(step.label);
 }
 

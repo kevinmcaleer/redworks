@@ -187,6 +187,47 @@ async def test_the_round_trip_survives(client, process_map):
     assert details["documentation"] == "Walk to aisle four."
 
 
+async def test_steps_of_the_process_map_export_as_bpmn_and_come_back(
+    client, process_map
+):
+    """A wait is BPMN's timer event. A check has no symbol, so it is a task."""
+    kinds = ["check", "wait", "message"]
+    saved = await client.put(
+        f"/api/maps/{process_map.id}/discovery",
+        json={
+            "version": process_map.version,
+            "milestones": [
+                {
+                    "name": "Receive",
+                    "activities": [
+                        {"label": kind, "subtype": kind} for kind in kinds
+                    ],
+                }
+            ],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+
+    exported = (await client.get(f"/api/maps/{process_map.id}/export/bpmn")).content
+
+    process = ET.fromstring(exported).find(q(BPMN, "process"))
+    assert process.find(q(BPMN, "task")).get("name") == "check"
+    assert process.find(q(BPMN, "sendTask")).get("name") == "message"
+    timer = process.find(q(BPMN, "intermediateCatchEvent"))
+    assert timer.get("name") == "wait"
+    assert timer[-1].tag == q(BPMN, "timerEventDefinition")
+
+    imported = await client.post(
+        "/api/maps/import/bpmn",
+        files={"file": ("steps.bpmn", io.BytesIO(exported), "application/xml")},
+    )
+    outline = (
+        await client.get(f"/api/maps/{imported.json()['map_id']}/discovery")
+    ).json()
+    steps = [step for phase in outline["milestones"] for step in phase["activities"]]
+    assert {step["label"]: step["subtype"] for step in steps} == dict(zip(kinds, kinds))
+
+
 # ---------------------------------------------------- normalization import
 
 
@@ -226,7 +267,6 @@ async def test_a_third_party_file_imports_with_a_full_report(client):
     assert "event gateway became a normal activity" in report
     assert "data object became a normal activity" in report
     assert "manual task became a user task" in report
-    assert "send task became a normal task" in report
     assert "throw event became an intermediate message event" in report
     assert "signal" in report  # the exotic start flavour, normalised
     assert "no lanes" in report
@@ -240,6 +280,7 @@ async def test_a_third_party_file_imports_with_a_full_report(client):
     assert kinds["Wait for reply"] == ("activity", "normal")
     assert kinds["Claim form"] == ("activity", "normal")
     assert kinds["Stamp the form"] == ("activity", "user")
+    assert kinds["Send the letter"] == ("activity", "message")
     assert kinds["Claim received"] == ("event", "start_normal")
     assert {lane["name"] for lane in canvas["swimlanes"]} == {"Unassigned"}
     assert {m["name"] for m in canvas["milestones"]} == {"Imported"}
