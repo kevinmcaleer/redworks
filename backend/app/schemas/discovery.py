@@ -9,7 +9,7 @@ the server derives ``order_index`` from that, so there is no way for the two to
 disagree about what "third" means.
 """
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
@@ -72,6 +72,17 @@ def _depth(activities: list[DiscoveryActivity], level: int = 1) -> int:
     return max(_depth(child.children, level + 1) for child in activities)
 
 
+class Procedure(BaseModel):
+    """What somebody following the process reads before the first step."""
+
+    purpose: str = Field(default="", max_length=2000)
+    when: str = Field(default="", max_length=2000)
+    needs: str = Field(default="", max_length=2000)
+    owner: str = Field(default="", max_length=255)
+    #: When somebody should next make sure it is still right.
+    check_by: date | None = None
+
+
 class DiscoverySave(BaseModel):
     version: int = Field(
         ge=1,
@@ -90,6 +101,8 @@ class DiscoverySave(BaseModel):
     lane_order: list[Annotated[str, Field(max_length=255)]] | None = Field(
         default=None, max_length=500
     )
+    #: Left out of a save, the map keeps what it has.
+    procedure: Procedure | None = None
 
     @model_validator(mode="after")
     def _validate_depth(self) -> "DiscoverySave":
@@ -111,6 +124,7 @@ class DiscoveryRead(BaseModel):
     unassigned: list[DiscoveryActivity]
     updated_at: datetime | None = None
     lane_order: list[str] = Field(default_factory=list)
+    procedure: Procedure = Field(default_factory=Procedure)
     #: The diagram has shapes or lines the outline cannot describe, so drawing
     #: one from the outline would leave some of it out.
     hand_drawn: bool = False

@@ -445,6 +445,17 @@ export interface DiscoveryMilestone {
   activities: DiscoveryActivity[];
 }
 
+/** What somebody following a process reads before its first step. */
+export interface Procedure {
+  purpose: string;
+  /** What sets it off. */
+  when: string;
+  needs: string;
+  owner: string;
+  /** The day to make sure it is still right, as YYYY-MM-DD. */
+  check_by: string | null;
+}
+
 export interface Discovery {
   map_id: string;
   version: number;
@@ -453,6 +464,7 @@ export interface Discovery {
   unassigned: DiscoveryActivity[];
   /** The lanes of the process map, top first. "" is the one with no role. */
   lane_order?: string[];
+  procedure?: Procedure;
   /** The diagram holds shapes or lines an outline cannot describe. */
   hand_drawn?: boolean;
   /** Pain points by step id. Working version only. */
@@ -464,6 +476,7 @@ export interface DiscoverySaveRequest {
   milestones: DiscoveryMilestone[];
   unassigned: DiscoveryActivity[];
   lane_order?: string[];
+  procedure?: Procedure;
 }
 
 export interface DiscoverySaveResult extends Discovery {
@@ -473,7 +486,7 @@ export interface DiscoverySaveResult extends Discovery {
 
 // --------------------------------------------------------------------- api
 
-export type MapView = 'discovery' | 'map' | 'diagram' | 'documentation';
+export type MapView = 'discovery' | 'map' | 'procedure' | 'diagram' | 'documentation';
 
 /**
  * What can be documented. All three answer the same questions, which is why

@@ -33,7 +33,7 @@ import PlaybacksPanel from '../components/playbacks/PlaybacksPanel';
 import PlaybackAuthor from '../components/playbacks/PlaybackAuthor';
 import PlaybackRun from '../components/playbacks/PlaybackRun';
 
-const VIEWS: MapView[] = ['discovery', 'map', 'diagram', 'documentation'];
+const VIEWS: MapView[] = ['discovery', 'map', 'procedure', 'diagram', 'documentation'];
 
 function isView(value: string | undefined): value is MapView {
   return VIEWS.some((view) => view === value);
@@ -175,7 +175,8 @@ function Blueprint() {
   }
 
   const active: MapView = isView(view) ? view : 'discovery';
-  const isMapView = active === 'discovery' || active === 'map';
+  const isMapView =
+    active === 'discovery' || active === 'map' || active === 'procedure';
   const show = (next: MapView) => navigate(`/maps/${mapId}/${next}${location.search}`);
   const tabs = <ViewTabs active={active} onChange={show} />;
   const nothingPublished = viewing && map.published_snapshot_id === null;
@@ -216,7 +217,7 @@ function Blueprint() {
     if (analyzing && active === 'diagram') {
       return onDiagram(<AnalyzeDiagram mapId={mapId} published={viewing} />);
     }
-    if (analyzing && isMapView) {
+    if (analyzing && isMapView && active !== 'procedure') {
       return <AnalyzeOutline mapId={mapId} published={viewing} />;
     }
     if (nothingPublished) return null;
@@ -234,7 +235,8 @@ function Blueprint() {
       <Workspace
         key={mapId}
         mapId={mapId}
-        view={active === 'map' ? 'map' : 'discovery'}
+        view={active === 'map' || active === 'procedure' ? active : 'discovery'}
+        name={map.name}
         published={viewing}
         readOnly={viewing || !canEdit}
         organizationName={user?.organization_name ?? 'your list'}
@@ -261,7 +263,11 @@ function Blueprint() {
 
   // The workspace draws the tabs over its maps. Anything else gets them here.
   const inWorkspace =
-    isMapView && !running && !authoring && !analyzing && !nothingPublished;
+    isMapView &&
+    !running &&
+    !authoring &&
+    !(analyzing && active !== 'procedure') &&
+    !nothingPublished;
 
   return (
     <div className="blueprint">

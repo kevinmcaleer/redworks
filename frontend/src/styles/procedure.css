@@ -1,0 +1,563 @@
+/* The Procedure view: the page that is written, read and printed, and the one
+ * step at a time of somebody following it. */
+@import './print.css';
+
+.proc-document {
+  max-width: var(--rw-measure);
+  margin: 0 auto;
+  padding: var(--rw-space-5) var(--rw-space-6) var(--rw-space-7);
+}
+
+.proc-edition {
+  display: none;
+}
+
+.proc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--rw-space-1) var(--rw-space-3);
+}
+
+.proc-head h2,
+.proc-now h3 {
+  font-size: var(--rw-text-2xl);
+  font-weight: var(--rw-weight-semibold);
+  line-height: var(--rw-leading-tight);
+}
+
+.proc-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------- a box that grows */
+
+/* The wrapper draws the text a second time, unseen, and both share one grid
+ * cell, so the box is as tall as what is in it. */
+.proc-grow {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.proc-grow::after {
+  content: attr(data-value) ' ';
+  visibility: hidden;
+}
+
+.proc-grow::after,
+.proc-grow textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: var(--rw-space-1) var(--rw-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--rw-radius-md);
+  line-height: var(--rw-leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.proc-grow textarea {
+  width: 100%;
+  overflow: hidden;
+  resize: none;
+  background: transparent;
+}
+
+.proc-grow textarea::placeholder {
+  color: var(--rw-color-text-muted);
+}
+
+.proc-grow textarea:hover {
+  border-color: var(--rw-color-border-strong);
+}
+
+.proc-grow textarea:focus {
+  background: var(--rw-color-surface);
+  border-color: var(--rw-color-focus);
+  outline: 0;
+}
+
+/* The words in a box line up with the words outside it. */
+.proc-document > div > .proc-grow,
+.proc-facts .proc-grow {
+  margin-left: calc(-1 * var(--rw-space-2));
+}
+
+/* ------------------------------------------------- before the first step */
+
+.proc-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rw-space-3) var(--rw-space-5);
+  margin: 0;
+  padding: var(--rw-space-4) 0;
+  border-bottom: 1px solid var(--rw-color-border-strong);
+}
+
+.proc-facts dt {
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+  font-weight: var(--rw-weight-medium);
+}
+
+.proc-facts dd {
+  margin: 0;
+  line-height: var(--rw-leading-body);
+  white-space: pre-wrap;
+}
+
+.proc-facts .proc-grow::after,
+.proc-facts .proc-grow textarea {
+  padding-block: 0;
+}
+
+.proc-facts input[type='date'] {
+  display: inline-block;
+  width: auto;
+  margin-right: var(--rw-space-2);
+}
+
+.proc-phase {
+  margin: var(--rw-space-5) 0 0;
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-xs);
+  font-weight: var(--rw-weight-semibold);
+  letter-spacing: var(--rw-tracking-caps);
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------- one step */
+
+.proc-step {
+  --proc-indent: 38px;
+
+  padding: var(--rw-space-5) 0 var(--rw-space-4);
+  border-bottom: 1px solid var(--rw-color-border);
+}
+
+.proc-step.is-inside {
+  margin-left: var(--proc-indent);
+}
+
+.proc-step-head {
+  display: flex;
+  align-items: center;
+  gap: var(--rw-space-3);
+  margin-bottom: var(--rw-space-2);
+}
+
+.proc-step-head h3 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--rw-text-lg);
+  font-weight: var(--rw-weight-semibold);
+  line-height: var(--rw-leading-tight);
+}
+
+.proc-number {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--rw-radius-pill);
+  background: var(--rw-color-surface-inverse);
+  color: var(--rw-color-text-inverse);
+  font-weight: var(--rw-weight-semibold);
+}
+
+.proc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rw-space-1);
+}
+
+.proc-instructions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proc-instruction {
+  display: flex;
+  align-items: flex-start;
+  border-radius: var(--rw-radius-md);
+}
+
+.proc-instruction:hover,
+.proc-instruction:focus-within {
+  background: var(--rw-color-page);
+}
+
+.proc-instruction-number {
+  flex: none;
+  width: var(--proc-indent);
+  padding: 6px 0 0 var(--rw-space-1);
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+}
+
+.proc-instruction > .proc-text {
+  padding: var(--rw-space-1) var(--rw-space-2);
+}
+
+.proc-tools {
+  flex: none;
+  opacity: 0;
+}
+
+.proc-instruction:hover .proc-tools,
+.proc-instruction:focus-within .proc-tools {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .proc-tools {
+    opacity: 1;
+  }
+}
+
+.proc-unwritten,
+.proc-ways,
+.proc-step .proc-screenshot,
+.proc-step .proc-callout {
+  margin-left: calc(var(--proc-indent) + var(--rw-space-1));
+}
+
+.proc-unwritten {
+  margin-bottom: var(--rw-space-1);
+  color: var(--rw-color-text-muted);
+}
+
+.proc-add {
+  margin-left: calc(var(--proc-indent) - var(--rw-space-1));
+}
+
+.proc-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rw-space-2);
+  margin: var(--rw-space-2) 0;
+  padding: var(--rw-space-1) var(--rw-space-3);
+  border: 1px solid;
+  border-radius: var(--rw-radius-md);
+}
+
+.proc-callout strong {
+  flex: none;
+  padding: var(--rw-space-1) 0;
+}
+
+.proc-callout > .proc-text {
+  padding: var(--rw-space-1) var(--rw-space-2);
+}
+
+.proc-callout.is-warning {
+  background: var(--rw-color-warning-subtle);
+  border-color: var(--rw-color-warning-border);
+}
+
+.proc-callout.is-warning strong {
+  color: var(--rw-color-warning-text);
+}
+
+.proc-callout.is-done {
+  background: var(--rw-color-success-subtle);
+  border-color: var(--rw-color-success-border);
+}
+
+.proc-callout.is-done strong {
+  color: var(--rw-color-success-strong);
+}
+
+.proc-screenshot {
+  margin-bottom: var(--rw-space-2);
+}
+
+.proc-screenshot img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  border: 1px solid var(--rw-color-border-strong);
+  border-radius: var(--rw-radius-md);
+}
+
+.proc-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rw-space-2);
+  margin-top: var(--rw-space-3);
+}
+
+.proc-keys {
+  margin-top: var(--rw-space-4);
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+}
+
+/* ------------------------------------------------------------ following */
+
+.proc-follow {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--rw-color-surface);
+}
+
+.proc-follow-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.proc-rail {
+  flex: none;
+  width: var(--rw-panel-width);
+  padding: var(--rw-space-3) var(--rw-space-2);
+  overflow: auto;
+  border-right: 1px solid var(--rw-color-border);
+}
+
+.proc-rail p {
+  padding: var(--rw-space-3) var(--rw-space-2);
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-sm);
+}
+
+.proc-rail-step {
+  display: flex;
+  gap: var(--rw-space-2);
+  width: 100%;
+  padding: var(--rw-space-2);
+  border: 0;
+  border-radius: var(--rw-radius-md);
+  background: transparent;
+  text-align: left;
+}
+
+.proc-rail-step.is-inside {
+  padding-left: var(--rw-space-5);
+}
+
+.proc-rail-step:hover {
+  background: var(--rw-color-hover);
+}
+
+.proc-rail-step[aria-current] {
+  background: var(--rw-color-selected);
+  font-weight: var(--rw-weight-medium);
+}
+
+.proc-rail-step small {
+  display: block;
+  color: var(--rw-color-text-muted);
+  font-weight: var(--rw-weight-regular);
+}
+
+.proc-rail-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--rw-color-text-muted);
+  border-radius: var(--rw-radius-pill);
+  font-size: var(--rw-text-sm);
+  font-weight: var(--rw-weight-semibold);
+}
+
+.proc-rail-mark.is-done {
+  border-color: var(--rw-color-success-strong);
+  background: var(--rw-color-success-strong);
+  color: var(--rw-color-text-inverse);
+}
+
+.proc-now {
+  flex: 1;
+  min-width: 0;
+  padding: var(--rw-space-5) var(--rw-space-6) var(--rw-space-7);
+  overflow: auto;
+}
+
+.proc-now > * {
+  max-width: var(--rw-measure);
+}
+
+.proc-now h3 {
+  margin: var(--rw-space-2) 0 var(--rw-space-4);
+  outline: 0;
+}
+
+.proc-tick {
+  display: flex;
+  gap: var(--rw-space-3);
+  padding: var(--rw-space-2);
+  font-size: var(--rw-text-lg);
+}
+
+.proc-tick .form-check-input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 2px 0 0;
+}
+
+.proc-tick .form-check-label {
+  flex: 1;
+  cursor: pointer;
+  white-space: pre-wrap;
+}
+
+.proc-tick .form-check-input:checked + .form-check-label {
+  color: var(--rw-color-text-muted);
+}
+
+.proc-now .proc-screenshot,
+.proc-now .proc-callout {
+  margin-left: var(--rw-space-7);
+}
+
+.proc-now > .proc-callout {
+  max-width: calc(var(--rw-measure) - var(--rw-space-7));
+}
+
+.proc-handover {
+  padding: var(--rw-space-2) var(--rw-space-3);
+  border: 1px solid var(--rw-color-warning-border);
+  border-radius: var(--rw-radius-md);
+  background: var(--rw-color-warning-subtle);
+}
+
+.proc-question {
+  margin: var(--rw-space-5) 0 0;
+  font-size: var(--rw-text-lg);
+  font-weight: var(--rw-weight-semibold);
+}
+
+.proc-onward {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rw-space-2);
+  margin-top: var(--rw-space-4);
+}
+
+@media (max-width: 900px) {
+  .proc-document,
+  .proc-now {
+    padding-inline: var(--rw-space-4);
+  }
+
+  .proc-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .proc-step-head,
+  .proc-instruction {
+    flex-wrap: wrap;
+  }
+
+  .proc-instruction .proc-grow {
+    flex-basis: calc(100% - var(--proc-indent));
+  }
+
+  .proc-tools {
+    margin-left: var(--proc-indent);
+    opacity: 1;
+  }
+
+  .proc-follow-body {
+    flex-direction: column;
+  }
+
+  /* The step itself comes first where there is no room beside it. */
+  .proc-rail {
+    order: 1;
+    width: 100%;
+    border-top: 1px solid var(--rw-color-border);
+    border-right: 0;
+  }
+}
+
+/* ------------------------------------------------------------- on paper */
+
+@media print {
+  .workspace.is-procedure,
+  .is-procedure .ws-stage,
+  .is-procedure .ws-canvas,
+  .proc-follow,
+  .proc-follow-body,
+  .proc-now {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .is-procedure :is(.ws-capture, .ws-side, .ws-bar, .ws-notice),
+  .proc-rail,
+  .proc-tools,
+  .proc-add,
+  .proc-keys,
+  .proc-onward {
+    display: none;
+  }
+
+  .proc-document {
+    max-width: none;
+    padding: 0;
+  }
+
+  .proc-edition {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: var(--rw-space-3);
+    color: var(--rw-color-text-muted);
+    font-size: var(--rw-text-sm);
+  }
+
+  .proc-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* What is drawn under a box is the text itself, at its full height. */
+  .proc-grow textarea {
+    display: none;
+  }
+
+  .proc-grow::after {
+    visibility: visible;
+  }
+
+  .proc-number,
+  .proc-callout,
+  .ws-tag {
+    print-color-adjust: exact;
+  }
+
+  /* A step starts with its first instruction, never alone at a page's foot. */
+  .proc-step-head {
+    break-after: avoid;
+  }
+
+  .proc-instructions li,
+  .proc-callout,
+  .proc-screenshot {
+    break-inside: avoid;
+  }
+
+  .proc-ways {
+    display: block;
+  }
+
+  .proc-ways .btn {
+    display: block;
+    padding: 0;
+    border: 0;
+    opacity: 1;
+  }
+}

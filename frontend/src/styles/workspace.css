@@ -125,6 +125,21 @@
   color: var(--rw-color-text-muted);
 }
 
+.ws-step-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.ws-step-name input {
+  align-self: stretch;
+}
+
+.ws-step-name .ws-tag {
+  flex: none;
+  margin-right: var(--rw-space-1);
+}
+
 .ws-cell,
 .ws-open {
   padding: var(--rw-space-1) var(--rw-space-2);
@@ -188,7 +203,8 @@
   color: var(--rw-color-warning-text);
 }
 
-.ws-foot kbd {
+.ws-foot kbd,
+.proc-keys kbd {
   margin-left: var(--rw-space-1);
   padding: 0 var(--rw-space-1);
   background: var(--rw-color-surface-sunken);
@@ -315,6 +331,11 @@
 .ws-tag.is-info {
   background: var(--rw-blue-100);
   color: var(--rw-color-link-hover);
+}
+
+.ws-tag.is-plain {
+  background: var(--rw-color-surface-sunken);
+  color: var(--rw-color-text);
 }
 
 .ws-tag.is-success {

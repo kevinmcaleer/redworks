@@ -163,12 +163,13 @@ describe('the blueprint shell', () => {
     expect(screen.getByDisplayValue('Customer Onboarding')).toBeTruthy();
   });
 
-  it('leads with the two maps, and shows another view as a tab while it is open', async () => {
+  it('leads with the two maps and the procedure, and shows another view as a tab while it is open', async () => {
     renderAt('/maps/map-1');
     await screen.findByText('Discovery view');
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Discovery map',
       'Process map',
+      'Procedure',
     ]);
 
     choose('More', 'Documentation');

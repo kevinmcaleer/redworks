@@ -14,6 +14,8 @@ import { useDiscovery } from '../hooks/useDiscovery';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { useEscape } from '../hooks/useEscape';
 import { useFocusKey } from '../hooks/useFocusKey';
+import { usePlaceInProcedure } from '../hooks/usePlaceInProcedure';
+import { useInstructionActions } from '../hooks/useInstructionActions';
 import { usePainLabels } from '../hooks/usePainLabels';
 import { useProcessStates } from '../hooks/useProcessStates';
 import { useStepContext } from '../hooks/useStepContext';
@@ -29,9 +31,18 @@ import {
   patchActivity,
   removeActivity,
 } from '../utils/outline';
+import {
+  dayInWords,
+  isUnwritten,
+  NO_PROCEDURE,
+  procedurePhases,
+  today,
+} from '../utils/procedure';
 import { rankPains, RESOLVED } from '../utils/painPoints';
 import { parseSteps } from '../utils/parseSteps';
 import DetailsDialog from '../components/details/DetailsDialog';
+import FollowProcedure from '../components/procedure/FollowProcedure';
+import ProcedureDocument from '../components/procedure/ProcedureDocument';
 import ChangeList from '../components/workspace/ChangeList';
 import CaptureTable from '../components/workspace/CaptureTable';
 import DiscoveryBoard from '../components/workspace/DiscoveryBoard';
@@ -52,13 +63,22 @@ import StateSwitch from '../components/workspace/StateSwitch';
 import StepPanel from '../components/workspace/StepPanel';
 import SwimlaneMap from '../components/workspace/SwimlaneMap';
 import '../styles/workspace.css';
+import '../styles/procedure.css';
 
 /** Past this many steps a map stops being read at a glance. */
 const COMFORTABLE_STEPS = 12;
 
+const HINTS = {
+  discovery: 'What happens in each phase',
+  map: 'How it happens',
+  procedure: 'Exactly how to do it',
+};
+
 interface WorkspaceProps {
   mapId: string;
-  view: 'discovery' | 'map';
+  /** What the process is called, for the top of its procedure. */
+  name?: string;
+  view: 'discovery' | 'map' | 'procedure';
   /** Show what viewers see rather than the working version. */
   published: boolean;
   readOnly: boolean;
@@ -111,6 +131,7 @@ interface Picking {
  */
 function Workspace({
   mapId,
+  name = 'This process',
   view,
   published,
   readOnly,
@@ -201,6 +222,19 @@ function Workspace({
           .find(({ handover }) => handover.link.id === linkId)
       : undefined;
 
+  const passing = (side: 'incoming' | 'outgoing') => [
+    ...handovers[side].map(({ link, otherName }) => ({
+      key: link.id,
+      what: link.what,
+      name: otherName,
+    })),
+    ...(above?.[side] ?? []),
+  ];
+  const written = useMemo(() => procedurePhases(phases), [phases]);
+  const writtenSteps = written.flatMap((phase) => phase.steps);
+  const following = usePlaceInProcedure(writtenSteps);
+  const [isFollowing, setIsFollowing] = useState(false);
+
   const openStep = useCallback((id: string) => {
     setSelectedId(id);
     setPanel('step');
@@ -244,7 +278,10 @@ function Workspace({
     if (!selectedId) return;
     canvasRef.current
       ?.querySelector(`[data-step="${selectedId}"]`)
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      ?.scrollIntoView?.({
+        block: view === 'procedure' ? 'start' : 'nearest',
+        inline: 'nearest',
+      });
   }, [selectedId, view]);
 
   const toggleHighlight = (system: string) =>
@@ -313,6 +350,16 @@ function Workspace({
       setActionError(err instanceof Error ? err.message : 'That could not be saved');
     }
   };
+
+  const { actions: instructionActions, uploadingId } = useInstructionActions({
+    mapId,
+    steps,
+    edit,
+    focusOn,
+    savedIdOf,
+    attempt,
+  });
+  const pictureUrl = (id: string) => mapsApi.attachmentUrl(mapId, id);
 
   const stepId = selected?.step.id ?? '';
   const ownProblems = problems[stepId] ?? [];
@@ -461,8 +508,28 @@ function Workspace({
     onOpenStep: openStep,
   };
 
+  if (view === 'procedure' && isFollowing && writtenSteps.length > 0) {
+    return (
+      <div className="workspace is-procedure" ref={rootRef}>
+        {statusSlot && createPortal(status, statusSlot)}
+        <FollowProcedure
+          name={name}
+          entries={writtenSteps}
+          following={following}
+          goesOut={passing('outgoing')}
+          pictureUrl={pictureUrl}
+          leaveLabel={readOnly ? 'Back to the whole procedure' : 'Back to editing'}
+          onLeave={() => setIsFollowing(false)}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="workspace" ref={rootRef}>
+    <div
+      className={`workspace${view === 'procedure' ? ' is-procedure' : ''}`}
+      ref={rootRef}
+    >
       {statusSlot && createPortal(status, statusSlot)}
       {capturing && (
         <CaptureTable
@@ -475,6 +542,13 @@ function Workspace({
           onHide={() => setCapturing(false)}
           before={<LinkRows side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />}
           after={<LinkRows side="out" handovers={handovers.outgoing} inherited={above?.outgoing} {...linkList} />}
+          unwritten={
+            view === 'procedure'
+              ? new Set(
+                  steps.filter(({ step }) => isUnwritten(step)).map(({ id }) => id),
+                )
+              : undefined
+          }
           onLink={levels && !readOnly ? () => setLinking(true) : undefined}
         />
       )}
@@ -492,15 +566,29 @@ function Workspace({
           )}
           {tabs}
           <span className="ws-bar-hint">
-            {view === 'map' ? 'How it happens' : 'What happens in each phase'}
+            {HINTS[view]}
           </span>
           {view === 'map' && (
             <Button variant="link" size="sm" onClick={() => setFitting(!fitting)}>
               {fitting ? 'Actual size' : 'Fit to screen'}
             </Button>
           )}
+          {view === 'procedure' && !isEmpty && (
+            <>
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                onClick={() => window.print()}
+              >
+                Print
+              </Button>
+              <Button size="sm" onClick={() => setIsFollowing(true)}>
+                Follow it
+              </Button>
+            </>
+          )}
         </div>
-        <MapTools
+        {view !== 'procedure' && <MapTools
           systems={systems}
           highlight={highlight}
           onHighlight={toggleHighlight}
@@ -512,7 +600,7 @@ function Workspace({
           changeCount={comparison ? comparison.steps.length : null}
           changesOpen={panel === 'changes'}
           onToggleChanges={() => setPanel(panel === 'changes' ? null : 'changes')}
-        />
+        />}
 
         {saveState === 'conflict' && (
           <div className="ws-notice is-warning">
@@ -543,7 +631,7 @@ function Workspace({
             </Button>
           </div>
         )}
-        {!readOnly && topSteps > COMFORTABLE_STEPS && (
+        {view !== 'procedure' && !readOnly && topSteps > COMFORTABLE_STEPS && (
           <div className="ws-notice is-warning">
             This map has {topSteps} steps. Maps are easier to follow at about 10.
             Consider moving a phase into its own process.
@@ -551,7 +639,7 @@ function Workspace({
         )}
 
         <div className="ws-canvas" ref={canvasRef} onClick={handleCanvasClick}>
-          {isEmpty && sideWidth > 0 && (
+          {isEmpty && sideWidth > 0 && view !== 'procedure' && (
             <div className="ws-linked">
               <LinkShapes side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />
               <LinkShapes side="out" handovers={handovers.outgoing} inherited={above?.outgoing} {...linkList} />
@@ -568,6 +656,36 @@ function Workspace({
                 </p>
               )}
             </div>
+          ) : view === 'procedure' ? (
+            <ProcedureDocument
+              name={name}
+              where={levels ? whereIs(levels.tree, mapId) : ''}
+              edition={`${published ? 'Published version' : 'Working version'}, printed ${dayInWords(today())}`}
+              phases={written}
+              procedure={outline.procedure ?? NO_PROCEDURE}
+              comesIn={passing('incoming')}
+              goesOut={passing('outgoing')}
+              pictureUrl={pictureUrl}
+              uploadingId={uploadingId}
+              actions={readOnly ? undefined : instructionActions}
+              onChange={
+                readOnly
+                  ? undefined
+                  : (change, gesture) =>
+                      edit(
+                        (current) => ({
+                          ...current,
+                          procedure: {
+                            ...(current.procedure ?? NO_PROCEDURE),
+                            ...change,
+                          },
+                        }),
+                        gesture,
+                      )
+              }
+              onFind={setSelectedId}
+              onOpenLinked={onOpenLinked}
+            />
           ) : view === 'map' ? (
             <div className="ws-linked">
               <LinkShapes side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />
