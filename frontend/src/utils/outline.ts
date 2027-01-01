@@ -287,6 +287,51 @@ export function addSibling(
 }
 
 /**
+ * Add a step for when an activity goes wrong, directly after it.
+ *
+ * `rejoins` closes the new path by saying where it goes, which keeps it apart
+ * from an exception path that is already there.
+ */
+export function addException(
+  outline: Outline,
+  localId: string,
+  rejoins: string | null
+): { outline: Outline; activity: DiscoveryActivity } {
+  const added = addSibling(outline, localId);
+  const data = { exception: true, ...(rejoins ? { then_to: rejoins } : {}) };
+  return {
+    outline: patchActivity(added.outline, added.activity.local_id, () => ({ data })),
+    activity: { ...added.activity, data },
+  };
+}
+
+/**
+ * Add a step after an activity, on the path that one is on.
+ *
+ * After an exception it is the next step of that path, and takes over where the
+ * path goes.
+ */
+export function addOnPath(
+  outline: Outline,
+  localId: string
+): { outline: Outline; activity: DiscoveryActivity } {
+  const { exception, then_to } = findActivity(outline, localId)?.data ?? {};
+  if (exception !== true) return addSibling(outline, localId);
+
+  const added = addException(
+    outline,
+    localId,
+    typeof then_to === 'string' ? then_to : null
+  );
+  return {
+    ...added,
+    outline: patchActivity(added.outline, localId, ({ data }) => ({
+      data: { ...data, then_to: undefined },
+    })),
+  };
+}
+
+/**
  * Say who does an activity.
  *
  * Captured here rather than only on the diagram: it is known during the

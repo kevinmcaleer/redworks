@@ -1,16 +1,12 @@
 import { Button, Form } from 'react-bootstrap';
 import type { CatalogueKind, DiscoveryActivity } from '../../services/api';
-import {
-  isDecision,
-  isToConfirm,
-  noRouteOf,
-  type CaptureStep,
-} from '../../utils/capture';
+import { isToConfirm, type CaptureStep } from '../../utils/capture';
 import SidePanel from './SidePanel';
+import StepRoutes from './StepRoutes';
 
 interface StepPanelProps {
   entry: CaptureStep;
-  /** Everything in the process, for where a "no" can go. */
+  /** Everything in the process, for where a line can go. */
   steps: CaptureStep[];
   readOnly: boolean;
   onChange: (
@@ -18,6 +14,8 @@ interface StepPanelProps {
     gesture: string
   ) => void;
   onPick: (kind: CatalogueKind, anchor: HTMLElement) => void;
+  /** Start a path for when this step goes wrong. */
+  onAddException: () => void;
   onDelete: () => void;
   onOpenDetails: () => void;
   /** Present when the step is another process. */
@@ -29,17 +27,19 @@ interface StepPanelProps {
 
 /** Everything about one step that does not fit in a table row. */
 function StepPanel({
-  entry: { id, number, step },
+  entry,
   steps,
   readOnly,
   onChange,
   onPick,
+  onAddException,
   onDelete,
   onOpenDetails,
   onOpenLinked,
   onClose,
   children,
 }: StepPanelProps) {
+  const { id, number, step } = entry;
   const setData = (key: string, value: unknown) =>
     onChange((current) => ({ data: { ...current.data, [key]: value } }), key);
 
@@ -74,25 +74,13 @@ function StepPanel({
         readOnly={readOnly}
         onPick={onPick}
       />
-      {isDecision(step) && (
-        <Form.Group className="ws-field" controlId="step-no-route">
-          <Form.Label>If no, go to</Form.Label>
-          <Form.Select
-            disabled={readOnly}
-            value={noRouteOf(step) ?? ''}
-            onChange={(event) => setData('no_to', event.target.value || undefined)}
-          >
-            <option value="">Choose a step</option>
-            {steps
-              .filter((other) => other.id !== id && other.step.label.trim())
-              .map((other) => (
-                <option key={other.id} value={other.id}>
-                  {other.number}. {other.step.label}
-                </option>
-              ))}
-          </Form.Select>
-        </Form.Group>
-      )}
+      <StepRoutes
+        entry={entry}
+        steps={steps}
+        readOnly={readOnly}
+        onSetData={setData}
+        onAddException={onAddException}
+      />
       {children}
       <Form.Group className="ws-field" controlId="step-notes">
         <Form.Label>Notes</Form.Label>

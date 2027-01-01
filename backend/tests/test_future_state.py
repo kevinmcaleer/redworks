@@ -63,6 +63,21 @@ async def test_a_future_state_starts_as_the_process_is(client, process_map, outl
     assert check["data"]["no_to"] == clean["id"] != saved["activity_ids"]["a"]
 
 
+async def test_an_exception_path_goes_to_the_copys_own_steps(
+    client, process_map, outline
+):
+    outline["milestones"][0]["activities"] += [
+        {"local_id": "c", "label": "Chase", "data": {"exception": True, "then_to": "a"}},
+        {"local_id": "d", "label": "Stop", "data": {"exception": True, "then_to": "end"}},
+    ]
+    await _save(client, process_map, outline)
+
+    steps, _ = await _steps(client, (await _propose(client, process_map.id))["id"])
+
+    assert steps[2]["data"]["then_to"] == steps[0]["id"]
+    assert steps[3]["data"]["then_to"] == "end"
+
+
 async def test_pain_points_come_along_and_say_where_from(client, process_map, outline):
     saved = await _save(client, process_map, outline)
     step, phase = saved["activity_ids"]["a"], saved["milestone_ids"]["p"]

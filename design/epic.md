@@ -249,8 +249,28 @@ somebody at the same time:
 A step worded as a question ("Is the data complete?") is a **decision**. Its
 "yes" is the next step; the step panel asks where "no" goes. That is kept as
 `no_to` in the step's `data`, and reaches the detailed diagram as a line
-labelled "No" (`edge_type = "branch"`). **Paste a list** reads one step per line,
+labelled "No" (`edge_type = "branch"`), as do the exception paths below. **Paste a list** reads one step per line,
 from text or from spreadsheet cells.
+
+### Happy path and exception paths
+
+Ticking **Exception** on a step takes it off the main line. The happy path then
+runs straight past it, and the step is drawn on a row below, in amber with a
+dashed line. **+ Exception path from here**, on any other step, adds one.
+
+- Exception steps listed together are one path. It leaves from the happy step
+  above it and comes back at the happy step below.
+- **Then go to** sends it somewhere else: any step, or the end of the process.
+  That also finishes the path, so the next exception step starts another one
+  from the same place.
+- Below a decision, the path is its "no", and the "no" need not be filled in. If
+  the "no" is already the happy path ("Any problems?"), the path is the "yes".
+- A step that is no decision gets a small diamond where its paths part.
+- Steps inside another step are its detail, so they cannot be exceptions.
+
+Kept in the step's `data` as `exception` and `then_to` (a step's id, or `end`).
+The rule is written twice, in `utils/flowPaths.ts` for the process map and in
+`services/paths.py` for the lines of the detailed diagram; change them together.
 
 **The process map is a pure drawing** (`utils/swimlaneLayout.ts`): one column per
 top-level step, one lane per role in order of first mention, and a last lane,
@@ -291,7 +311,8 @@ future state cannot have its own. Each copied step holds the step it came from
 
 What changed is worked out in the browser (`utils/compareStates.ts`) from the
 two outlines, so it is never out of date: steps new, removed, reworded, done by
-someone else or in another system, and a "no" that goes elsewhere. Steps that
+someone else or in another system, a "no" that goes elsewhere, and steps that
+join or leave the happy path. Steps that
 only moved are not listed. A pain point is settled when its copy is marked
 resolved or its step is gone.
 

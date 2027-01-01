@@ -1,6 +1,6 @@
 import { Button } from 'react-bootstrap';
 import type { CatalogueKind } from '../../services/api';
-import type { CapturePhase, CaptureStep } from '../../utils/capture';
+import { isException, type CapturePhase, type CaptureStep } from '../../utils/capture';
 
 export interface CaptureActions {
   renameStep: (id: string, label: string) => void;
@@ -98,7 +98,8 @@ function CaptureTable({
       <div className="ws-foot">
         {gaps && <div className="ws-gaps">{gaps}</div>}
         <kbd>Enter</kbd> next step <kbd>Tab</kbd> next box <kbd>Alt ↑↓</kbd> move{' '}
-        <kbd>Alt →</kbd> part of the step above. End with <kbd>?</kbd> for a decision.
+        <kbd>Alt →</kbd> part of the step above. End with <kbd>?</kbd> for a
+        decision. Open a step with › to start an exception path.
       </div>
     </section>
   );
@@ -161,11 +162,23 @@ function StepRow({
     act();
   };
 
+  const exception = depth === 0 && isException(step);
+
   return (
     <div
-      className={`ws-row${selected ? ' is-selected' : ''}${dimmed ? ' is-dimmed' : ''}`}
+      className={[
+        'ws-row',
+        exception && 'is-exception',
+        selected && 'is-selected',
+        dimmed && 'is-dimmed',
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
-      <span className="ws-number">{number}</span>
+      <span className="ws-number" title={exception ? 'On an exception path' : undefined}>
+        {number}
+        {exception && <span className="visually-hidden"> on an exception path</span>}
+      </span>
       <input
         data-focus={`step-${id}`}
         style={{ paddingLeft: `calc(var(--rw-space-2) + ${depth} * var(--rw-space-4))` }}

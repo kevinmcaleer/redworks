@@ -1,5 +1,12 @@
 import type { DiscoveryActivity, Problem } from '../services/api';
-import { distinct, noRouteOf, phasesOf, type CaptureStep } from './capture';
+import {
+  distinct,
+  isException,
+  noRouteOf,
+  phasesOf,
+  thenToOf,
+  type CaptureStep,
+} from './capture';
 import type { Outline } from './outline';
 import { rankPains, RESOLVED, type RankedPain } from './painPoints';
 
@@ -60,21 +67,36 @@ function whoChange(before: DiscoveryActivity, after: DiscoveryActivity): string[
   return was === is ? [] : [`Done by ${is}, was ${was}`];
 }
 
+function pathChange(
+  before: DiscoveryActivity,
+  after: DiscoveryActivity,
+  source: (route: string | null) => string | null
+): string[] {
+  if (isException(before) !== isException(after)) {
+    return [isException(after) ? 'Now an exception' : 'Now on the happy path'];
+  }
+  return source(thenToOf(after)) === thenToOf(before)
+    ? []
+    : ['The exception path goes somewhere else'];
+}
+
 /** What is different about one step. Empty when nothing is. */
 function detailsOf(
   before: DiscoveryActivity,
   after: DiscoveryActivity,
   sourceById: Map<string, string | null>
 ): string[] {
-  const route = noRouteOf(after);
-  const routeSource = route && (sourceById.get(route) ?? route);
+  const source = (route: string | null) => route && (sourceById.get(route) ?? route);
   return [
     ...(before.label.trim() === after.label.trim()
       ? []
       : [`Was “${before.label.trim()}”`]),
     ...whoChange(before, after),
     ...systemChanges(before, after),
-    ...(routeSource === noRouteOf(before) ? [] : ['“No” goes somewhere else']),
+    ...(source(noRouteOf(after)) === noRouteOf(before)
+      ? []
+      : ['“No” goes somewhere else']),
+    ...pathChange(before, after, source),
   ];
 }
 

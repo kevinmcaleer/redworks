@@ -175,8 +175,17 @@ function SwimlaneMap({
           role="img"
           aria-label="Lines joining the steps in order"
         >
-          <path className="ws-line" d={layout.lines} />
-          <path className="ws-arrow" d={layout.arrows} />
+          <path className="ws-line is-exception" d={layout.exceptions.lines} />
+          <path className="ws-arrow is-exception" d={layout.exceptions.arrows} />
+          <path className="ws-line" d={layout.happy.lines} />
+          <path className="ws-arrow" d={layout.happy.arrows} />
+          {layout.gateways.map(({ x, y }) => (
+            <path
+              key={`${x}-${y}`}
+              className="ws-gateway"
+              d={`M${x - 8} ${y}l8 -8l8 8l-8 8z`}
+            />
+          ))}
           <circle className="ws-start" cx={layout.start.x} cy={layout.start.y} r={12} />
           <circle className="ws-end" cx={layout.end.x} cy={layout.end.y} r={12} />
         </svg>
@@ -288,7 +297,7 @@ function MapStep({
       <button
         type="button"
         data-step={id}
-        className={`ws-node${placed.decision ? ' is-decision' : ''}${selected ? ' is-selected' : ''}`}
+        className={`ws-node${placed.decision ? ' is-decision' : ''}${placed.exception ? ' is-exception' : ''}${selected ? ' is-selected' : ''}`}
         style={{ left, top, width, height }}
         onClick={() => onOpen(id)}
       >

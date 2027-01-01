@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Node, ProcessMap, node_kinds
-from app.services import generation, lanes
+from app.services import generation, lanes, paths
 from app.services.flow import Flow, draw_branches, join_new_steps
 
 
@@ -20,6 +20,11 @@ class _Before:
     parent_id: uuid.UUID | None
     milestone_id: uuid.UUID | None
     participant: str
+    exception: bool
+
+
+def _event(grid: lanes.Grid, subtype: str) -> Node | None:
+    return next((n for n in grid.nodes if n.subtype == subtype), None)
 
 
 class OutlineSync:
@@ -31,7 +36,10 @@ class OutlineSync:
         self.height_before = grid.lane_height()
         self.before = {
             node.id: _Before(
-                node.parent_node_id, node.milestone_id, generation.participant_of(node)
+                node.parent_node_id,
+                node.milestone_id,
+                generation.participant_of(node),
+                paths.is_exception(node),
             )
             for node in grid.nodes
             if node.kind == node_kinds.ACTIVITY
@@ -63,23 +71,31 @@ class OutlineSync:
         generation.promote_parents(ordered)
         await self._connect(grid, ordered)
         await self._place(grid, ordered)
-        await draw_branches(self.db, self.map_id, ordered)
+        await draw_branches(
+            self.db,
+            self.map_id,
+            ordered,
+            _event(grid, node_kinds.START_NORMAL),
+            _event(grid, node_kinds.END_NORMAL),
+        )
 
     async def _connect(self, grid: lanes.Grid, ordered: list[Node]) -> None:
         flow = await Flow.load(self.db, self.map_id)
         joining = {n.id for n in ordered if n.id not in self.before}
         for node in ordered:
             known = self.before.get(node.id)
-            if known and known.parent_id != node.parent_node_id:
+            if known and (known.parent_id, known.exception) != (
+                node.parent_node_id,
+                paths.is_exception(node),
+            ):
                 if await flow.take_out(node.id):
                     joining.add(node.id)
 
-        start = next(
-            (n for n in grid.nodes if n.subtype == node_kinds.START_NORMAL), None
-        )
-        top_level = [n for n in ordered if n.parent_node_id is None]
         join_new_steps(
-            flow, [top_level, *generation.nested_chains(ordered)], start, joining
+            flow,
+            [paths.main_flow(ordered), *generation.nested_chains(ordered)],
+            _event(grid, node_kinds.START_NORMAL),
+            joining,
         )
 
     async def _place(self, grid: lanes.Grid, ordered: list[Node]) -> None:

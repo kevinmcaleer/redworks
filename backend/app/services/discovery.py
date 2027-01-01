@@ -350,20 +350,24 @@ async def _delete_dropped(db: AsyncSession, outline: _Outline) -> None:
     await db.flush()
 
 
+_STOPS_THERE = (node_kinds.THEN_TO, node_kinds.THE_END)
+
+
 def _resolve_branches(writer: _Writer) -> None:
-    """Point every "if no, go to" at the id its step ended up with.
+    """Point every "go to" at the id its step ended up with.
 
     A client names the step by its own handle, since the step may be as new as
-    the decision. One that names a step no longer here is forgotten.
+    the one that says so. One that names a step no longer here is forgotten.
     """
     on_map = {str(node.id) for node, _ in writer.written}
     for node, _ in writer.written:
-        spoken = node.data.get(node_kinds.NO_TO)
-        if spoken is None:
-            continue
-        target = str(writer.activity_ids.get(spoken, spoken))
-        rest = {k: v for k, v in node.data.items() if k != node_kinds.NO_TO}
-        node.data = {**rest, node_kinds.NO_TO: target} if target in on_map else rest
+        for key in (node_kinds.NO_TO, node_kinds.THEN_TO):
+            spoken = node.data.get(key)
+            if spoken is None or (key, spoken) == _STOPS_THERE:
+                continue
+            target = str(writer.activity_ids.get(spoken, spoken))
+            rest = {k: v for k, v in node.data.items() if k != key}
+            node.data = {**rest, key: target} if target in on_map else rest
 
 
 async def _write_systems(

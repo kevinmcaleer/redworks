@@ -491,6 +491,10 @@ function Workspace({
           onPick={(kind, anchor) =>
             setPicking({ stepId: selected.id, kind, anchor, fromPanel: true })
           }
+          onAddException={() => {
+            actions.addExceptionTo(selected.id);
+            focusOn('panel-label');
+          }}
           onDelete={() => {
             edit((current) => removeActivity(current, selected.id));
             setPanel(null);

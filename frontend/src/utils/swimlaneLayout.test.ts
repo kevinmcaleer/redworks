@@ -57,7 +57,7 @@ describe('laying out the process map', () => {
 
     expect(layout.labels.map((label) => label.text)).toEqual(['Yes', 'No']);
     // One head per step, one into the end, and the no route.
-    expect(layout.arrows.match(/M/g)).toHaveLength(5);
+    expect(layout.happy.arrows.match(/M/g)).toHaveLength(5);
   });
 
   it('draws no route for a decision that has not said, or whose target is gone', () => {
@@ -69,10 +69,59 @@ describe('laying out the process map', () => {
     expect(layout.labels.map((label) => label.text)).toEqual(['Yes', 'Yes']);
   });
 
+  it('drops an exception below the happy path, and marks where they part', () => {
+    const clerk = { participant: 'Clerk' };
+    const layout = layoutOf([
+      step('match', 'Match', clerk),
+      step('fix', 'Fix', { ...clerk, data: { exception: true } }),
+      step('pay', 'Pay', clerk),
+    ]);
+    const [match, fix, pay] = layout.steps;
+
+    expect(match.y).toBe(pay.y);
+    expect(fix.y).toBeGreaterThan(match.y);
+    expect(layout.end.y).toBe(pay.y);
+    expect(layout.lanes[0].height).toBeGreaterThan(fix.y - layout.lanes[0].y);
+    expect(layout.gateways).toHaveLength(1);
+    expect(layout.gateways[0].y).toBe(match.y);
+    expect(layout.exceptions.arrows.match(/M/g)).toHaveLength(2);
+    // Past the exception without a bend.
+    expect(layout.happy.lines).toContain(`${match.y}H${pay.x - 66 - 6}M`);
+  });
+
+  it('keeps a lane of nothing but exceptions as it was', () => {
+    const layout = layoutOf([
+      step('a', 'A', { participant: 'Clerk' }),
+      step('b', 'B', { participant: 'Buyer', data: { exception: true } }),
+    ]);
+
+    expect(layout.lanes[1].height).toBe(layout.lanes[0].height);
+  });
+
+  it('draws every kind of way off an exception path', () => {
+    const layout = layoutOf([
+      step('a', 'Right?'),
+      step('b', 'Back', { data: { exception: true, then_to: 'a' } }),
+      step('c', 'Fixed?', { data: { exception: true, no_to: 'b' } }),
+      step('d', 'Stop', { data: { exception: true, then_to: 'end' } }),
+      step('e', 'On'),
+    ]);
+
+    // Into b, out of b, into c, on to d, back to b, and to the end.
+    expect(layout.exceptions.arrows.match(/M/g)).toHaveLength(6);
+    expect(layout.labels.map((label) => label.text).sort()).toEqual([
+      'No',
+      'No',
+      'Yes',
+      'Yes',
+    ]);
+    expect(layout.gateways).toEqual([]);
+  });
+
   it('copes with nothing to draw', () => {
     const layout = layoutSwimlanes([]);
 
     expect(layout.steps).toEqual([]);
-    expect(layout.lines).toBe('');
+    expect(layout.happy.lines).toBe('');
   });
 });

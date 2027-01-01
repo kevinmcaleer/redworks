@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Edge, Milestone, Node, ProcessMap, Swimlane, node_kinds
 from app.services import flow as flow_service
 from app.services import layout as layout_service
+from app.services import paths
 from app.services.security import now
 
 UNASSIGNED_LANE = "Unassigned"
@@ -237,9 +238,9 @@ async def _ensure_flow(
     flow from it would delete every line of the branch; such a flow is kept,
     and only steps with no line at all are brought into it.
     """
-    # The main flow runs through the top level only; nested steps run in their
+    # The main flow runs through the top level's happy path only; nested steps run in their
     # own chain inside the subprocess they belong to.
-    top_level = [n for n in ordered if n.parent_node_id is None]
+    top_level = paths.main_flow(ordered)
     nested = nested_chains(ordered)
 
     flow = await flow_service.Flow.load(db, map_id)
@@ -324,7 +325,7 @@ async def _draw(db: AsyncSession, process_map: ProcessMap) -> None:
     promote_parents(ordered)
     start, end = await _ensure_events(db, process_map.id, nodes)
     await _ensure_flow(db, process_map.id, nodes, ordered, start, end)
-    await flow_service.draw_branches(db, process_map.id, ordered)
+    await flow_service.draw_branches(db, process_map.id, ordered, start, end)
 
     _, all_nodes, all_lanes = await _load(db, process_map.id)
     layout_service.apply_layout(all_nodes, milestones, all_lanes)

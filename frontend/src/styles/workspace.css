@@ -104,6 +104,12 @@
   font-size: var(--rw-text-xs);
 }
 
+.ws-row.is-exception .ws-number {
+  background: var(--rw-color-warning-subtle);
+  box-shadow: inset 3px 0 0 var(--rw-color-warning);
+  color: var(--rw-color-warning-text);
+}
+
 .ws-row input,
 .ws-phase input {
   width: 100%;
@@ -621,6 +627,21 @@ button.ws-lane-name:hover {
   fill: var(--rw-color-text-muted);
 }
 
+.ws-line.is-exception {
+  stroke: var(--rw-color-warning-text);
+  stroke-dasharray: 5 4;
+}
+
+.ws-arrow.is-exception {
+  fill: var(--rw-color-warning-text);
+}
+
+.ws-gateway {
+  fill: var(--rw-color-warning-subtle);
+  stroke: var(--rw-canvas-gateway);
+  stroke-width: 1.5;
+}
+
 .ws-start,
 .ws-end {
   fill: var(--rw-color-surface);
@@ -665,6 +686,10 @@ button.ws-lane-name:hover {
   box-shadow:
     0 0 0 3px var(--rw-color-surface),
     0 0 0 5px var(--rw-color-focus);
+}
+
+.ws-node.is-exception {
+  border-color: var(--rw-color-warning);
 }
 
 /* A diamond inside a diamond: a border cannot follow a clipped shape. */

@@ -1,5 +1,5 @@
 import type { DiscoveryActivity } from '../../services/api';
-import { isToConfirm } from '../../utils/capture';
+import { isException, isToConfirm } from '../../utils/capture';
 import { isUrgent, type RankedPain } from '../../utils/painPoints';
 
 export interface StepMark {
@@ -21,6 +21,7 @@ export function marksFor(
   if (change) {
     marks.push({ tone: 'info', text: change === 'new' ? 'New' : 'Changed' });
   }
+  if (isException(step)) marks.push({ tone: 'warning', text: 'Exception' });
   const own = pains.filter((pain) => pain.stepId === stepId);
   if (own.length > 0) {
     marks.push({
