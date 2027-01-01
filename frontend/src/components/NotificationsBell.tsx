@@ -53,7 +53,17 @@ function NotificationsBell() {
       onToggle={openAll}
       title={
         <span aria-label={`Notifications, ${unread} unread`}>
-          🔔
+          <svg
+            className="notifications-bell-icon"
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M9 2a4.75 4.75 0 0 0-4.75 4.75v3L2.75 12.5h12.5l-1.5-2.75v-3A4.75 4.75 0 0 0 9 2Z" />
+            <path d="M7.25 15a1.9 1.9 0 0 0 3.5 0" />
+          </svg>
           {unread > 0 && (
             <Badge bg="danger" pill className="ms-1">
               {unread}
