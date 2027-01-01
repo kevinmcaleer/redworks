@@ -43,7 +43,7 @@ interface UseDiscoveryResult {
   reload: () => Promise<void>;
 }
 
-function toOutline(discovery: Discovery): Outline {
+export function toOutline(discovery: Discovery): Outline {
   return {
     ...withLocalIds(discovery.milestones, discovery.unassigned),
     laneOrder: discovery.lane_order,

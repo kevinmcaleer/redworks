@@ -16,6 +16,7 @@ import { useEscape } from '../hooks/useEscape';
 import { useFocusKey } from '../hooks/useFocusKey';
 import { usePainLabels } from '../hooks/usePainLabels';
 import { useProcessStates } from '../hooks/useProcessStates';
+import { useStepContext } from '../hooks/useStepContext';
 import { useUndoKeys } from '../hooks/useUndoKeys';
 import { addParsedSteps } from '../utils/addParsedSteps';
 import { gapsIn, phasesOf, systemsUsed } from '../utils/capture';
@@ -81,7 +82,7 @@ interface WorkspaceProps {
   /** A hand-over to show on arrival, by its id. */
   initialLink?: string | null;
   /** Go to the process at the other end of a hand-over. */
-  onOpenProcess?: (mapId: string, linkId: string) => void;
+  onOpenProcess?: (mapId: string, linkId?: string) => void;
 }
 
 export interface Levels {
@@ -181,6 +182,8 @@ function Workspace({
   const selected = steps.find((entry) => entry.id === selectedId);
   const isEmpty = !steps.some((entry) => entry.step.label.trim());
 
+  // For a map below a step: what surrounds that step in the process above.
+  const above = useStepContext(mapId, levels?.landscape ?? null, published);
   const handovers = useMemo(
     () =>
       levels ? handoversOf(levels.landscape, mapId) : { incoming: [], outgoing: [] },
@@ -373,10 +376,12 @@ function Workspace({
   const linkList = {
     selectedId: shownLink ? linkId : null,
     onSelect: openLink,
+    parentName: above?.parentName,
+    onOpenInherited: ({ mapId: target }: { mapId: string }) => onOpenProcess?.(target),
   };
   const sideWidth =
-    (handovers.incoming.length ? LINKS_WIDTH : 0) +
-    (handovers.outgoing.length ? LINKS_WIDTH : 0);
+    (handovers.incoming.length || above?.incoming.length ? LINKS_WIDTH : 0) +
+    (handovers.outgoing.length || above?.outgoing.length ? LINKS_WIDTH : 0);
 
   /** The copy is made from what is saved, so the last edit has to be. */
   const startFutureState = async () => {
@@ -468,8 +473,8 @@ function Workspace({
           actions={actions}
           onPaste={() => setPasting(true)}
           onHide={() => setCapturing(false)}
-          before={<LinkRows side="in" handovers={handovers.incoming} {...linkList} />}
-          after={<LinkRows side="out" handovers={handovers.outgoing} {...linkList} />}
+          before={<LinkRows side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />}
+          after={<LinkRows side="out" handovers={handovers.outgoing} inherited={above?.outgoing} {...linkList} />}
           onLink={levels && !readOnly ? () => setLinking(true) : undefined}
         />
       )}
@@ -548,8 +553,8 @@ function Workspace({
         <div className="ws-canvas" ref={canvasRef} onClick={handleCanvasClick}>
           {isEmpty && sideWidth > 0 && (
             <div className="ws-linked">
-              <LinkShapes side="in" handovers={handovers.incoming} {...linkList} />
-              <LinkShapes side="out" handovers={handovers.outgoing} {...linkList} />
+              <LinkShapes side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />
+              <LinkShapes side="out" handovers={handovers.outgoing} inherited={above?.outgoing} {...linkList} />
             </div>
           )}
           {isEmpty ? (
@@ -565,7 +570,7 @@ function Workspace({
             </div>
           ) : view === 'map' ? (
             <div className="ws-linked">
-              <LinkShapes side="in" handovers={handovers.incoming} {...linkList} />
+              <LinkShapes side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />
               <SwimlaneMap
                 {...mapProps}
                 fitWidth={width === null ? null : Math.max(240, width - sideWidth)}
@@ -594,11 +599,11 @@ function Workspace({
                   readOnly ? undefined : (id) => fromMap(() => actions.addAfter(id))
                 }
               />
-              <LinkShapes side="out" handovers={handovers.outgoing} {...linkList} />
+              <LinkShapes side="out" handovers={handovers.outgoing} inherited={above?.outgoing} {...linkList} />
             </div>
           ) : (
             <div className="ws-linked">
-              <LinkShapes side="in" handovers={handovers.incoming} {...linkList} />
+              <LinkShapes side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />
               <DiscoveryBoard
                 {...mapProps}
                 onMoveStep={
@@ -611,7 +616,7 @@ function Workspace({
                   readOnly ? undefined : (id) => fromMap(() => actions.addStep(id))
                 }
               />
-              <LinkShapes side="out" handovers={handovers.outgoing} {...linkList} />
+              <LinkShapes side="out" handovers={handovers.outgoing} inherited={above?.outgoing} {...linkList} />
             </div>
           )}
         </div>

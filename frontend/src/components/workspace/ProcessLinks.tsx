@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button, Form, Modal } from 'react-bootstrap';
 import type { Landscape } from '../../services/api';
 import { whereIs, type Handover, type Tree } from '../../utils/landscape';
+import type { Inherited } from '../../utils/stepContext';
 import SidePanel from './SidePanel';
 
 /**
@@ -24,13 +25,53 @@ interface ListProps {
   handovers: Handover[];
   selectedId: string | null;
   onSelect: (linkId: string) => void;
+  /**
+   * For a map below a step: what leads into that step in the process above,
+   * or follows it. Drawn grey, because it is said there and not here.
+   */
+  inherited?: Inherited[];
+  /** The process above, by name. */
+  parentName?: string;
+  onOpenInherited?: (item: Inherited) => void;
 }
 
+/** "in Accounts payable" for a step, "via Accounts payable" for its links. */
+const saidIn = (item: Inherited, parentName: string) =>
+  `${item.kind === 'step' ? 'in' : 'via'} ${parentName}`;
+
 /** The pointed shapes beside a map: where the work comes from, or goes next. */
-export function LinkShapes({ side, handovers, selectedId, onSelect }: ListProps) {
-  if (!handovers.length) return null;
+export function LinkShapes({
+  side,
+  handovers,
+  selectedId,
+  onSelect,
+  inherited = [],
+  parentName = '',
+  onOpenInherited,
+}: ListProps) {
+  if (!handovers.length && !inherited.length) return null;
   return (
     <div className={`ws-links is-${side}`}>
+      {inherited.map((item) => (
+        <div key={item.key} className="ws-link">
+          <button
+            type="button"
+            className="ws-link-shape is-inherited"
+            aria-label={`${WORDS[side].short} ${item.name}, ${saidIn(item, parentName)}`}
+            title={`Open ${item.kind === 'step' ? parentName : item.name}`}
+            onClick={() => onOpenInherited?.(item)}
+          >
+            <span>
+              <small>{WORDS[side].short}</small>
+              <em>{item.name}</em>
+            </span>
+          </button>
+          <span className="ws-link-what">
+            {item.what ? `${item.what}, ` : ''}
+            {saidIn(item, parentName)}
+          </span>
+        </div>
+      ))}
       {handovers.map(({ link, otherName }) => (
         <div key={link.id} className="ws-link">
           <button
@@ -54,9 +95,31 @@ export function LinkShapes({ side, handovers, selectedId, onSelect }: ListProps)
 }
 
 /** The same links as rows, above the first phase or below the last. */
-export function LinkRows({ side, handovers, selectedId, onSelect }: ListProps) {
+export function LinkRows({
+  side,
+  handovers,
+  selectedId,
+  onSelect,
+  inherited = [],
+  parentName = '',
+  onOpenInherited,
+}: ListProps) {
   return (
     <>
+      {inherited.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          className="ws-link-row is-inherited"
+          onClick={() => onOpenInherited?.(item)}
+        >
+          <span className="ws-link-mark" aria-hidden="true" />
+          <span>
+            {side === 'in' ? 'Comes from' : 'Goes on to'} <strong>{item.name}</strong>
+          </span>
+          <span className="ws-link-row-what">{saidIn(item, parentName)}</span>
+        </button>
+      ))}
       {handovers.map(({ link, otherName }) => (
         <button
           key={link.id}

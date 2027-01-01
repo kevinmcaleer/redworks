@@ -252,7 +252,9 @@ function Blueprint() {
             : null
         }
         initialLink={searchParams.get('link')}
-        onOpenProcess={(id, link) => navigate(`/maps/${id}/${active}?link=${link}`)}
+        onOpenProcess={(id, link) =>
+          navigate(`/maps/${id}/${active}${link ? `?link=${link}` : ''}`)
+        }
       />
     );
   };
