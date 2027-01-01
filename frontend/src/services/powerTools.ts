@@ -16,7 +16,7 @@ export const HOME_URL = 'https://kevspowertools.com/';
 export const TOOLS_URL = `${HOME_URL}apps.json`;
 
 const HOME_DOMAIN = 'kevspowertools.com';
-const EXTERNAL_DOMAINS = ['noodleplanner.com', 'filmcolab.com'];
+const EXTERNAL_DOMAINS = ['noodleplanner.com', 'filmcolab.net'];
 const TIMEOUT_MS = 5000;
 
 const isOn = (host: string, domain: string) =>
@@ -73,7 +73,7 @@ export const BUNDLED_TOOLS = parseTools({
     { id: 'redworks', name: 'Redworks', url: 'https://redworks.kevspowertools.com/', description: 'Map how work gets done' },
     { id: 'tables', name: 'Tables', url: 'https://tables.kevspowertools.com/', description: 'A simple database, viewed your way' },
     { id: 'noodleplanner', name: 'NoodlePlanner', url: 'https://www.noodleplanner.com/', description: 'Plan it out, step by step' },
-    { id: 'filmcolab', name: 'FilmColab', url: 'https://www.filmcolab.com/', description: 'Make films together' },
+    { id: 'filmcolab', name: 'FilmColab', url: 'https://www.filmcolab.net/', description: 'Make films together' },
   ],
 });
 
