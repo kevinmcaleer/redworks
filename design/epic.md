@@ -259,7 +259,15 @@ are shown as "2 inside". Shapes drawn by hand are not on it, and it says so
 when there are any.
 
 **Undo** covers everything in the table. A deleted step comes back with its id,
-and so with its pain points and documentation.
+and so with its pain points and documentation. **Redo** puts back what was undone,
+until something else is changed. Both last until the process is reloaded.
+
+Ctrl+Z and Shift+Ctrl+Z (Cmd on a Mac) do the same from the keyboard on either
+map, in the table and in the step panel (`hooks/useUndoKeys.ts`). A name or note
+being typed goes back to how it was before the typing, and not letter by letter.
+Text that is not in the outline yet keeps the browser's own undo: the role and
+system search, a pain point being written, and anything in a dialog. Pain points
+save on their own, so undo does not cover them.
 
 ### Phases on the process map
 

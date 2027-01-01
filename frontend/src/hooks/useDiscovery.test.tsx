@@ -30,7 +30,7 @@ const { trackSave } = await import('../utils/pendingSaves');
 
 /** Drives the hook from a few buttons, so tests exercise it the way a view does. */
 function Harness({ published = false }: { published?: boolean }) {
-  const { outline, edit, undo, canUndo, savedIdOf, saveState, saveNow } = useDiscovery('map-1', published);
+  const { outline, edit, undo, redo, canUndo, canRedo, savedIdOf, saveState, saveNow } = useDiscovery('map-1', published);
   const [found, setFound] = useState('');
 
   return (
@@ -78,6 +78,9 @@ function Harness({ published = false }: { published?: boolean }) {
       <button onClick={() => void saveNow()}>save now</button>
       <button disabled={!canUndo} onClick={undo}>
         undo
+      </button>
+      <button disabled={!canRedo} onClick={redo}>
+        redo
       </button>
       <button onClick={() => void savedIdOf('a-local').then((id) => setFound(id ?? ''))}>
         find id
@@ -330,6 +333,36 @@ describe('undo', () => {
 
     expect(screen.getByTestId('labels').textContent).toBe('First');
     expect(screen.getByTestId('ids').textContent).toBe('a-uuid');
+  });
+
+  it('brings a step back under the id it was saved with', async () => {
+    saveDiscovery.mockResolvedValue(SAVED);
+    await loaded();
+    fireEvent.click(screen.getByText('capture'));
+    await act(async () => {
+      vi.advanceTimersByTime(SAVE_DEBOUNCE_MS);
+    });
+    await waitFor(() => expect(screen.getByTestId('ids').textContent).toBe('a-uuid'));
+
+    fireEvent.click(screen.getByText('undo'));
+    expect(screen.getByTestId('labels').textContent).not.toContain('First');
+    fireEvent.click(screen.getByText('redo'));
+
+    expect(screen.getByTestId('labels').textContent).toBe('First');
+    expect(screen.getByTestId('ids').textContent).toBe('a-uuid');
+  });
+
+  it('has nothing to redo once something else has changed', async () => {
+    saveDiscovery.mockResolvedValue(SAVED);
+    await loaded();
+    fireEvent.click(screen.getByText('capture'));
+    fireEvent.click(screen.getByText('edit'));
+    fireEvent.click(screen.getByText('undo'));
+    expect(screen.getByText<HTMLButtonElement>('redo').disabled).toBe(false);
+
+    fireEvent.click(screen.getByText('edit'));
+
+    expect(screen.getByText<HTMLButtonElement>('redo').disabled).toBe(true);
   });
 });
 

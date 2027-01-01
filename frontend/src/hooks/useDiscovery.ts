@@ -11,9 +11,9 @@ import {
   type Outline,
 } from '../utils/outline';
 import { savesSettled, trackSave } from '../utils/pendingSaves';
+import { useHistory } from './useHistory';
 
 export const SAVE_DEBOUNCE_MS = 800;
-const UNDO_LIMIT = 50;
 
 interface UseDiscoveryResult {
   outline: Outline;
@@ -25,7 +25,9 @@ interface UseDiscoveryResult {
    */
   edit: (change: (current: Outline) => Outline, gesture?: string) => void;
   undo: () => void;
+  redo: () => void;
   canUndo: boolean;
+  canRedo: boolean;
   /** Pain points by step id. They save on their own, outside the outline. */
   problems: Record<string, Problem[]>;
   setProblems: (stepId: string, problems: Problem[]) => void;
@@ -84,7 +86,14 @@ export function useDiscovery(
 
   const [problems, setAllProblems] = useState<Record<string, Problem[]>>({});
   const [handDrawn, setHandDrawn] = useState(false);
-  const [history, setHistory] = useState<Outline[]>([]);
+  const {
+    record,
+    undo: stepBack,
+    redo: stepForward,
+    canUndo,
+    canRedo,
+    clear: clearHistory,
+  } = useHistory<Outline>();
 
   const gestureRef = useRef<string | undefined>(undefined);
   // Every id the server has handed out, so a restored outline names the steps
@@ -118,7 +127,7 @@ export function useDiscovery(
       setOutline(published ? loaded : orBlankPage(loaded));
       setAllProblems(discovery.problems ?? {});
       setHandDrawn(discovery.hand_drawn ?? false);
-      setHistory([]);
+      clearHistory();
       versionRef.current = discovery.version;
       conflictRef.current = false;
       setSaveState('idle');
@@ -128,7 +137,7 @@ export function useDiscovery(
     } finally {
       setLoading(false);
     }
-  }, [mapId, published]);
+  }, [mapId, published, clearHistory]);
 
   useEffect(() => {
     void load();
@@ -214,22 +223,32 @@ export function useDiscovery(
       if (next === before || published) return;
 
       if (gesture === undefined || gesture !== gestureRef.current) {
-        setHistory((past) => [...past.slice(1 - UNDO_LIMIT), before]);
+        record(before);
       }
       gestureRef.current = gesture;
       replace(next);
     },
-    [replace, published]
+    [replace, published, record]
   );
 
-  const undo = useCallback(() => {
-    const previous = history[history.length - 1];
-    if (!previous) return;
-    const { milestones, activities } = assignedRef.current;
-    setHistory(history.slice(0, -1));
-    gestureRef.current = undefined;
-    replace(applyIds(previous, milestones, activities));
-  }, [history, replace]);
+  const restore = useCallback(
+    (remembered: Outline | null) => {
+      if (!remembered) return;
+      const { milestones, activities } = assignedRef.current;
+      gestureRef.current = undefined;
+      replace(applyIds(remembered, milestones, activities));
+    },
+    [replace]
+  );
+
+  const undo = useCallback(
+    () => restore(stepBack(outlineRef.current)),
+    [restore, stepBack]
+  );
+  const redo = useCallback(
+    () => restore(stepForward(outlineRef.current)),
+    [restore, stepForward]
+  );
 
   const setProblems = useCallback((stepId: string, next: Problem[]) => {
     setAllProblems((current) => ({ ...current, [stepId]: next }));
@@ -279,7 +298,9 @@ export function useDiscovery(
     outline,
     edit,
     undo,
-    canUndo: history.length > 0,
+    redo,
+    canUndo,
+    canRedo,
     problems,
     setProblems,
     handDrawn,

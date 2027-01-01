@@ -1,4 +1,5 @@
 import { Button } from 'react-bootstrap';
+import { OUTLINE_FIELD } from '../../hooks/useUndoKeys';
 import type { CatalogueKind } from '../../services/api';
 import type { CapturePhase, CaptureStep } from '../../utils/capture';
 
@@ -128,6 +129,7 @@ function PhaseHeading({
   return (
     <div className="ws-phase">
       <input
+        {...OUTLINE_FIELD}
         data-focus={`phase-${phase.id}`}
         aria-label="Phase name"
         placeholder="Name this phase"
@@ -167,6 +169,7 @@ function StepRow({
     >
       <span className="ws-number">{number}</span>
       <input
+        {...OUTLINE_FIELD}
         data-focus={`step-${id}`}
         style={{ paddingLeft: `calc(var(--rw-space-2) + ${depth} * var(--rw-space-4))` }}
         aria-label={`Step ${number}`}

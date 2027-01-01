@@ -9,6 +9,7 @@ import { useElementWidth } from '../hooks/useElementWidth';
 import { useFocusKey } from '../hooks/useFocusKey';
 import { usePainLabels } from '../hooks/usePainLabels';
 import { useProcessStates } from '../hooks/useProcessStates';
+import { useUndoKeys } from '../hooks/useUndoKeys';
 import { addParsedSteps } from '../utils/addParsedSteps';
 import { gapsIn, phasesOf, systemsUsed } from '../utils/capture';
 import { compareStates } from '../utils/compareStates';
@@ -90,7 +91,9 @@ function Workspace({
     outline,
     edit,
     undo,
+    redo,
     canUndo,
+    canRedo,
     problems,
     setProblems,
     handDrawn,
@@ -102,6 +105,7 @@ function Workspace({
     saveNow,
     reload,
   } = useDiscovery(mapId, published);
+  useUndoKeys(undo, redo, !readOnly);
   const catalogue = useCatalogue();
   const { states, current } = useProcessStates(mapId, published);
 
@@ -272,7 +276,9 @@ function Workspace({
           state={saveState}
           message={saveError}
           canUndo={canUndo}
+          canRedo={canRedo}
           onUndo={undo}
+          onRedo={redo}
           onRetry={() => void saveNow()}
         />
       )}
