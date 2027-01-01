@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demandPlanning, step } from '../test/outlines';
+import { demandPlanning, phase, step } from '../test/outlines';
 import {
   distinct,
   gapsIn,
@@ -50,6 +50,16 @@ describe('what is still missing', () => {
     );
 
     expect(gapsIn(outline)).toBe('1 step needs a role. 2 decisions need a “no” route.');
+  });
+
+  it('takes an exception below a decision for its no', () => {
+    const who = { participant: 'Clerk' };
+    const steps = [
+      step('a', 'Matches?', who),
+      step('b', 'Chase', { ...who, data: { exception: true } }),
+    ];
+
+    expect(gapsIn({ milestones: [phase('p', 'P', steps)], unassigned: [] })).toBeNull();
   });
 
   it('says nothing about a step nobody has named yet', () => {

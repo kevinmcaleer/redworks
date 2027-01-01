@@ -178,6 +178,7 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Belong to several organisations and switch between them
 - [x] Capture table with the discovery map and process map drawn live beside it
 - [x] Decisions from a question mark, with a "no" route
+- [x] Happy path and exception paths on the process map
 - [x] Ranked pain points on both maps; highlight a system
 - [x] Hide the pain labels on both maps
 - [x] Leave no step chosen: empty map, Escape or closing the panel

@@ -3,6 +3,7 @@ import {
   activityToMilestone,
   addFirstActivity,
   addMilestone,
+  addOnPath,
   addSibling,
   allActivities,
   applyIds,
@@ -71,6 +72,30 @@ function shape(outline: Outline): string[] {
   }
   return lines;
 }
+
+describe('adding along a path', () => {
+  const fix = {
+    ...newActivity('Fix'),
+    local_id: 'fix',
+    data: { exception: true, then_to: 'end' },
+  };
+  const outline = { milestones: [], unassigned: [fix] };
+
+  it('carries an exception path on, and where it goes with it', () => {
+    const { unassigned } = addOnPath(outline, 'fix').outline;
+
+    expect(unassigned.map((step) => step.data)).toEqual([
+      { exception: true, then_to: undefined },
+      { exception: true, then_to: 'end' },
+    ]);
+  });
+
+  it('adds an ordinary step after an ordinary one', () => {
+    const plain = { milestones: [], unassigned: [{ ...fix, data: {} }] };
+
+    expect(addOnPath(plain, 'fix').activity.data).toBeUndefined();
+  });
+});
 
 describe('milestones', () => {
   it('adds one after the named milestone', () => {

@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
 import type { CatalogueKind, DiscoveryActivity } from '../services/api';
 import type { CaptureActions } from '../components/workspace/CaptureTable';
-import type { CapturePhase } from '../utils/capture';
+import { THE_END, type CapturePhase } from '../utils/capture';
+import { followedByException, nextHappyStep } from '../utils/flowPaths';
 import {
+  addException,
   addMilestone,
+  addOnPath,
   addSibling,
   appendActivity,
   indentActivity,
@@ -28,7 +31,10 @@ interface CaptureOptions {
 }
 
 export interface StepActions extends CaptureActions {
+  /** Add a step from the map, on the same path as this one. */
   addAfter: (id: string) => void;
+  /** Put the first step of an exception path after this one. */
+  addExceptionTo: (id: string) => void;
   /** Put a new phase after this one on the process map, ready to be named. */
   addPhaseAfter: (id: string) => void;
 }
@@ -73,19 +79,29 @@ export function useCaptureActions({
       goTo(id);
     };
 
-    const addAfter = (id: string) => addWith((outline) => addSibling(outline, id));
+    const addAfter = (id: string) => addWith((outline) => addOnPath(outline, id));
     const addStep = (phaseId: string) =>
       addWith((outline) => appendActivity(outline, phaseId));
 
+    const addExceptionTo = (id: string) => {
+      const host = steps.find((entry) => entry.id === id);
+      if (!host) return;
+      const rejoins = followedByException(steps, host)
+        ? (nextHappyStep(steps, host)?.id ?? THE_END)
+        : null;
+      addWith((outline) => addException(outline, id, rejoins));
+    };
+
     return {
       addAfter,
+      addExceptionTo,
       addStep,
       renameStep: (id, label) =>
         edit((outline) => renameActivity(outline, id, label), `label-${id}`),
       nextStep: (id) => {
         const next = steps[steps.findIndex((entry) => entry.id === id) + 1];
         if (next && !next.step.label) goTo(next.id);
-        else addAfter(id);
+        else addWith((outline) => addSibling(outline, id));
       },
       moveStep: (id, by) => {
         edit((outline) => stepActivity(outline, id, by));

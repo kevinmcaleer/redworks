@@ -91,6 +91,24 @@ describe('steps', () => {
     expect(compare(outline).steps[0].details).toEqual(['“No” goes somewhere else']);
   });
 
+  it('notices a step leaving the happy path, and a path going elsewhere', () => {
+    const outline = untouched();
+    const agree = outline.milestones[1].activities[0];
+    agree.data = { copied_from: 's4', exception: true };
+    expect(compare(outline).steps[0].details).toEqual(['Now an exception']);
+
+    const current = demandPlanning();
+    current.milestones[1].activities[0].data = { exception: true, then_to: 's1' };
+    const against = () =>
+      compareStates({ outline: current, problems: {} }, { outline, problems: {} })
+        .steps.flatMap((change) => change.details);
+    expect(against()).toEqual(['The exception path goes somewhere else']);
+    agree.data = { copied_from: 's4', exception: true, then_to: 't1' };
+    expect(against()).toEqual([]);
+    agree.data = { copied_from: 's4' };
+    expect(against()).toEqual(['Now on the happy path']);
+  });
+
   it('tells new steps from removed ones, and ignores blank ones', () => {
     const outline = untouched();
     outline.milestones[1].activities = [step('n', 'Load automatically'), step('b', ' ')];

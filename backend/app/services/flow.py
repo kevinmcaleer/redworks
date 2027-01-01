@@ -11,11 +11,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Edge, Node, node_kinds
+from app.services import paths
 
 #: What generation and the outline write. Anything else was drawn or imported.
 GENERATED = "flow"
-#: The "no" way out of a decision, drawn from ``node_kinds.NO_TO``. Beside the
-#: flow rather than part of it: the reading order runs through the "yes".
+#: A "no" out of a decision, or a line of an exception path. Beside the flow
+#: rather than part of it, and redrawn from what the steps say on every save.
 BRANCH = "branch"
 
 _GENERATED_EVENTS = (node_kinds.START_NORMAL, node_kinds.END_NORMAL)
@@ -173,24 +174,25 @@ def join_new_steps(
 
 
 async def draw_branches(
-    db: AsyncSession, map_id: uuid.UUID, steps: Iterable[Node]
+    db: AsyncSession,
+    map_id: uuid.UUID,
+    steps: Iterable[Node],
+    start: Node | None,
+    end: Node | None,
 ) -> None:
-    """Make the "no" lines match what each decision says."""
+    """Make the lines beside the main flow match what the steps say."""
     await db.execute(
         delete(Edge).where(Edge.map_id == map_id, Edge.edge_type == BRANCH)
     )
-    by_id = {str(step.id): step for step in steps}
-    for step in by_id.values():
-        target = by_id.get((step.data or {}).get(node_kinds.NO_TO))
-        if target is not None:
-            db.add(
-                Edge(
-                    id=uuid.uuid4(),
-                    map_id=map_id,
-                    source_node_id=step.id,
-                    target_node_id=target.id,
-                    edge_type=BRANCH,
-                    label="No",
-                )
+    for branch in paths.branches(steps, start, end):
+        db.add(
+            Edge(
+                id=uuid.uuid4(),
+                map_id=map_id,
+                source_node_id=branch.source,
+                target_node_id=branch.target,
+                edge_type=BRANCH,
+                label=branch.label,
             )
+        )
     await db.flush()

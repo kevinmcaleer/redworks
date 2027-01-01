@@ -528,6 +528,42 @@ describe('one step in detail', () => {
     });
   });
 
+  it('puts it on an exception path, and says where that goes', async () => {
+    await open({ view: 'map' });
+    fireEvent.click(screen.getByLabelText('Details of step 4'));
+
+    fireEvent.click(screen.getByLabelText(/^Exception:/));
+    expect(screen.getByText('Exception')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /exception path from here/i })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Then go to'), { target: { value: 's1' } });
+
+    await waitFor(() => expect(saveDiscovery).toHaveBeenCalled(), { timeout: 2000 });
+    expect(saveDiscovery.mock.calls[0][1].milestones[1].activities[0].data).toEqual({
+      exception: true,
+      then_to: 's1',
+    });
+  });
+
+  it('starts exception paths from it, each on its own', async () => {
+    await open();
+    fireEvent.click(screen.getByLabelText('Details of step 1'));
+    const add = () =>
+      fireEvent.click(screen.getByRole('button', { name: /exception path from here/i }));
+
+    add();
+    expect(document.activeElement).toBe(screen.getByLabelText('What happens?'));
+    fireEvent.change(screen.getByLabelText('What happens?'), {
+      target: { value: 'Ask for a file' },
+    });
+    fireEvent.click(screen.getByLabelText('Details of step 1'));
+    add();
+
+    await waitFor(() => expect(saveDiscovery).toHaveBeenCalled(), { timeout: 2000 });
+    const [, second, first] = saveDiscovery.mock.calls[0][1].milestones[0].activities;
+    expect(first).toMatchObject({ label: 'Ask for a file', data: { exception: true } });
+    expect(second.data).toEqual({ exception: true, then_to: 's3' });
+  });
+
   it('makes it a wait, on the map and in what is saved', async () => {
     await open({ view: 'map' });
     fireEvent.click(screen.getByLabelText('Details of step 4'));

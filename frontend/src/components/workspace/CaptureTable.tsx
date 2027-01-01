@@ -1,7 +1,7 @@
 import { Button } from 'react-bootstrap';
 import { OUTLINE_FIELD } from '../../hooks/useUndoKeys';
 import type { CatalogueKind } from '../../services/api';
-import type { CapturePhase, CaptureStep } from '../../utils/capture';
+import { isException, type CapturePhase, type CaptureStep } from '../../utils/capture';
 import { kindName, kindOf } from '../../utils/stepKinds';
 import StepSymbol from './StepSymbol';
 
@@ -101,7 +101,8 @@ function CaptureTable({
       <div className="ws-foot">
         {gaps && <div className="ws-gaps">{gaps}</div>}
         <kbd>Enter</kbd> next step <kbd>Tab</kbd> next box <kbd>Alt ↑↓</kbd> move{' '}
-        <kbd>Alt →</kbd> part of the step above. End with <kbd>?</kbd> for a decision.
+        <kbd>Alt →</kbd> part of the step above. End with <kbd>?</kbd> for a
+        decision. Open a step with › to start an exception path.
       </div>
     </section>
   );
@@ -165,13 +166,26 @@ function StepRow({
     act();
   };
 
+  const exception = depth === 0 && isException(step);
+
   return (
     <div
-      className={`ws-row${selected ? ' is-selected' : ''}${dimmed ? ' is-dimmed' : ''}`}
+      className={[
+        'ws-row',
+        exception && 'is-exception',
+        selected && 'is-selected',
+        dimmed && 'is-dimmed',
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
-      <span className="ws-number" title={kindName(step)}>
+      <span
+        className="ws-number"
+        title={exception ? `${kindName(step)}, on an exception path` : kindName(step)}
+      >
         {number}
         {kindOf(step) !== 'normal' && <StepSymbol kind={kindOf(step)} />}
+        {exception && <span className="visually-hidden"> on an exception path</span>}
       </span>
       <input
         {...OUTLINE_FIELD}

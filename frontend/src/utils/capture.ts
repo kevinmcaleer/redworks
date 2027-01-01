@@ -1,4 +1,5 @@
 import type { DiscoveryActivity } from '../services/api';
+import { followedByException } from './flowPaths';
 import { allActivities, UNASSIGNED, type Outline } from './outline';
 
 /** Reading an outline the way the capture table and the maps show it. */
@@ -67,6 +68,20 @@ export function noRouteOf(step: DiscoveryActivity): string | null {
   return typeof target === 'string' ? target : null;
 }
 
+/** Whether a step only happens when something has gone wrong. */
+export function isException(step: DiscoveryActivity): boolean {
+  return step.data?.exception === true;
+}
+
+/** What an exception step's `then_to` says when the process stops there. */
+export const THE_END = 'end';
+
+/** Where an exception step goes next, if not simply on: a step, or the end. */
+export function thenToOf(step: DiscoveryActivity): string | null {
+  const target = step.data?.then_to;
+  return isException(step) && typeof target === 'string' ? target : null;
+}
+
 export function isToConfirm(step: DiscoveryActivity): boolean {
   return step.data?.to_confirm === true;
 }
@@ -80,8 +95,12 @@ export function gapsIn(outline: Outline): string | null {
   const named = allActivities(outline).filter((step) => step.label.trim());
   const noRole = named.filter((step) => !step.participant?.trim()).length;
   const ids = new Set(named.map((step) => step.local_id));
-  const noRoute = named.filter(
-    (step) => isDecision(step) && !ids.has(noRouteOf(step) ?? '')
+  const entries = phasesOf(outline).flatMap((phase) => phase.steps);
+  const noRoute = entries.filter(
+    (entry) =>
+      isDecision(entry.step) &&
+      !ids.has(noRouteOf(entry.step) ?? '') &&
+      !followedByException(entries, entry)
   ).length;
   const needs = (count: number, noun: string, what: string) =>
     count ? `${plural(count, noun)} ${count === 1 ? 'needs' : 'need'} ${what}.` : null;

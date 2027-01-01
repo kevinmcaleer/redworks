@@ -411,10 +411,11 @@ def reminted(payload: dict) -> dict:
 
 
 def _copied_data(node: dict, mint) -> dict:
-    """A step's data on a copy: its "no" route follows it, and it knows its source."""
+    """A step's data on a copy: where it goes follows it, and it knows its source."""
     data = {**(node.get("data") or {}), node_kinds.COPIED_FROM: node["ref"]}
-    if data.get(node_kinds.NO_TO):
-        data[node_kinds.NO_TO] = mint(data[node_kinds.NO_TO])
+    for key in (node_kinds.NO_TO, node_kinds.THEN_TO):
+        if data.get(key) and data[key] != node_kinds.THE_END:
+            data[key] = mint(data[key])
     return data
 
 

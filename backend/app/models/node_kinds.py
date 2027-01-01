@@ -162,6 +162,28 @@ LOOP_MARKERS: Final = (LOOP_SIMPLE, LOOP_MULTI_INSTANCE)
 #: the next step, so it needs no record.
 NO_TO: Final = "no_to"
 
+#: On a step that only happens when something goes wrong. The main flow passes
+#: over it; see ``services/paths.py``.
+EXCEPTION: Final = "exception"
+#: On an exception step: the step it goes to next, or ``THE_END``. Left out, it
+#: goes to the next exception step or back to the main flow.
+THEN_TO: Final = "then_to"
+THE_END: Final = "end"
+
+#: Chosen by somebody as something other than a question, whatever the wording.
+_NEVER_DECISIONS: Final = (CHECK, WAIT, MESSAGE, SERVICE, ROBOT)
+
+
+def is_decision(subtype: str, label: str | None) -> bool:
+    """Whether a step is where the process can go two ways.
+
+    Either somebody chose that, or the step is worded as a question.
+    """
+    if subtype == DECISION:
+        return True
+    return subtype not in _NEVER_DECISIONS and (label or "").rstrip().endswith("?")
+
+
 #: On a step of a copied map: the step it was copied from, however much it has
 #: been reworded since.
 COPIED_FROM: Final = "copied_from"

@@ -1,12 +1,16 @@
-import { isDecision, noRouteOf, type CapturePhase } from './capture';
+import type { DiscoveryActivity } from '../services/api';
+import { isDecision, isException, type CapturePhase } from './capture';
+import { routesThrough, type Route } from './flowPaths';
 import { kindOf } from './stepKinds';
 
 /**
  * Where everything goes on the process map.
  *
  * One column per step and one lane per role, both in the order they are first
- * mentioned unless somebody has dragged the lanes into another. The map is a drawing of the capture table and nothing else, so
- * the same table always draws the same map and there is nothing to regenerate.
+ * mentioned unless somebody has dragged the lanes into another. The happy path
+ * runs along the top of each lane, and exceptions to it sit on a row below. The
+ * map is a drawing of the capture table and nothing else, so the same table
+ * always draws the same map and there is nothing to regenerate.
  */
 
 export const LANE_NAMES_WIDTH = 112;
@@ -25,6 +29,10 @@ const FIRST_COLUMN = 64;
 const LANE_HEIGHT = 136;
 /** The middle of a step, measured from the top of its lane. */
 const STEP_LINE = 52;
+/** How far below the happy path a lane's exceptions sit. */
+const EXCEPTION_DROP = 104;
+/** From the edge of a step to the middle of the space beside it. */
+const GAP = 14;
 const CHIP_HEIGHT = 21;
 const CHIP_PADDING = 18;
 const CHIP_LETTER = 6.2;
@@ -34,6 +42,7 @@ const START_X = 26;
 export interface PlacedStep {
   id: string;
   decision: boolean;
+  exception: boolean;
   wait: boolean;
   /** The centre of the shape. */
   x: number;
@@ -45,6 +54,14 @@ export interface Lane {
   role: string | null;
   y: number;
   height: number;
+  /** The middle of its exception steps, which share a line with no others. */
+  exceptionY: number;
+}
+
+export interface LinePaths {
+  /** SVG path data: the lines, and the heads on them. */
+  lines: string;
+  arrows: string;
 }
 
 export interface SwimlaneLayout {
@@ -53,9 +70,10 @@ export interface SwimlaneLayout {
   lanes: Lane[];
   phases: { id: string; name: string; x: number; width: number }[];
   steps: PlacedStep[];
-  /** SVG path data: the lines, and the heads on them. */
-  lines: string;
-  arrows: string;
+  happy: LinePaths;
+  exceptions: LinePaths;
+  /** The middles of the small diamonds where a step that is no decision parts. */
+  gateways: { x: number; y: number }[];
   labels: { x: number; y: number; text: 'Yes' | 'No' }[];
   start: { x: number; y: number };
   end: { x: number; y: number };
@@ -76,6 +94,12 @@ function chipRows(systems: string[]): number {
   return rows;
 }
 
+/** The room taken by system chips past the first row. */
+function extraRows(steps: DiscoveryActivity[]): number {
+  const rows = Math.max(0, ...steps.map((step) => chipRows(step.systems ?? [])));
+  return Math.max(0, rows - 1) * CHIP_HEIGHT;
+}
+
 const roleOf = (participant: string | null | undefined) => participant?.trim() || null;
 
 export function layoutSwimlanes(
@@ -92,34 +116,31 @@ export function layoutSwimlanes(
   const lanes = placeLanes(entries.map(({ step }) => step), laneOrder);
   const laneOf = (role: string | null) => lanes.find((lane) => lane.role === role)!;
 
-  const steps = entries.map(({ id, step }, index) => ({
-    id,
-    decision: isDecision(step),
-    wait: kindOf(step) === 'wait',
-    x: FIRST_COLUMN + index * COLUMN + COLUMN / 2,
-    y: laneOf(roleOf(step.participant)).y + STEP_LINE,
-  }));
+  const steps = entries.map(({ id, step }, index): PlacedStep => {
+    const lane = laneOf(roleOf(step.participant));
+    const exception = isException(step);
+    return {
+      id,
+      decision: isDecision(step),
+      wait: kindOf(step) === 'wait',
+      exception,
+      x: FIRST_COLUMN + index * COLUMN + COLUMN / 2,
+      y: exception ? lane.exceptionY : lane.y + STEP_LINE,
+    };
+  });
 
   const last = lanes[lanes.length - 1];
-  const start = { x: START_X, y: steps[0]?.y ?? 0 };
+  const happySteps = steps.filter((step) => !step.exception);
+  const onTheWay = happySteps.length > 0 ? happySteps : steps;
+  const start = { x: START_X, y: onTheWay[0]?.y ?? 0 };
   const end = {
     x: FIRST_COLUMN + entries.length * COLUMN + 34,
-    y: steps[steps.length - 1]?.y ?? 0,
+    y: onTheWay[onTheWay.length - 1]?.y ?? 0,
   };
 
-  const drawnAs = topLevelOf(phases);
-  const pen = new Pen();
-  const labels: SwimlaneLayout['labels'] = [];
-  joinInOrder(pen, steps, start, end, labels);
-  entries.forEach(({ step }, index) => {
-    const target = isDecision(step)
-      ? steps.find((entry) => entry.id === drawnAs.get(noRouteOf(step) ?? ''))
-      : undefined;
-    if (!target) return;
-    const lane = laneOf(roleOf(step.participant));
-    drawNoRoute(pen, steps[index], target, lane.y + lane.height - 7);
-    labels.push({ x: steps[index].x + 6, y: steps[index].y + 40, text: 'No' });
-  });
+  const routes = entries.length ? routesThrough(entries, topLevelOf(phases)) : [];
+  const drawing = new Drawing(steps, lanes, start, end);
+  routes.forEach((route) => drawing.add(route));
 
   return {
     width: end.x + 30,
@@ -127,9 +148,10 @@ export function layoutSwimlanes(
     lanes,
     phases: placePhases(columns),
     steps,
-    lines: pen.lines,
-    arrows: pen.arrows,
-    labels,
+    happy: drawing.happy,
+    exceptions: drawing.exceptions,
+    gateways: drawing.gateways(routes),
+    labels: drawing.labels,
     start,
     end,
   };
@@ -147,7 +169,7 @@ function topLevelOf(phases: CapturePhase[]): Map<string, string> {
 }
 
 function placeLanes(
-  steps: { participant?: string | null; systems?: string[] | null }[],
+  steps: DiscoveryActivity[],
   laneOrder: string[]
 ): Lane[] {
   const roles = [...new Set(steps.map((step) => roleOf(step.participant)))];
@@ -162,11 +184,13 @@ function placeLanes(
 
   let y = HEADER_HEIGHT;
   return roles.map((role) => {
-    const rows = steps
-      .filter((step) => roleOf(step.participant) === role)
-      .map((step) => chipRows(step.systems ?? []));
-    const height = LANE_HEIGHT + Math.max(0, Math.max(...rows) - 1) * CHIP_HEIGHT;
-    const lane = { role, y, height };
+    const inLane = steps.filter((step) => roleOf(step.participant) === role);
+    const aside = inLane.filter(isException);
+    const main = inLane.filter((step) => !isException(step));
+    // A lane with nothing but exceptions has no happy path to keep clear of.
+    const drop = aside.length && main.length ? EXCEPTION_DROP + extraRows(main) : 0;
+    const height = LANE_HEIGHT + drop + extraRows(drop ? aside : inLane);
+    const lane = { role, y, height, exceptionY: y + STEP_LINE + drop };
     y += height;
     return lane;
   });
@@ -198,60 +222,169 @@ export function sizeOf(step: PlacedStep): { width: number; height: number } {
 
 const halfWidth = (step: PlacedStep) => sizeOf(step).width / 2;
 
-/** Collects path data as lines are drawn. */
-class Pen {
-  lines = '';
-  arrows = '';
+/** The room a step takes either side: a wait's name is as wide as a step. */
+const halfRoom = (step: PlacedStep) => Math.max(halfWidth(step), STEP_WIDTH / 2);
 
-  line(path: string, headX: number, headY: number) {
-    this.lines += path;
-    this.arrows += `M${headX} ${headY}l-8 -4.5v9z`;
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** One end of a line: where it meets the shape, and the column that is in. */
+interface LineEnd extends Point {
+  /** Where the space beside it starts, which is past the shape for a wait. */
+  clear: number;
+  column: number;
+  step?: PlacedStep;
+}
+
+/** Turns routes into lines, keeping them in the gaps between the steps. */
+class Drawing {
+  happy: LinePaths = { lines: '', arrows: '' };
+  exceptions: LinePaths = { lines: '', arrows: '' };
+  labels: SwimlaneLayout['labels'] = [];
+
+  private steps: PlacedStep[];
+  private lanes: Lane[];
+  private start: Point;
+  private end: Point;
+  /** How many exception lines already run along the foot of each lane. */
+  private tracks = new Map<number, number>();
+
+  constructor(steps: PlacedStep[], lanes: Lane[], start: Point, end: Point) {
+    this.steps = steps;
+    this.lanes = lanes;
+    this.start = start;
+    this.end = end;
   }
-}
 
-function joinInOrder(
-  pen: Pen,
-  steps: PlacedStep[],
-  start: { x: number; y: number },
-  end: { x: number; y: number },
-  labels: SwimlaneLayout['labels']
-): void {
-  if (steps.length === 0) return;
-  let from = { x: start.x + EVENT_RADIUS, y: start.y };
-  for (const step of steps) {
-    connect(pen, from, { x: step.x - halfWidth(step), y: step.y });
-    from = { x: step.x + halfWidth(step), y: step.y };
-    if (step.decision) labels.push({ x: step.x + 52, y: step.y - 26, text: 'Yes' });
+  add({ from: source, to: target, kind, label }: Route): void {
+    const from = this.leaving(source);
+    const to = this.entering(target);
+    const isNext = to.column === from.column + 1;
+    const exception = kind === 'exception';
+
+    if (kind === 'happy') {
+      // Level with the step it leaves, where only the happy path runs.
+      this.direct(from, to, isNext ? from.clear + GAP : to.clear - 27, false);
+      this.labelAhead(from, label);
+    } else if (exception && isNext && (label !== 'No' || to.step?.exception)) {
+      // Leaves through the diamond, but arrives clear of the happy path.
+      this.direct(from, to, from.step?.exception ? to.clear - 19 : from.clear + GAP, true);
+      this.labelBend(from, to, label);
+    } else if (label === 'No') {
+      this.drawNo(from, to, exception);
+    } else {
+      const foot = this.nextTrack(this.footOf(from, to));
+      this.alongFoot(`M${from.x} ${from.y}H${from.clear + GAP}V${foot}`, to, true);
+      this.labelAhead(from, label);
+    }
   }
-  connect(pen, from, { x: end.x - EVENT_RADIUS - 2, y: end.y });
-}
 
-/** Straight along a lane, or with one bend between two. */
-function connect(
-  pen: Pen,
-  from: { x: number; y: number },
-  to: { x: number; y: number }
-): void {
-  const bend = Math.round((from.x + to.x) / 2) - 4;
-  const path =
-    from.y === to.y
-      ? `M${from.x} ${from.y}H${to.x - 6}`
-      : `M${from.x} ${from.y}H${bend}V${to.y}H${to.x - 6}`;
-  pen.line(path, to.x, to.y);
-}
+  /** A step that is no decision needs something to show where its paths part. */
+  gateways(routes: Route[]): Point[] {
+    const parting = new Set(
+      routes
+        .filter((route) => route.kind === 'exception')
+        .map((route) => route.from)
+        .filter((id) => routes.filter((route) => route.from === id).length > 1)
+    );
+    return this.steps
+      .filter((step) => parting.has(step.id) && !step.decision)
+      .map((step) => ({ x: step.x + halfRoom(step) + GAP, y: step.y }));
+  }
 
-/** Down out of the decision, along the foot of its lane, and into the target. */
-function drawNoRoute(
-  pen: Pen,
-  from: PlacedStep,
-  target: PlacedStep,
-  foot: number
-): void {
-  const edge = target.x - halfWidth(target);
-  const y = target.y + 15;
-  pen.line(
-    `M${from.x} ${from.y + DECISION_HEIGHT / 2}V${foot}H${edge - 11}V${y}H${edge - 5}`,
-    edge + (target.decision ? 14 : 0),
-    y
-  );
+  private leaving(id: string | null): LineEnd {
+    const column = this.steps.findIndex((step) => step.id === id);
+    const step = this.steps[column];
+    return step
+      ? {
+          x: step.x + halfWidth(step),
+          clear: step.x + halfRoom(step),
+          y: step.y,
+          column,
+          step,
+        }
+      : {
+          x: this.start.x + EVENT_RADIUS,
+          clear: this.start.x + EVENT_RADIUS,
+          y: this.start.y,
+          column: -1,
+        };
+  }
+
+  private entering(id: string | null): LineEnd {
+    const column = this.steps.findIndex((step) => step.id === id);
+    const step = this.steps[column];
+    return step
+      ? {
+          x: step.x - halfWidth(step),
+          clear: step.x - halfRoom(step),
+          y: step.y,
+          column,
+          step,
+        }
+      : {
+          x: this.end.x - EVENT_RADIUS - 2,
+          clear: this.end.x - EVENT_RADIUS - 2,
+          y: this.end.y,
+          column: this.steps.length,
+        };
+  }
+
+  /** The foot of the lane a line leaves, which no step stands on. */
+  private footOf(from: Point, to: Point): number {
+    const lane =
+      this.lanes.find(({ y, height }) => from.y > y && from.y < y + height) ??
+      this.lanes.find(({ y, height }) => to.y > y && to.y < y + height)!;
+    return lane.y + lane.height;
+  }
+
+  /** A line of its own along a lane's foot, for as many as there is room for. */
+  private nextTrack(foot: number): number {
+    const taken = this.tracks.get(foot) ?? 0;
+    this.tracks.set(foot, taken + 1);
+    return foot - 13 - (taken % 3) * 7;
+  }
+
+  /** Straight along a lane, or with one bend between two. */
+  private direct(from: Point, to: Point, bend: number, exception: boolean): void {
+    const path =
+      from.y === to.y
+        ? `M${from.x} ${from.y}H${to.x - 6}`
+        : `M${from.x} ${from.y}H${bend}V${to.y}H${to.x - 6}`;
+    this.line(path, to, exception);
+  }
+
+  /** Down out of the decision, along the foot of its lane, and into the target. */
+  private drawNo(from: LineEnd, to: LineEnd, exception: boolean): void {
+    const { x, y } = from.step!;
+    const foot = this.footOf(from, to) - 7;
+    this.alongFoot(`M${x} ${y + DECISION_HEIGHT / 2}V${foot}`, to, exception);
+    this.labels.push({ x: x + 6, y: foot - 17, text: 'No' });
+  }
+
+  /** From the foot of a lane, up or down the gap before the target and in. */
+  private alongFoot(path: string, to: LineEnd, exception: boolean): void {
+    // Below the middle, apart from the happy path; a wait is too small for that.
+    const y = to.step && !to.step.wait ? to.y + 15 : to.y;
+    const head = { x: to.x + (to.step?.decision ? 14 : 0), y };
+    this.line(`${path}H${to.clear - 11}V${y}H${head.x - 6}`, head, exception);
+  }
+
+  private labelAhead(from: Point, text: Route['label']): void {
+    if (text) this.labels.push({ x: from.x - 18, y: from.y - 26, text });
+  }
+
+  private labelBend(from: LineEnd, to: Point, text: Route['label']): void {
+    if (from.y === to.y) return this.labelAhead(from, text);
+    const away = to.y < from.y ? -44 : 28;
+    if (text) this.labels.push({ x: from.clear + GAP + 3, y: from.y + away, text });
+  }
+
+  private line(path: string, head: Point, exception: boolean): void {
+    const paths = exception ? this.exceptions : this.happy;
+    paths.lines += path;
+    paths.arrows += `M${head.x} ${head.y}l-8 -4.5v9z`;
+  }
 }
