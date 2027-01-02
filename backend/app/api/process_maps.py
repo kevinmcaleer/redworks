@@ -221,6 +221,9 @@ async def delete_map(
     await canvas_service.delete_improvement_areas(db, process_map.id)
     await db.flush()
     await db.delete(process_map)
+    # get_db commits after the response has gone. The page reads the landscape
+    # again as soon as it hears back, and must not find the process still there.
+    await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

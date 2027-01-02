@@ -8,7 +8,8 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { acme } from '../test/landscapes';
 
 // The views have their own tests; here only the shell and the switcher matter.
 vi.mock('./Workspace', () => ({
@@ -50,6 +51,7 @@ const list = vi.fn();
 const getCallers = vi.fn();
 const getLandscape = vi.fn();
 const update = vi.fn();
+const remove = vi.fn();
 const getCanvas = vi.fn();
 const createDiagram = vi.fn();
 const getMermaid = vi.fn();
@@ -60,6 +62,7 @@ vi.mock('../services/api', () => ({
     list: (...args: unknown[]) => list(...args),
     getCallers: (...args: unknown[]) => getCallers(...args),
     update: (...args: unknown[]) => update(...args),
+    delete: (...args: unknown[]) => remove(...args),
     getCanvas: (...args: unknown[]) => getCanvas(...args),
     createDiagram: (...args: unknown[]) => createDiagram(...args),
     getMermaid: (...args: unknown[]) => getMermaid(...args),
@@ -80,6 +83,10 @@ vi.mock('../services/api', () => ({
 const { default: Blueprint } = await import('./Blueprint');
 const { WithAuth, makeUser } = await import('../test/authHarness');
 
+function Where() {
+  return <p data-testid="where">{useLocation().pathname}</p>;
+}
+
 /** Pick something from the More or Share menu. */
 function choose(menu: string, item: string | RegExp) {
   fireEvent.click(screen.getByRole('button', { name: menu }));
@@ -93,6 +100,7 @@ function renderAt(path: string, role = 'editor') {
         <Routes>
           <Route path="/maps/:mapId" element={<Blueprint />} />
           <Route path="/maps/:mapId/:view" element={<Blueprint />} />
+          <Route path="*" element={<Where />} />
         </Routes>
       </WithAuth>
     </MemoryRouter>
@@ -114,6 +122,7 @@ beforeEach(() => {
   getCallers.mockReset().mockResolvedValue([]);
   getLandscape.mockReset().mockRejectedValue(new Error('no landscape'));
   update.mockReset();
+  remove.mockReset().mockResolvedValue(undefined);
   getCanvas.mockReset().mockResolvedValue({ nodes: [], edges: [] });
   createDiagram.mockReset().mockResolvedValue({});
   getMermaid.mockReset().mockResolvedValue({ mermaid: 'flowchart LR' });
@@ -558,5 +567,66 @@ describe('what calls this blueprint', () => {
 
     expect(await screen.findByText('Diagram view')).toBeTruthy();
     expect(screen.queryByLabelText('Called from')).toBeNull();
+  });
+});
+
+describe('deleting the process you are in', () => {
+  const confirmDelete = () => {
+    choose('More', 'Delete process');
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' })
+    );
+  };
+
+  it('lands on the area it was in', async () => {
+    getLandscape.mockResolvedValue(acme());
+    renderAt('/maps/map-1');
+    await screen.findByRole('link', { name: 'Finance' });
+
+    confirmDelete();
+
+    expect((await screen.findByTestId('where')).textContent).toBe('/areas/fin');
+    expect(remove).toHaveBeenCalledWith('map-1');
+  });
+
+  it('lands on the process it is a step of', async () => {
+    const landscape = acme();
+    landscape.processes[0].parent_map_id = 'pay';
+    getLandscape.mockResolvedValue(landscape);
+    renderAt('/maps/map-1');
+    await screen.findByRole('link', { name: 'Payment run' });
+
+    confirmDelete();
+
+    await waitFor(() => expect(get).toHaveBeenCalledWith('pay'));
+  });
+
+  it('lands on the process a future state would have replaced', async () => {
+    get.mockResolvedValue({ id: 'map-1', name: 'Later', current_state_id: 'now' });
+    renderAt('/maps/map-1');
+    await screen.findByDisplayValue('Later');
+
+    confirmDelete();
+
+    await waitFor(() => expect(get).toHaveBeenCalledWith('now'));
+  });
+
+  it('lands at the top when its place is not known', async () => {
+    renderAt('/maps/map-1');
+    await screen.findByDisplayValue('Customer Onboarding');
+
+    confirmDelete();
+
+    expect((await screen.findByTestId('where')).textContent).toBe('/');
+  });
+
+  it('is not offered to somebody who cannot edit', async () => {
+    renderAt('/maps/map-1', 'contributor');
+    await screen.findByText('Discovery view');
+
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+
+    expect(screen.getByRole('button', { name: 'History' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Delete process' })).toBeNull();
   });
 });

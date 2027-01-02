@@ -12,6 +12,7 @@ interface MoreMenuProps {
   onPanel: (panel: ShellPanel) => void;
   onAnalyze: () => void;
   onFollow: () => void;
+  onDelete: () => void;
 }
 
 /** Everything that is useful now and then, kept off the screen until it is. */
@@ -24,6 +25,7 @@ function MoreMenu({
   onPanel,
   onAnalyze,
   onFollow,
+  onDelete,
 }: MoreMenuProps) {
   return (
     <Dropdown align="end">
@@ -50,6 +52,14 @@ function MoreMenu({
           <Dropdown.Item onClick={onFollow}>
             {following ? 'Stop following changes' : 'Follow changes'}
           </Dropdown.Item>
+        )}
+        {canEdit && (
+          <>
+            <Dropdown.Divider />
+            <Dropdown.Item className="text-danger" onClick={onDelete}>
+              Delete process
+            </Dropdown.Item>
+          </>
         )}
       </Dropdown.Menu>
     </Dropdown>

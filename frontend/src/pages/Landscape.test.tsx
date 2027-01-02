@@ -20,6 +20,7 @@ const updateSpace = vi.fn();
 const moveSpace = vi.fn();
 const removeSpace = vi.fn();
 const moveMap = vi.fn();
+const deleteMap = vi.fn();
 vi.mock('../services/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/api')>()),
   landscapeApi: {
@@ -30,6 +31,9 @@ vi.mock('../services/api', async (importOriginal) => ({
   mapsApi: {
     create: (...a: unknown[]) => createMap(...a),
     update: (...a: unknown[]) => updateMap(...a),
+    delete: (...a: unknown[]) => deleteMap(...a),
+    list: () => Promise.resolve([]),
+    getCallers: () => Promise.resolve([]),
   },
   spacesApi: {
     update: (...a: unknown[]) => updateSpace(...a),
@@ -260,6 +264,21 @@ describe('changing the structure', () => {
 
     expect(await screen.findByText('This area is not empty')).toBeTruthy();
     expect(removeSpace).toHaveBeenCalledWith('fin');
+  });
+
+  it('deletes a process once asked twice, and redraws the map', async () => {
+    deleteMap.mockResolvedValue(undefined);
+    await open('/areas/fin');
+
+    act('Expenses', 'Delete');
+    expect(deleteMap).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }),
+    );
+
+    await waitFor(() => expect(getLandscape).toHaveBeenCalledTimes(2));
+    expect(deleteMap).toHaveBeenCalledWith('exp');
+    expect(removeSpace).not.toHaveBeenCalled();
   });
 
   it('offers a viewer nothing to change', async () => {

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { mapFilingApi, mapsApi, spacesApi, landscapeApi } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import { useLandscape } from '../hooks/useLandscape';
+import DeleteProcess from '../components/blueprint/DeleteProcess';
 import { AreaMapView } from '../components/landscape/AreaMapView';
 import { AreaTree } from '../components/landscape/AreaTree';
 import {
@@ -45,6 +46,7 @@ function Landscape() {
   const { can } = useAuth();
   const { landscape, tree, loading, error: loadError, reload } = useLandscape();
   const [asking, setAsking] = useState<Asking | null>(null);
+  const [deleting, setDeleting] = useState<Block | null>(null);
   const [text, setText] = useState('');
   const [target, setTarget] = useState(TOP);
   const [busy, setBusy] = useState(false);
@@ -220,8 +222,15 @@ function Landscape() {
               Move to…
             </Dropdown.Item>
           )}
-          {managed && block.kind === 'area' && (
-            <Dropdown.Item onClick={() => ask({ kind: 'delete', block })}>
+          {managed && (
+            <Dropdown.Item
+              className="text-danger"
+              onClick={() =>
+                block.kind === 'area'
+                  ? ask({ kind: 'delete', block })
+                  : setDeleting(block)
+              }
+            >
               Delete
             </Dropdown.Item>
           )}
@@ -298,6 +307,17 @@ function Landscape() {
           )}
         </div>
       </div>
+
+      {deleting && (
+        <DeleteProcess
+          process={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null);
+            void reload();
+          }}
+        />
+      )}
 
       <Modal show={asking !== null} onHide={() => setAsking(null)} centered>
         {asking && (
