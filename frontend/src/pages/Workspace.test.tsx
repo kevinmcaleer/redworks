@@ -128,6 +128,21 @@ describe('writing a process down', () => {
     expect(stepNames()).toHaveLength(5);
   });
 
+  it('takes a typed line to mean what it says', async () => {
+    await open();
+    fireEvent.change(stepBox(4), {
+      target: { value: 'If over £50,000, ask the director' },
+    });
+    expect(screen.getByText('Only sometimes needed: “Over £50,000?”')).toBeTruthy();
+
+    fireEvent.keyDown(stepBox(4), { key: 'Enter' });
+
+    expect(stepBox(4).value).toBe('Ask the director');
+    expect(screen.getByText('Only if: Over £50,000')).toBeTruthy();
+    // A name that was there already is only a name.
+    expect(stepBox(5).value).toBe('');
+  });
+
   it('removes a blank step on Backspace, but not the steps inside one', async () => {
     await open();
     fireEvent.change(stepBox(1), { target: { value: '' } });
@@ -412,6 +427,7 @@ describe('the two maps', () => {
     fireEvent.click(document.querySelector('[data-step="s4"]')!);
 
     fireEvent.click(screen.getByLabelText('Add a step after this one'));
+    fireEvent.click(screen.getByRole('button', { name: /^Another step/ }));
 
     expect(document.activeElement).toBe(screen.getByLabelText('What happens?'));
     fireEvent.click(screen.getByRole('button', { name: 'Show capture' }));
@@ -471,9 +487,9 @@ describe('the two maps', () => {
       choose();
       fireEvent.click(screen.getByLabelText(/^Who does it\?/));
 
-      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
 
-      expect(screen.queryByRole('combobox')).toBeNull();
+      expect(screen.queryByRole('listbox')).toBeNull();
       expect(chosen()).toBe(1);
     });
 
@@ -572,9 +588,8 @@ describe('one step in detail', () => {
     await open({ view: 'map' });
     fireEvent.click(screen.getByLabelText('Details of step 4'));
 
-    fireEvent.click(screen.getByLabelText(/^Exception:/));
+    fireEvent.click(screen.getByRole('radio', { name: 'If it goes wrong' }));
     expect(screen.getByText('Exception')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /exception path from here/i })).toBeNull();
     fireEvent.change(screen.getByLabelText('Then go to'), { target: { value: 's1' } });
 
     await waitFor(() => expect(saveDiscovery).toHaveBeenCalled(), { timeout: 2000 });
@@ -587,8 +602,10 @@ describe('one step in detail', () => {
   it('starts exception paths from it, each on its own', async () => {
     await open();
     fireEvent.click(screen.getByLabelText('Details of step 1'));
-    const add = () =>
-      fireEvent.click(screen.getByRole('button', { name: /exception path from here/i }));
+    const add = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'What happens next?' }));
+      fireEvent.click(screen.getByRole('button', { name: /What if it goes wrong/ }));
+    };
 
     add();
     expect(document.activeElement).toBe(screen.getByLabelText('What happens?'));
@@ -776,5 +793,176 @@ describe('only reading', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByLabelText('Maps')).toBeTruthy();
+  });
+});
+
+describe('making the map complete BPMN', () => {
+  const panel = () => within(document.querySelector<HTMLElement>('.ws-side')!);
+  const saved = async () => {
+    await waitFor(() => expect(saveDiscovery).toHaveBeenCalled(), { timeout: 2000 });
+    return saveDiscovery.mock.calls[saveDiscovery.mock.calls.length - 1][1];
+  };
+  const openStepPanel = (number: number) =>
+    fireEvent.click(screen.getByLabelText(`Details of step ${number}`));
+
+  it('says when it is, and explains the symbols', async () => {
+    await open({ view: 'map' });
+
+    fireEvent.click(screen.getByRole('button', { name: '✓ BPMN compliant' }));
+    expect(panel().getByText(/Nothing to fix/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'What the symbols mean' }));
+
+    expect(panel().getByText('Diamond with a cross')).toBeTruthy();
+    expect(panel().queryByText('Three bars')).toBeNull();
+  });
+
+  it('adds the missing way out of a decision', async () => {
+    getDiscovery.mockResolvedValue(
+      discovery({ milestones: [phase('p', 'Plan', [step('a', 'Right?')])] })
+    );
+    await open({ view: 'map' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'BPMN: 1 to fix' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add what happens on “no”' }));
+    fireEvent.change(screen.getByLabelText('What happens?'), { target: { value: 'Fix' } });
+
+    expect(screen.getByRole('button', { name: '✓ BPMN compliant' })).toBeTruthy();
+  });
+
+  it('opens the step when only its words are missing', async () => {
+    getDiscovery.mockResolvedValue(
+      discovery({
+        milestones: [phase('p', 'Plan', [step('a', 'A', { data: { optional: true } })])],
+      })
+    );
+    await open({ view: 'map' });
+    fireEvent.click(screen.getByRole('button', { name: 'BPMN: 1 to fix' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Say when' }));
+
+    fireEvent.change(screen.getByLabelText('When is it needed?'), {
+      target: { value: 'Over £10' },
+    });
+
+    expect((await saved()).milestones[0].activities[0].data).toEqual({
+      optional: true,
+      needed_when: 'Over £10',
+    });
+    expect(screen.getByRole('button', { name: 'Over £10?' })).toBeTruthy();
+  });
+
+  it('asks plain questions about a step', async () => {
+    getDiscovery.mockResolvedValue(
+      discovery({
+        milestones: [
+          phase('p', 'Plan', [step('a', 'A'), step('b', 'B'), step('c', 'C')]),
+        ],
+      })
+    );
+    await open({ view: 'map' });
+    openStepPanel(2);
+    fireEvent.click(screen.getByLabelText('At the same time as 1. A'));
+    fireEvent.change(screen.getByLabelText('Does it repeat?'), {
+      target: { value: 'multi_instance' },
+    });
+    fireEvent.change(screen.getByLabelText('For each what?'), {
+      target: { value: 'invoice' },
+    });
+    openStepPanel(3);
+    fireEvent.click(screen.getByRole('radio', { name: 'If it goes wrong' }));
+    fireEvent.change(screen.getByLabelText('What goes wrong with “B”?'), {
+      target: { value: 'late' },
+    });
+    fireEvent.change(screen.getByLabelText('After how long?'), {
+      target: { value: '2 days' },
+    });
+    expect(screen.getByLabelText('Then go to')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('“B” carries on meanwhile'));
+    expect(screen.queryByLabelText('Then go to')).toBeNull();
+
+    const [, b, c] = (await saved()).milestones[0].activities;
+    expect(b.data).toEqual({
+      with_previous: true,
+      loop: 'multi_instance',
+      repeats_for: 'invoice',
+    });
+    expect(c.data).toEqual({
+      exception: true,
+      trigger: 'late',
+      trigger_detail: '2 days',
+      carries_on: true,
+    });
+    expect(screen.getByRole('button', { name: 'After 2 days' })).toBeTruthy();
+  });
+
+  it('asks who a message is for, and draws them outside', async () => {
+    await open({ view: 'map' });
+    openStepPanel(4);
+    fireEvent.click(screen.getByRole('radio', { name: 'Message' }));
+    fireEvent.change(screen.getByLabelText(/is it sent to\?/), {
+      target: { value: 'Supplier' },
+    });
+    expect(document.querySelector('.ws-party')!.textContent).toBe('Supplier');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Wait' }));
+    expect(document.querySelector('.ws-party')).toBeNull();
+    fireEvent.change(screen.getByLabelText('What is it waiting for?'), {
+      target: { value: 'message' },
+    });
+    expect(screen.getByLabelText(/is it from\?/)).toBeTruthy();
+    expect(document.querySelector('.ws-party')!.textContent).toBe('Supplier');
+  });
+
+  it('asks what starts and ends the process', async () => {
+    await open({ view: 'map' });
+    fireEvent.click(screen.getByRole('button', { name: 'What starts it: Start' }));
+    fireEvent.change(screen.getByLabelText('What sets it off?'), {
+      target: { value: 'message' },
+    });
+    fireEvent.change(screen.getByLabelText('In a few words'), {
+      target: { value: 'Invoice arrives' },
+    });
+    fireEvent.change(screen.getByLabelText(/is it from\?/), {
+      target: { value: 'Supplier' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'How it ends: End' }));
+    fireEvent.change(screen.getByLabelText('In a few words'), {
+      target: { value: 'Paid' },
+    });
+
+    expect((await saved()).procedure).toMatchObject({
+      start_kind: 'message',
+      start_name: 'Invoice arrives',
+      start_party: 'Supplier',
+      end_name: 'Paid',
+    });
+    expect(screen.getByRole('button', { name: 'How it ends: Paid' })).toBeTruthy();
+  });
+
+  it('ends an exception path, or opens the end of the process', async () => {
+    await open({ view: 'map' });
+    openStepPanel(4);
+    fireEvent.click(screen.getByRole('button', { name: 'What happens next?' }));
+    fireEvent.click(screen.getByRole('button', { name: /^It ends, or hands over/ }));
+    expect(panel().getByText('How does it end?')).toBeTruthy();
+
+    openStepPanel(4);
+    fireEvent.click(screen.getByRole('radio', { name: 'If it goes wrong' }));
+    fireEvent.click(screen.getByRole('button', { name: 'What happens next?' }));
+    fireEvent.click(screen.getByRole('button', { name: /^It ends here/ }));
+
+    expect((await saved()).milestones[1].activities[0].data).toEqual({
+      exception: true,
+      then_to: 'end',
+    });
+  });
+
+  it('hides the systems when asked', async () => {
+    await open({ view: 'map' });
+    const systems = () => document.querySelectorAll('.ws-node-systems button').length;
+    expect(systems()).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show systems' }));
+
+    expect(systems()).toBe(0);
   });
 });

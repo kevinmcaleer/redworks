@@ -7,6 +7,7 @@ import {
   type CatalogueKind,
   type Landscape,
   type ProblemCreate,
+  type Procedure,
 } from '../services/api';
 import { useCaptureActions } from '../hooks/useCaptureActions';
 import { useCatalogue } from '../hooks/useCatalogue';
@@ -21,9 +22,17 @@ import { useProcessStates } from '../hooks/useProcessStates';
 import { useStepContext } from '../hooks/useStepContext';
 import { useUndoKeys } from '../hooks/useUndoKeys';
 import { addParsedSteps } from '../utils/addParsedSteps';
-import { gapsIn, phasesOf, systemsUsed } from '../utils/capture';
-import { handoversOf, whereIs, type Tree } from '../utils/landscape';
+import { bpmnProblems, type MapProblem } from '../utils/bpmnCheck';
+import {
+  gapsIn,
+  isException,
+  phasesOf,
+  systemsUsed,
+  THE_END,
+} from '../utils/capture';
+import { handoversOf, whereIs, type Handover, type Tree } from '../utils/landscape';
 import { compareStates } from '../utils/compareStates';
+import type { NewStep } from '../utils/newStep';
 import { isTouched, toggleDocument } from '../utils/stepDocuments';
 import { savesSettled } from '../utils/pendingSaves';
 import {
@@ -41,6 +50,8 @@ import {
 } from '../utils/procedure';
 import { rankPains, RESOLVED } from '../utils/painPoints';
 import { parseSteps } from '../utils/parseSteps';
+import type { LinkedProcess } from '../utils/swimlaneLayout';
+import { symbolsOn } from '../utils/symbolKey';
 import DetailsDialog from '../components/details/DetailsDialog';
 import FollowProcedure from '../components/procedure/FollowProcedure';
 import ProcedureDocument from '../components/procedure/ProcedureDocument';
@@ -48,6 +59,13 @@ import ChangeList from '../components/workspace/ChangeList';
 import CaptureTable from '../components/workspace/CaptureTable';
 import DiscoveryBoard from '../components/workspace/DiscoveryBoard';
 import EntryPicker from '../components/workspace/EntryPicker';
+import {
+  BpmnCheck,
+  EndPanel,
+  StartPanel,
+  SymbolKey,
+  WhatNext,
+} from '../components/workspace/MapPanels';
 import MapTools from '../components/workspace/MapTools';
 import PainList from '../components/workspace/PainList';
 import PainPoints from '../components/workspace/PainPoints';
@@ -74,6 +92,13 @@ const HINTS = {
   map: 'How it happens',
   procedure: 'Exactly how to do it',
 };
+
+/** A hand-over as the process map draws it. */
+const asLinked = ({ link, otherName }: Handover): LinkedProcess => ({
+  id: link.id,
+  name: otherName,
+  what: link.what,
+});
 
 interface WorkspaceProps {
   mapId: string;
@@ -116,6 +141,17 @@ export interface Levels {
 
 /** The room a column of link shapes takes beside the process map. */
 const LINKS_WIDTH = 176;
+
+type PanelKind =
+  | 'step'
+  | 'next'
+  | 'pains'
+  | 'changes'
+  | 'link'
+  | 'start'
+  | 'end'
+  | 'key'
+  | 'check';
 
 interface Picking {
   stepId: string;
@@ -177,13 +213,14 @@ function Workspace({
   const focusOn = useFocusKey(rootRef);
 
   const [selectedId, setSelectedId] = useState(initialStep);
-  const [panel, setPanel] = useState<'step' | 'pains' | 'changes' | 'link' | null>(
+  const [panel, setPanel] = useState<PanelKind | null>(
     initialLink ? 'link' : initialStep ? 'step' : null,
   );
   const [linkId, setLinkId] = useState(initialLink);
-  const [linking, setLinking] = useState(false);
+  const [linking, setLinking] = useState<Side | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [highlight, setHighlight] = useState(initialHighlight);
+  const [showSystems, setShowSystems] = useState(true);
   const [capturing, setCapturing] = useState(!readOnly);
   const [pasting, setPasting] = useState(false);
   const [fitting, setFitting] = useState(false);
@@ -202,7 +239,7 @@ function Workspace({
     () => current && compareStates(current, { outline, problems }),
     [current, outline, problems],
   );
-  const steps = phases.flatMap((phase) => phase.steps);
+  const steps = useMemo(() => phases.flatMap((phase) => phase.steps), [phases]);
   const topSteps = steps.filter((entry) => entry.depth === 0).length;
   const selected = steps.find((entry) => entry.id === selectedId);
   const isEmpty = !steps.some((entry) => entry.step.label.trim());
@@ -225,6 +262,12 @@ function Workspace({
           .flatMap(([side, found]) => found.map((handover) => ({ side, handover })))
           .find(({ handover }) => handover.link.id === linkId)
       : undefined;
+
+  const problemsToFix = useMemo(() => bpmnProblems(steps), [steps]);
+  const [incoming, outgoing] = useMemo(
+    () => [handovers.incoming.map(asLinked), handovers.outgoing.map(asLinked)],
+    [handovers],
+  );
 
   const passing = (side: 'incoming' | 'outgoing') => [
     ...handovers[side].map(({ link, otherName }) => ({
@@ -250,7 +293,13 @@ function Workspace({
   };
   const unselect = () => {
     setSelectedId(null);
-    setPanel((current) => (current === 'step' ? null : current));
+    setPanel((current) => (current === 'step' || current === 'next' ? null : current));
+  };
+  const togglePanel = (kind: PanelKind) =>
+    setPanel((current) => (current === kind ? null : kind));
+  const openEnd = (side: 'start' | 'end') => {
+    setSelectedId(null);
+    setPanel(side);
   };
   useEscape(rootRef, () => {
     if (!selectedId || picking) return;
@@ -261,7 +310,9 @@ function Workspace({
   const handleCanvasClick = (event: React.MouseEvent) => {
     if ((event.target as Element).closest('button, input')) return;
     unselect();
-    setPanel((current) => (current === 'link' ? null : current));
+    setPanel((current) =>
+      current === 'link' || current === 'start' || current === 'end' ? null : current,
+    );
   };
   const pick = useCallback(
     (stepId: string, kind: CatalogueKind, anchor: HTMLElement, typed?: string) =>
@@ -398,7 +449,7 @@ function Workspace({
 
   const addLink = (side: Side, otherId: string) =>
     attempt(async () => {
-      setLinking(false);
+      setLinking(null);
       const link = await landscapeApi.addLink(mapId, side, otherId);
       await levels?.reload();
       openLink(link.id);
@@ -435,9 +486,35 @@ function Workspace({
     parentName: above?.parentName,
     onOpenInherited: ({ mapId: target }: { mapId: string }) => onOpenProcess?.(target),
   };
-  const sideWidth =
-    (handovers.incoming.length || above?.incoming.length ? LINKS_WIDTH : 0) +
-    (handovers.outgoing.length || above?.outgoing.length ? LINKS_WIDTH : 0);
+  const isLinked = handovers.incoming.length + handovers.outgoing.length > 0;
+  /** What surrounds the step this map is below, noted either side of it. */
+  const notesWidth =
+    (above?.incoming.length ? LINKS_WIDTH : 0) +
+    (above?.outgoing.length ? LINKS_WIDTH : 0);
+
+  const procedure = outline.procedure ?? NO_PROCEDURE;
+  const changeProcedure = (change: Partial<Procedure>, gesture?: string) =>
+    edit(
+      (current) => ({
+        ...current,
+        procedure: { ...(current.procedure ?? NO_PROCEDURE), ...change },
+      }),
+      gesture,
+    );
+
+  /** Add what comes next, and ask about it straight away. */
+  const addNext = (id: string, next: NewStep) => {
+    actions.addNext(id, next);
+    setPanel('step');
+    focusOn('panel-label');
+  };
+  const fixProblem = ({ id, addsNo }: MapProblem) => {
+    if (addsNo) addNext(id, { exception: true });
+    else {
+      openStep(id);
+      focusOn('panel-label');
+    }
+  };
 
   /** The copy is made from what is saved, so the last edit has to be. */
   const startFutureState = async () => {
@@ -558,7 +635,7 @@ function Workspace({
                 )
               : undefined
           }
-          onLink={levels && !readOnly ? () => setLinking(true) : undefined}
+          onLink={levels && !readOnly ? () => setLinking('out') : undefined}
         />
       )}
 
@@ -603,12 +680,25 @@ function Workspace({
           onHighlight={toggleHighlight}
           painCount={published ? null : pains.length}
           painsOpen={panel === 'pains'}
-          onTogglePains={() => setPanel(panel === 'pains' ? null : 'pains')}
+          onTogglePains={() => togglePanel('pains')}
           painLabels={painLabels}
           onTogglePainLabels={togglePainLabels}
           changeCount={comparison ? comparison.steps.length : null}
           changesOpen={panel === 'changes'}
-          onToggleChanges={() => setPanel(panel === 'changes' ? null : 'changes')}
+          onToggleChanges={() => togglePanel('changes')}
+          symbols={
+            view === 'map' && !isEmpty
+              ? {
+                  systemsShown: showSystems,
+                  onToggleSystems: () => setShowSystems(!showSystems),
+                  keyOpen: panel === 'key',
+                  onToggleKey: () => togglePanel('key'),
+                  toFix: problemsToFix.length,
+                  checkOpen: panel === 'check',
+                  onToggleCheck: () => togglePanel('check'),
+                }
+              : undefined
+          }
         />}
 
         {saveState === 'conflict' && (
@@ -648,7 +738,7 @@ function Workspace({
         )}
 
         <div className="ws-canvas" ref={canvasRef} onClick={handleCanvasClick}>
-          {isEmpty && sideWidth > 0 && view !== 'procedure' && (
+          {isEmpty && (isLinked || notesWidth > 0) && view !== 'procedure' && (
             <div className="ws-linked">
               <LinkShapes side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />
               <LinkShapes side="out" handovers={handovers.outgoing} inherited={above?.outgoing} {...linkList} />
@@ -671,36 +761,22 @@ function Workspace({
               where={levels ? whereIs(levels.tree, mapId) : ''}
               edition={`${published ? 'Published version' : 'Working version'}, printed ${dayInWords(today())}`}
               phases={written}
-              procedure={outline.procedure ?? NO_PROCEDURE}
+              procedure={procedure}
               comesIn={passing('incoming')}
               goesOut={passing('outgoing')}
               pictureUrl={pictureUrl}
               uploadingId={uploadingId}
               actions={readOnly ? undefined : instructionActions}
-              onChange={
-                readOnly
-                  ? undefined
-                  : (change, gesture) =>
-                      edit(
-                        (current) => ({
-                          ...current,
-                          procedure: {
-                            ...(current.procedure ?? NO_PROCEDURE),
-                            ...change,
-                          },
-                        }),
-                        gesture,
-                      )
-              }
+              onChange={readOnly ? undefined : changeProcedure}
               onFind={setSelectedId}
               onOpenLinked={onOpenLinked}
             />
           ) : view === 'map' ? (
             <div className="ws-linked">
-              <LinkShapes side="in" handovers={handovers.incoming} inherited={above?.incoming} {...linkList} />
+              <LinkShapes side="in" handovers={[]} inherited={above?.incoming} asNotes {...linkList} />
               <SwimlaneMap
                 {...mapProps}
-                fitWidth={width === null ? null : Math.max(240, width - sideWidth)}
+                fitWidth={width === null ? null : Math.max(240, width - notesWidth)}
                 laneOrder={outline.laneOrder}
                 phaseEditing={
                   readOnly
@@ -722,11 +798,16 @@ function Workspace({
                     : (lanes, lane, before) =>
                         edit((current) => moveLane(current, lanes, lane, before))
                 }
-                onAddAfter={
-                  readOnly ? undefined : (id) => fromMap(() => actions.addAfter(id))
-                }
+                onAddAfter={readOnly ? undefined : () => setPanel('next')}
+                ends={procedure}
+                incoming={incoming}
+                outgoing={outgoing}
+                selectedLink={linkList.selectedId}
+                onOpenLink={openLink}
+                onOpenEnd={openEnd}
+                showSystems={showSystems}
               />
-              <LinkShapes side="out" handovers={handovers.outgoing} inherited={above?.outgoing} {...linkList} />
+              <LinkShapes side="out" handovers={[]} inherited={above?.outgoing} asNotes {...linkList} />
             </div>
           ) : (
             <div className="ws-linked">
@@ -759,6 +840,51 @@ function Workspace({
           onClose={() => setPanel(null)}
         />
       )}
+      {panel === 'key' && (
+        <SymbolKey
+          symbols={symbolsOn(steps, procedure, isLinked)}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'check' && (
+        <BpmnCheck
+          problems={problemsToFix}
+          onFix={readOnly ? undefined : fixProblem}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'start' && (
+        <StartPanel
+          {...{ procedure, readOnly }}
+          onChange={changeProcedure}
+          onLink={levels ? () => setLinking('in') : undefined}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'end' && (
+        <EndPanel
+          {...{ procedure, readOnly }}
+          onChange={changeProcedure}
+          onLink={levels ? () => setLinking('out') : undefined}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'next' && selected && (
+        <WhatNext
+          entry={selected}
+          onAdd={(next) => addNext(selected.id, next)}
+          onEnd={() => {
+            if (!isException(selected.step)) return openEnd('end');
+            edit((current) =>
+              patchActivity(current, selected.id, ({ data }) => ({
+                data: { ...data, then_to: THE_END },
+              })),
+            );
+            setPanel('step');
+          }}
+          onClose={() => setPanel('step')}
+        />
+      )}
       {shownLink && levels && (
         <LinkPanel
           key={shownLink.handover.link.id}
@@ -784,10 +910,11 @@ function Workspace({
       {linking && levels && (
         <LinkPicker
           mapId={mapId}
+          initialSide={linking}
           landscape={levels.landscape}
           tree={levels.tree}
           onAdd={(side, otherId) => void addLink(side, otherId)}
-          onClose={() => setLinking(false)}
+          onClose={() => setLinking(null)}
         />
       )}
       {panel === 'step' && selected && (
@@ -801,10 +928,7 @@ function Workspace({
           onPick={(kind, anchor) =>
             setPicking({ stepId: selected.id, kind, anchor, fromPanel: true })
           }
-          onAddException={() => {
-            actions.addExceptionTo(selected.id);
-            focusOn('panel-label');
-          }}
+          onNext={() => setPanel('next')}
           onDelete={() => {
             edit((current) => removeActivity(current, selected.id));
             unselect();

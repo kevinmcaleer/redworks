@@ -8,13 +8,18 @@ import {
   sizeOf,
   SYSTEMS_WIDTH,
   WAIT_NAME_HEIGHT,
+  type LinkedProcess,
   type PlacedStep,
 } from '../../utils/swimlaneLayout';
 import type { MapViewProps } from './DiscoveryBoard';
 import type { CaptureStep } from '../../utils/capture';
 import { UNASSIGNED } from '../../utils/outline';
 import { kindName, kindOf } from '../../utils/stepKinds';
+import type { Procedure } from '../../services/api';
+import type { CapturePhase } from '../../utils/capture';
+import { repeatOf, symbolOf } from '../../utils/stepMarks';
 import DragGhost from './DragGhost';
+import { EndEvent, ImpliedShape, PartyBar } from './MapShapes';
 import { marksFor, type MarkedChange } from './marks';
 import StepMarks from './StepMarks';
 import StepSymbol from './StepSymbol';
@@ -31,6 +36,16 @@ interface SwimlaneMapProps extends MapViewProps {
   onMoveLane?: (lanes: string[], lane: string, before: string | null) => void;
   /** Absent when the map is only being read. */
   phaseEditing?: PhaseEditing;
+  /** What starts the process, and what its two ends are called. */
+  ends?: Pick<Procedure, 'start_kind' | 'start_name' | 'end_name' | 'start_party'>;
+  /** The processes it picks up from and hands over to. */
+  incoming?: LinkedProcess[];
+  outgoing?: LinkedProcess[];
+  /** The link being looked at. */
+  selectedLink?: string | null;
+  onOpenLink?: (linkId: string) => void;
+  onOpenEnd?: (side: 'start' | 'end') => void;
+  showSystems?: boolean;
 }
 
 /** What an editor can do to the phases along the top. */
@@ -68,8 +83,32 @@ function SwimlaneMap({
   laneOrder,
   onMoveLane,
   phaseEditing,
+  ends = {},
+  incoming,
+  outgoing,
+  selectedLink = null,
+  onOpenLink,
+  onOpenEnd,
+  showSystems = true,
 }: SwimlaneMapProps) {
-  const layout = useMemo(() => layoutSwimlanes(phases, laneOrder), [phases, laneOrder]);
+  const { start_kind: startKind, start_party: startParty } = ends;
+  const layout = useMemo(
+    () =>
+      layoutSwimlanes(showSystems ? phases : withoutSystems(phases), {
+        laneOrder,
+        startParty: startKind === 'message' ? startParty : '',
+        startsByClock: startKind === 'timer',
+        incoming,
+        outgoing,
+      }),
+    [phases, laneOrder, startKind, startParty, incoming, outgoing, showSystems]
+  );
+  const startMark =
+    startKind === 'timer'
+      ? 'wait'
+      : startKind === 'message' || incoming?.length
+        ? 'receive'
+        : undefined;
   const namesRef = useRef<HTMLDivElement>(null);
   const lanes = layout.lanes.map((lane) => lane.role ?? '');
   const { drag, start } = useDrag<{ before: string | null }>({
@@ -106,7 +145,7 @@ function SwimlaneMap({
         style={{ width: LANE_NAMES_WIDTH }}
         ref={namesRef}
       >
-        <div className="ws-lane-head" style={{ height: HEADER_HEIGHT }}>
+        <div className="ws-lane-head" style={{ height: layout.top }}>
           Role
         </div>
         {layout.lanes.map((lane, index) => {
@@ -151,6 +190,20 @@ function SwimlaneMap({
             style={{ top: lane.y, height: lane.height }}
           />
         ))}
+        {layout.phases
+          .filter((_, index) => index % 2)
+          .map(({ id, x, width }) => (
+            <div
+              key={id}
+              className="ws-stage-tint"
+              style={{
+                left: x,
+                width,
+                top: layout.top,
+                height: layout.bottom - layout.top,
+              }}
+            />
+          ))}
         {layout.phases.map((phase) => (
           <div
             key={phase.id}
@@ -180,16 +233,36 @@ function SwimlaneMap({
           <path className="ws-arrow is-exception" d={layout.exceptions.arrows} />
           <path className="ws-line" d={layout.happy.lines} />
           <path className="ws-arrow" d={layout.happy.arrows} />
-          {layout.gateways.map(({ x, y }) => (
-            <path
-              key={`${x}-${y}`}
-              className="ws-gateway"
-              d={`M${x - 8} ${y}l8 -8l8 8l-8 8z`}
-            />
-          ))}
-          <circle className="ws-start" cx={layout.start.x} cy={layout.start.y} r={12} />
-          <circle className="ws-end" cx={layout.end.x} cy={layout.end.y} r={12} />
+          <path className="ws-message" d={layout.messages.lines} />
+          <path className="ws-message-end" d={layout.messages.tails} />
+          <path className="ws-message-end" d={layout.messages.arrows} />
         </svg>
+        {layout.parties.map((party) => (
+          <PartyBar
+            key={party.id}
+            party={party}
+            selected={party.link === selectedLink}
+            onOpen={onOpenLink}
+          />
+        ))}
+        {layout.steps.length > 0 && (
+          <>
+            <EndEvent
+              side="start"
+              at={layout.start}
+              name={ends.start_name ?? ''}
+              mark={startMark}
+              onOpen={onOpenEnd && (() => onOpenEnd('start'))}
+            />
+            <EndEvent
+              side="end"
+              at={layout.end}
+              name={ends.end_name ?? ''}
+              mark={outgoing?.length ? 'message' : undefined}
+              onOpen={onOpenEnd && (() => onOpenEnd('end'))}
+            />
+          </>
+        )}
         {layout.steps.map((placed) => {
           const entry = entries.get(placed.id)!;
           return (
@@ -204,9 +277,13 @@ function SwimlaneMap({
               onHighlight={onHighlight}
               onOpen={onOpenStep}
               onAddAfter={onAddAfter}
+              showSystems={showSystems}
             />
           );
         })}
+        {layout.shapes.map((shape) => (
+          <ImpliedShape key={shape.id} shape={shape} onOpen={onOpenStep} />
+        ))}
         {dropY != null && <div className="ws-drop-lane" style={{ top: dropY }} />}
         {drag && (
           <DragGhost x={drag.x} y={drag.y}>
@@ -226,6 +303,15 @@ function SwimlaneMap({
     </div>
   );
 }
+
+const withoutSystems = (phases: CapturePhase[]): CapturePhase[] =>
+  phases.map((phase) => ({
+    ...phase,
+    steps: phase.steps.map((entry) => ({
+      ...entry,
+      step: { ...entry.step, systems: [] },
+    })),
+  }));
 
 /** A phase's name, and the "+" at its far edge that puts another after it. */
 function PhaseHead({
@@ -277,6 +363,7 @@ function MapStep({
   onHighlight,
   onOpen,
   onAddAfter,
+  showSystems,
 }: {
   placed: PlacedStep;
   entry: CaptureStep;
@@ -287,13 +374,15 @@ function MapStep({
   onHighlight: (system: string) => void;
   onOpen: (id: string) => void;
   onAddAfter?: (id: string) => void;
+  showSystems: boolean;
 }) {
   const { width, height } = sizeOf(placed);
   const kind = kindOf(step);
-  // A box needs a symbol to say what it is. A diamond says so by its shape.
-  const symbol = kind !== 'normal' && kind !== 'decision';
+  const symbol = symbolOf(step);
+  const repeats = repeatOf(step);
   const left = placed.x - width / 2;
   const top = placed.y - height / 2;
+  const isNarrow = placed.systemsWidth < SYSTEMS_WIDTH;
   const dimmed = highlight !== null && !step.systems?.includes(highlight);
 
   return (
@@ -306,35 +395,50 @@ function MapStep({
           placed.decision && 'is-decision',
           placed.wait && 'is-wait',
           placed.exception && 'is-exception',
-          step.linked_map_id && 'has-below',
+          kind === 'check' && 'is-check',
+          (step.linked_map_id || repeats) && 'has-below',
           selected && 'is-selected',
         ]
           .filter(Boolean)
           .join(' ')}
         style={{ left, top, width, height }}
-        title={symbol ? kindName(step) : undefined}
+        title={kind === 'normal' ? undefined : kindName(step)}
         onClick={() => onOpen(id)}
       >
-        {symbol && <StepSymbol kind={kind} />}
+        {symbol && <StepSymbol kind={symbol} />}
+        {kind === 'check' && <StepSymbol kind="tick" />}
         <span>{step.label || 'Unnamed step'}</span>
+        {repeats && (
+          <span className="ws-node-repeat" title={repeats.says}>
+            <StepSymbol kind={repeats.mark} />
+          </span>
+        )}
         {step.linked_map_id && (
           <span className="ws-node-below" title="Has a map below">
             +
           </span>
         )}
       </button>
-      <div className="ws-node-marks" style={{ left: left + 6, top: top - 11 }}>
+      <div
+        className="ws-node-marks"
+        style={
+          // A decision's name is above it, so what hurts goes underneath.
+          placed.decision
+            ? { left: placed.x + 30, top: placed.y + 14 }
+            : { left: left + 6, top: top - 11 }
+        }
+      >
         <StepMarks marks={marksFor(id, step, pains, change)} />
       </div>
       <div
-        className="ws-node-systems"
+        className={`ws-node-systems${isNarrow ? ' is-narrow' : ''}`}
         style={{
-          left: placed.x - SYSTEMS_WIDTH / 2,
+          left: isNarrow ? left : placed.x - SYSTEMS_WIDTH / 2,
           top: top + height + 4 + (placed.wait ? WAIT_NAME_HEIGHT : 0),
-          width: SYSTEMS_WIDTH,
+          width: placed.systemsWidth,
         }}
       >
-        {(step.systems ?? []).map((system) => (
+        {(showSystems ? (step.systems ?? []) : []).map((system) => (
           <button
             key={system}
             type="button"
@@ -350,7 +454,7 @@ function MapStep({
         <button
           type="button"
           className="ws-add-after"
-          style={{ left: left + width + 5, top: placed.y - 13 }}
+          style={{ left: left + width - 9, top: top - 17 }}
           aria-label="Add a step after this one"
           title="Add a step after this one"
           onClick={() => onAddAfter(id)}

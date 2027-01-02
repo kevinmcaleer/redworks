@@ -32,6 +32,7 @@ from app.models.membership import OrganizationMember
 from app.services import bpmn as bpmn_service
 from app.services import exports as exports_service
 from app.services import generation as generation_service
+from app.services import landscape as landscape_service
 from app.services import revisions as revisions_service
 from app.services import spaces as spaces_service
 
@@ -133,9 +134,11 @@ async def export_print_pdf(
 async def export_bpmn(
     process_map: ProcessMap = Depends(get_drawn_map),
     db: AsyncSession = Depends(get_db),
+    membership: OrganizationMember = Depends(get_membership),
 ) -> Response:
     """BPMN 2.0 with Diagram Interchange and the Redworks extension namespace."""
-    content = await bpmn_service.export_bpmn(db, process_map)
+    handovers = await landscape_service.handovers_of(db, membership, process_map.id)
+    content = await bpmn_service.export_bpmn(db, process_map, handovers)
     return _file(content, "application/xml", _filename(process_map.name, "bpmn"))
 
 

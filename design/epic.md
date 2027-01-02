@@ -254,9 +254,9 @@ from text or from spreadsheet cells.
 
 ### Happy path and exception paths
 
-Ticking **Exception** on a step takes it off the main line. The happy path then
-runs straight past it, and the step is drawn on a row below, in amber with a
-dashed line. **+ Exception path from here**, on any other step, adds one.
+Answering **If it goes wrong** to "When does it happen?" takes a step off the
+main line. The happy path then runs straight past it, and the step is drawn on a
+row below, in amber. **What happens next?**, on any other step, adds one.
 
 - Exception steps listed together are one path. It leaves from the happy step
   above it and comes back at the happy step below.
@@ -265,7 +265,11 @@ dashed line. **+ Exception path from here**, on any other step, adds one.
   from the same place.
 - Below a decision, the path is its "no", and the "no" need not be filled in. If
   the "no" is already the happy path ("Any problems?"), the path is the "yes".
-- A step that is no decision gets a small diamond where its paths part.
+- A step that is no decision gets a small circle on its edge, saying what sets
+  the path off: it fails (`trigger` is `fails`, or not said), it takes too long
+  (`late`) or a message arrives (`message`), with `trigger_detail` in words. For
+  the last two the step itself may carry on meanwhile (`carries_on`), and then
+  the path ends by itself, because the happy path never stopped.
 - Steps inside another step are its detail, so they cannot be exceptions.
 
 Kept in the step's `data` as `exception` and `then_to` (a step's id, or `end`).
@@ -367,8 +371,7 @@ the processes it was opened through or, opened directly, the process it is a
 step of. The area maps carry an outline of everything beside them.
 
 Not built: a hand-over from a particular step or to a particular step (it is
-process to process), putting processes in order, and links in the BPMN
-export.
+process to process), and putting processes in order.
 
 ### Procedure view
 
@@ -403,15 +406,52 @@ list slows down the person capturing; the rest of BPMN is on the detailed diagra
 | Kind | `subtype` | On the process map | In BPMN |
 |---|---|---|---|
 | Task | `normal` | Box | Task |
-| Decision | `decision`, or a name ending in "?" | Diamond | Business rule task on export; a diamond is BPMN's gateway |
+| Decision | `decision`, or a name ending in "?" | Diamond | Exclusive gateway |
 | Check | `check` | Box with a tick | No symbol of its own; exports as a task |
-| Wait | `wait` | Double ring with a clock | Intermediate timer event |
+| Wait | `wait` | Double ring with a clock, or an envelope | Intermediate timer or message event |
 | Automatic | `service` | Box with a gear | Service task |
-| Message | `message` | Box with an envelope | Send task |
+| Message | `message` | Box with a filled envelope | Send task |
 
 A question is a decision unless another kind was chosen for it (`isDecision` in
 `utils/capture.ts`). Check, wait and message can be changed on the detailed
 diagram, where each is a box with an icon, but are not in its palette.
+
+### BPMN without knowing BPMN
+
+Every shape and line on the process map is a BPMN 2.0 one. Nobody picks them:
+the step panel asks plain questions, and `utils/bpmnFlow.ts` works out the
+gateways and events the answers mean.
+
+| Said about a step | `data` | Drawn as |
+|---|---|---|
+| Sometimes needed, and when | `optional`, `needed_when` | Exclusive gateway before it, with a way past |
+| At the same time as the step above | `with_previous` | Parallel gateways either side of the run |
+| Repeats until, or once for each | `loop`, `repeats_for` | Loop or multi-instance mark |
+| Waits for something to arrive | `waits_for: "message"` | Message event; any other wait is a timer |
+| Goes wrong | `trigger` and the rest above | Boundary event; beside a wait, an event-based gateway |
+| Somebody outside | `external_participant` | Their own pool, with a message flow |
+
+- How the process starts and ends is in `process_maps.procedure` (`start_kind`,
+  `start_name`, `start_party`, `end_name`). Click either circle to change it.
+- Linked processes are pools too: what it picks up from above, what it hands
+  over to below (`utils/outsideParties.ts`). A dashed line is always a message.
+- A small diamond with a cross stands before a parallel gateway that one of
+  several lines may reach, as waiting for them all would wait for ever.
+- **Typing it** works too. Capture understands "If over £50,000, ask the
+  director", "Meanwhile, …", "For each line, …", "Wait 2 days", "Wait for …",
+  "Email …" and "Check …" (`utils/phrases.ts`). It says what it heard under the
+  row and takes it on Enter. A kind somebody has chosen is never changed.
+- **BPMN compliant**, above the map, turns into a list of what only a person can
+  add: a name, a second way out of a decision, when an optional step is needed.
+- **What the symbols mean** explains only the symbols on this map.
+
+System labels, phases, amber and the tick on a check are not in BPMN. The
+standard allows a tool its own marks where they do not clash with its shapes
+or line styles (2.0.2, section 2.2.3).
+
+`utils/bpmnFlow.ts` is the same rule as `services/bpmn_flow.py`, which writes the
+export; change them together. Not built: these shapes on the detailed diagram,
+which draws the steps and exception paths as plain lines.
 
 ### Phases on the process map
 

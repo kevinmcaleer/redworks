@@ -5,6 +5,8 @@ import { isToConfirm, type CaptureStep } from '../../utils/capture';
 import StepDocuments from './StepDocuments';
 import SidePanel from './SidePanel';
 import StepKindPicker from './StepKindPicker';
+import { drawnAs } from '../../utils/symbolKey';
+import StepMessage from './StepMessage';
 import StepRoutes from './StepRoutes';
 
 interface StepPanelProps {
@@ -17,8 +19,8 @@ interface StepPanelProps {
     gesture: string
   ) => void;
   onPick: (kind: CatalogueKind, anchor: HTMLElement) => void;
-  /** Start a path for when this step goes wrong. */
-  onAddException: () => void;
+  /** Choose what comes after this step. */
+  onNext: () => void;
   onDelete: () => void;
   onOpenDetails: () => void;
   /** Present when the step is another process. */
@@ -39,7 +41,7 @@ function StepPanel({
   readOnly,
   onChange,
   onPick,
-  onAddException,
+  onNext,
   onDelete,
   onOpenDetails,
   onOpenLinked,
@@ -49,8 +51,11 @@ function StepPanel({
   children,
 }: StepPanelProps) {
   const { id, number, step } = entry;
-  const setData = (key: string, value: unknown) =>
-    onChange((current) => ({ data: { ...current.data, [key]: value } }), `${key}-${id}`);
+  const setData = (change: NonNullable<DiscoveryActivity['data']>) =>
+    onChange(
+      (current) => ({ data: { ...current.data, ...change } }),
+      `${Object.keys(change).join()}-${id}`
+    );
 
   return (
     <SidePanel title={`Step ${number}`} onClose={onClose}>
@@ -77,6 +82,12 @@ function StepPanel({
           onPick={(kind) => onChange(() => ({ subtype: kind }), 'kind')}
         />
       )}
+      <StepMessage step={step} readOnly={readOnly} onSetData={setData} />
+      {entry.depth === 0 && (
+        <p className="ws-drawn">
+          Drawn as {drawnAs(steps.filter(({ depth }) => depth === 0), entry)}
+        </p>
+      )}
       <PanelAnswer
         label="Who does it?"
         kind="roles"
@@ -97,8 +108,14 @@ function StepPanel({
         steps={steps}
         readOnly={readOnly}
         onSetData={setData}
-        onAddException={onAddException}
       />
+      {!readOnly && entry.depth === 0 && (
+        <div className="ws-field">
+          <Button variant="outline-secondary" size="sm" onClick={onNext}>
+            What happens next?
+          </Button>
+        </div>
+      )}
       {children}
       <Form.Group className="ws-field" controlId="step-notes">
         <Form.Label>Notes</Form.Label>
@@ -121,7 +138,7 @@ function StepPanel({
         label="Still to confirm"
         disabled={readOnly}
         checked={isToConfirm(step)}
-        onChange={(event) => setData('to_confirm', event.target.checked || undefined)}
+        onChange={(event) => setData({ to_confirm: event.target.checked || undefined })}
       />
       {(onOpenLinked || onCreateBelow) && (
         <div className="ws-below">

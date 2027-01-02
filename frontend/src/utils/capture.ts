@@ -82,6 +82,31 @@ export function thenToOf(step: DiscoveryActivity): string | null {
   return isException(step) && typeof target === 'string' ? target : null;
 }
 
+/** What can set off an exception path that leaves a step. */
+export type Trigger = 'fails' | 'late' | 'message';
+
+/** What sets off an exception path; a step that has not said has failed. */
+export function triggerOf(step: DiscoveryActivity): Trigger {
+  const said = step.data?.trigger;
+  return said === 'late' || said === 'message' ? said : 'fails';
+}
+
+/** A setting made of words, tidied; empty when nobody has said. */
+export function saidOf(step: DiscoveryActivity, key: string): string {
+  const said = step.data?.[key];
+  return typeof said === 'string' ? said.trim() : '';
+}
+
+/** Whether a step is only sometimes needed. A decision always is. */
+export function isOptional(step: DiscoveryActivity): boolean {
+  return step.data?.optional === true && !isException(step) && !isDecision(step);
+}
+
+/** Whether a wait is for something to arrive, rather than for time to pass. */
+export function waitsForArrival(step: DiscoveryActivity): boolean {
+  return step.data?.waits_for === 'message';
+}
+
 export function isToConfirm(step: DiscoveryActivity): boolean {
   return step.data?.to_confirm === true;
 }

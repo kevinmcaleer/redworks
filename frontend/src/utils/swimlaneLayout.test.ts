@@ -82,11 +82,13 @@ describe('laying out the process map', () => {
     expect(fix.y).toBeGreaterThan(match.y);
     expect(layout.end.y).toBe(pay.y);
     expect(layout.lanes[0].height).toBeGreaterThan(fix.y - layout.lanes[0].y);
-    expect(layout.gateways).toHaveLength(1);
-    expect(layout.gateways[0].y).toBe(match.y);
+    expect(layout.shapes.map(({ kind }) => kind)).toEqual(['edge']);
+    expect(layout.shapes[0].y).toBe(match.y + 27);
     expect(layout.exceptions.arrows.match(/M/g)).toHaveLength(2);
     // Past the exception without a bend.
-    expect(layout.happy.lines).toContain(`${match.y}H${pay.x - 66 - 6}M`);
+    expect(layout.happy.lines).toContain(
+      `M${match.x + 66} ${match.y}L${pay.x - 66 - 6} ${match.y}`
+    );
   });
 
   it('keeps a lane of nothing but exceptions as it was', () => {
@@ -115,7 +117,7 @@ describe('laying out the process map', () => {
       'Yes',
       'Yes',
     ]);
-    expect(layout.gateways).toEqual([]);
+    expect(layout.shapes).toEqual([]);
   });
 
   it('draws a wait smaller than the steps either side, and reaches it with a line', () => {
@@ -127,7 +129,9 @@ describe('laying out the process map', () => {
 
     expect(wait.wait).toBe(true);
     expect(sizeOf(wait).width).toBeLessThan(sizeOf(task).width);
-    expect(layout.happy.lines).toContain(`H${wait.x - sizeOf(wait).width / 2 - 6}`);
+    expect(layout.happy.lines).toContain(
+      `L${wait.x - sizeOf(wait).width / 2 - 6} ${wait.y}`
+    );
   });
 
   it('enters a wait at its middle, and bends clear of its name', () => {
@@ -135,14 +139,110 @@ describe('laying out the process map', () => {
       step('a', 'A', { participant: 'Clerk' }),
       step('b', 'Goods', { participant: 'Buyer', subtype: 'wait' }),
       step('c', 'C', { participant: 'Clerk' }),
-      step('d', 'D', { participant: 'Clerk', data: { exception: true, then_to: 'b' } }),
     ]);
     const wait = layout.steps[1];
 
-    expect(layout.happy.lines).toContain(`H${wait.x + 66 + 14}V`);
-    expect(layout.exceptions.lines).toContain(
-      `H${wait.x - 66 - 11}V${wait.y}H${wait.x - 18 - 6}`
-    );
+    expect(layout.happy.lines).toMatch(new RegExp(`L${wait.x - 18 - 6} ${wait.y}`));
+    const leaves = layout.happy.lines.split(`M${wait.x + 18} ${wait.y}`)[1];
+    const bend = Number(/^L([\d.]+)/.exec(leaves)![1]);
+    expect(bend).toBeGreaterThan(wait.x + 52);
+  });
+
+  it('puts steps at the same time in one column, between two diamonds', () => {
+    const layout = layoutOf([
+      step('a', 'A'),
+      step('b', 'B', { data: { with_previous: true } }),
+      step('c', 'C', { participant: 'Buyer', data: { with_previous: true } }),
+      step('d', 'D'),
+    ]);
+    const [a, b, c, d] = layout.steps;
+    const [split, join] = layout.shapes;
+
+    expect([b.x, c.x]).toEqual([a.x, a.x]);
+    expect(b.y).toBeGreaterThan(a.y);
+    expect([split.kind, join.kind]).toEqual(['split', 'join']);
+    expect(split.x).toBeLessThan(a.x);
+    expect(join.x).toBeGreaterThan(a.x);
+    expect(join.x).toBeLessThan(d.x);
+    expect([split.y, join.y]).toEqual([a.y, a.y]);
+  });
+
+  it('keeps an optional step’s diamond, its question and its way past clear', () => {
+    const layout = layoutOf([
+      step('a', 'A'),
+      step('b', 'B', { data: { optional: true, needed_when: 'Over £10' } }),
+      step('c', 'C'),
+    ]);
+    const [needed] = layout.shapes;
+
+    expect(needed).toMatchObject({ kind: 'needed', name: 'Over £10?' });
+    expect(needed.x).toBeGreaterThan(layout.steps[0].x + 66);
+    expect(needed.x).toBeLessThan(layout.steps[1].x - 66);
+    expect(layout.labels.map(({ text }) => text).sort()).toEqual(['No', 'Yes']);
+  });
+
+  it('draws what a wait may hear instead, under it', () => {
+    const layout = layoutOf([
+      step('a', 'Goods arrive', { subtype: 'wait' }),
+      step('b', 'Chase', { data: { exception: true, trigger_detail: '2 days' } }),
+      step('c', 'C'),
+    ]);
+    const find = (kind: string) => layout.shapes.find((shape) => shape.kind === kind)!;
+
+    expect(find('either').x).toBeLessThan(layout.steps[0].x);
+    expect(find('instead')).toMatchObject({
+      x: layout.steps[0].x,
+      y: layout.lanes[0].exceptionY,
+      name: 'After 2 days',
+    });
+  });
+
+  it('ends a path whose step carried on, and names an edge under its turn', () => {
+    const data = { exception: true, trigger: 'late', carries_on: true };
+    const layout = layoutOf([
+      step('a', 'A', { participant: 'Clerk' }),
+      step('b', 'B', { participant: 'Boss' }),
+      step('c', 'C', { participant: 'Clerk', data }),
+    ]);
+    const edge = layout.shapes.find(({ kind }) => kind === 'edge')!;
+    const done = layout.shapes.find(({ kind }) => kind === 'done')!;
+
+    // The line goes up to the lane above, so the name is lower than usual.
+    expect(edge.nameY).toBe(edge.y + edge.size / 2 + 18);
+    expect(done.x).toBeGreaterThan(layout.steps[2].x);
+  });
+
+  it('makes room above and below for everybody outside', () => {
+    const phases = phasesOf({
+      milestones: [
+        phase('p', 'Plan', [
+          step('a', 'A'),
+          step('b', 'Tell them', {
+            subtype: 'message',
+            data: { external_participant: 'Supplier' },
+          }),
+        ]),
+      ],
+      unassigned: [],
+    });
+    const alone = layoutSwimlanes(phases.slice(0, 0));
+    const layout = layoutSwimlanes(phases, {
+      startParty: 'Supplier',
+      incoming: [{ id: 'l1', name: 'Sales' }],
+      outgoing: [{ id: 'l2', name: 'Close' }],
+    });
+
+    expect(alone.parties).toEqual([]);
+    expect(layout.parties.map(({ name, below }) => [name, below])).toEqual([
+      ['Close', true],
+      ['Sales', false],
+      ['Supplier', false],
+    ]);
+    for (const { y, height, below } of layout.parties) {
+      if (below) expect(y).toBeGreaterThan(layout.bottom);
+      else expect(y + height).toBeLessThan(layout.top);
+    }
+    expect(layout.messages.arrows.match(/M/g)).toHaveLength(4);
   });
 
   it('copes with nothing to draw', () => {

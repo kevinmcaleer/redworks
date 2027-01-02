@@ -128,9 +128,9 @@ async def test_the_export_is_structural_bpmn_with_di_and_extensions(
     assert {prop.get("key") for prop in properties} >= {"cost", "systems"}
 
     shapes = root.findall(f".//{q(BPMNDI, 'BPMNShape')}")
-    assert len(shapes) == 20  # every element carries coordinates
+    assert len(shapes) == 23  # every element, the pool and its two lanes
     edges_di = root.findall(f".//{q(BPMNDI, 'BPMNEdge')}")
-    assert len(edges_di) == 18
+    assert len(edges_di) == 19  # every flow, and the line to the note
 
 
 # --------------------------------------------------------------- round trip

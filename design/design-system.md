@@ -114,6 +114,8 @@ in the published view.
 | Activity | White box, blue border, 10px corners | `--rw-canvas-activity` |
 | System task | Grey box | `--rw-canvas-system` |
 | Gateway | Amber diamond | `--rw-canvas-gateway` |
+| Somebody outside | Black bar with no fill | `--rw-color-text` |
+| Message | Dashed line, open arrowhead. Nothing else is dashed | `--rw-color-text` |
 | Start event | Thin green ring | `--rw-color-success-strong` |
 | End event | Thick red ring | `--rw-color-danger-hover` |
 | Lane | Faint blue wash, solid blue name tab | `--rw-canvas-lane-tint` |

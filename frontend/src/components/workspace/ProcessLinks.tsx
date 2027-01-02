@@ -33,6 +33,8 @@ interface ListProps {
   /** The process above, by name. */
   parentName?: string;
   onOpenInherited?: (item: Inherited) => void;
+  /** Written beside the map as BPMN writes a note, with an open bracket. */
+  asNotes?: boolean;
 }
 
 /** "in Accounts payable" for a step, "via Accounts payable" for its links. */
@@ -48,10 +50,11 @@ export function LinkShapes({
   inherited = [],
   parentName = '',
   onOpenInherited,
+  asNotes = false,
 }: ListProps) {
   if (!handovers.length && !inherited.length) return null;
   return (
-    <div className={`ws-links is-${side}`}>
+    <div className={`ws-links is-${side}${asNotes ? ' is-notes' : ''}`}>
       {inherited.map((item) => (
         <div key={item.key} className="ws-link">
           <button
@@ -205,6 +208,7 @@ export function LinkPanel({
 
 interface PickerProps {
   mapId: string;
+  initialSide?: Side;
   landscape: Landscape;
   tree: Tree;
   onAdd: (side: Side, otherId: string) => void;
@@ -212,8 +216,15 @@ interface PickerProps {
 }
 
 /** Choose the process at the other end of a new link. */
-export function LinkPicker({ mapId, landscape, tree, onAdd, onClose }: PickerProps) {
-  const [side, setSide] = useState<Side>('out');
+export function LinkPicker({
+  mapId,
+  initialSide = 'out',
+  landscape,
+  tree,
+  onAdd,
+  onClose,
+}: PickerProps) {
+  const [side, setSide] = useState<Side>(initialSide);
   const [query, setQuery] = useState('');
 
   const choices = useMemo(() => {

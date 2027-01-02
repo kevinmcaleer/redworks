@@ -4,6 +4,7 @@ import {
   noRouteOf,
   thenToOf,
   THE_END,
+  triggerOf,
   type CaptureStep,
 } from './capture';
 
@@ -15,6 +16,10 @@ import {
  * path: it leaves from the happy step above it and comes back at the happy step
  * below, unless it says where else to go. Saying so also ends the path, so the
  * next exception step starts another from the same place.
+ *
+ * Steps said to happen together are one stretch of the happy path: an exception
+ * to any of them comes back after all of them. A path whose step carries on
+ * regardless comes back nowhere, because the happy path never stopped.
  *
  * `backend/app/services/paths.py` is the same rule for the detailed diagram.
  */
@@ -29,36 +34,95 @@ export interface Route {
   label?: 'Yes' | 'No';
 }
 
-interface ExceptionPath {
+export interface ExceptionPath {
   /** The happy step it leaves from; null for the start. */
   host: string | null;
   steps: CaptureStep[];
   /** Where it goes when it has not said. */
   rejoins: string | null;
+  /** Whether the step it leaves never stopped. */
+  carriesOn: boolean;
+  saysWhereNext: boolean;
+}
+
+/** Every run of happy steps that happen at the same time. */
+export function sideBySide(entries: CaptureStep[]): CaptureStep[][] {
+  const runs: CaptureStep[][] = [];
+  for (const entry of entries.filter(({ step }) => !isException(step))) {
+    const run = runs[runs.length - 1];
+    if (run && runsWith(run[run.length - 1], entry) && saysTogether(entry)) {
+      run.push(entry);
+    } else runs.push([entry]);
+  }
+  return runs.filter((run) => run.length > 1);
+}
+
+const saysTogether = ({ step }: CaptureStep) => step.data?.with_previous === true;
+
+/** A decision has nothing to run beside: what comes next depends on it. */
+const runsWith = (above: CaptureStep, { step }: CaptureStep) =>
+  !isDecision(above.step) && !isDecision(step);
+
+/** The happy step a step could happen at the same time as. */
+export function couldRunWith(
+  entries: CaptureStep[],
+  entry: CaptureStep
+): CaptureStep | null {
+  const above = entries
+    .slice(0, entries.findIndex(({ id }) => id === entry.id))
+    .filter(({ depth, step }) => depth === 0 && !isException(step))
+    .pop();
+  return above && runsWith(above, entry) ? above : null;
 }
 
 /** Steps and the exception paths between them, in the order they are listed. */
-function exceptionPaths(entries: CaptureStep[], known: Set<string>): ExceptionPath[] {
+export function exceptionPaths(
+  entries: CaptureStep[],
+  known: Set<string>
+): ExceptionPath[] {
   const paths: ExceptionPath[] = [];
-  let host: string | null = null;
+  const alongside = new Set(
+    sideBySide(entries).flatMap((run) => run.slice(1).map(({ id }) => id))
+  );
+  const waiting = new Set<ExceptionPath>();
+  let host: CaptureStep | null = null;
   let open: ExceptionPath | null = null;
   for (const entry of entries) {
     if (!isException(entry.step)) {
-      for (const path of paths) {
-        if (path.host === host && path.rejoins === null) path.rejoins = entry.id;
+      if (!alongside.has(entry.id)) {
+        waiting.forEach((path) => (path.rejoins = entry.id));
+        waiting.clear();
       }
-      host = entry.id;
+      host = entry;
       open = null;
       continue;
     }
     if (!open) {
-      open = { host, steps: [], rejoins: null };
+      open = {
+        host: host?.id ?? null,
+        steps: [],
+        rejoins: null,
+        carriesOn: carriesOn(host, entry),
+        saysWhereNext: false,
+      };
       paths.push(open);
+      waiting.add(open);
     }
     open.steps.push(entry);
-    if (saysWhereNext(entry, known)) open = null;
+    open.saysWhereNext = saysWhereNext(entry, known);
+    if (open.saysWhereNext) open = null;
   }
   return paths;
+}
+
+/** A step that failed has stopped, and so has the process at a decision. */
+function carriesOn(host: CaptureStep | null, { step }: CaptureStep): boolean {
+  return (
+    host !== null &&
+    !isDecision(host.step) &&
+    step.data?.carries_on === true &&
+    triggerOf(step) !== 'fails'
+  );
 }
 
 function saysWhereNext({ step }: CaptureStep, known: Set<string>): boolean {
@@ -116,7 +180,7 @@ export function routesThrough(
     happy.filter((id) => decides(id) && !spoken.some((route) => route.from === id))
   );
 
-  for (const { host, steps, rejoins } of paths) {
+  for (const { host, steps, rejoins, carriesOn: endsAlone } of paths) {
     const ids = steps.map(({ id }) => id);
     const first = ids[0];
     // A "no" from further down is a way back to this path, not the way in.
@@ -132,6 +196,7 @@ export function routesThrough(
     ids.slice(1).forEach((to, index) => {
       routes.push({ from: ids[index], to, kind: 'exception', ...yes(ids[index]) });
     });
+    if (endsAlone) continue;
     const last = steps[steps.length - 1];
     const target = thenToOf(last.step);
     const to = target === THE_END ? null : (drawnAs.get(target ?? '') ?? rejoins);

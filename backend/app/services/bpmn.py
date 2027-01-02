@@ -14,8 +14,10 @@ supported element, and **every transformation lands in the per-import
 report** — a file that imports silently changed is a file that lied.
 """
 import io
+import json
 import uuid
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,8 +40,13 @@ from app.schemas.canvas import (
     CanvasSave,
     CanvasSwimlane,
 )
+from app.services import bpmn_boxes, bpmn_diagram, bpmn_flow, bpmn_grid
 from app.services import canvas as canvas_service
+from app.services import generation, paths
+from app.services.bpmn_boxes import element_id as _ncname
+from app.services.layout import NODE_HEIGHT, NODE_WIDTH
 from app.services import snapshots as snapshots_service
+from app.services.bpmn_diagram import Handover
 
 BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 BPMNDI = "http://www.omg.org/spec/BPMN/20100524/DI"
@@ -58,14 +65,19 @@ TASK_OF_SUBTYPE = {
     "user": "userTask",
     "service": "serviceTask",
     "robot": "scriptTask",
-    "decision": "businessRuleTask",
     node_kinds.MESSAGE: "sendTask",
 }
-SUBTYPE_OF_TASK = {value: key for key, value in TASK_OF_SUBTYPE.items()}
+SUBTYPE_OF_TASK = {
+    **{value: key for key, value in TASK_OF_SUBTYPE.items()},
+    "businessRuleTask": node_kinds.DECISION,
+}
 
 #: Steps written as an element that means something else, or nothing so exact,
 #: when it is read back. ``rw:display`` carries the subtype so that it survives.
 NAMED_IN_EXTENSION = (node_kinds.CHECK, node_kinds.WAIT)
+
+#: Keys in a step's data that name another step.
+STEP_REFERENCES = (node_kinds.NO_TO, node_kinds.THEN_TO)
 
 GATEWAY_OF_SUBTYPE = {
     "exclusive": "exclusiveGateway",
@@ -75,8 +87,10 @@ GATEWAY_OF_SUBTYPE = {
 SUBTYPE_OF_GATEWAY = {value: key for key, value in GATEWAY_OF_SUBTYPE.items()}
 
 
-def _ncname(raw: uuid.UUID | str) -> str:
-    return f"id_{str(raw).replace('-', '')}"
+EVENT_FLAVOURS = {"message", "timer", "error"}
+
+#: The ``edge_type`` a line has when nobody has said otherwise.
+DRAWN = "default"
 
 
 def _q(namespace: str, tag: str) -> str:
@@ -86,7 +100,12 @@ def _q(namespace: str, tag: str) -> str:
 # ------------------------------------------------------------------- export
 
 
-async def export_bpmn(db: AsyncSession, process_map: ProcessMap) -> bytes:
+async def export_bpmn(
+    db: AsyncSession,
+    process_map: ProcessMap,
+    handovers: Sequence[Handover] = (),
+) -> bytes:
+    """``handovers`` is the other processes the reader may know about."""
     nodes = list(
         await db.scalars(
             select(Node)
@@ -132,12 +151,32 @@ async def export_bpmn(db: AsyncSession, process_map: ProcessMap) -> bytes:
     definitions = ET.Element(
         _q(BPMN, "definitions"),
         {
-            "id": _ncname(uuid.uuid4()),
+            "id": f"definitions_{process_map.id.hex}",
             "targetNamespace": "https://redworks.dev/bpmn",
             "exporter": "Redworks",
             "exporterVersion": "1.0",
         },
     )
+
+    ordered = generation.flow_order(
+        [node for node in nodes if node.kind == node_kinds.ACTIVITY], milestones
+    )
+    found = paths.exception_paths(
+        ordered,
+        _first(nodes, node_kinds.is_start),
+        _first(nodes, node_kinds.is_end),
+    )
+    arranged = bpmn_grid.is_arranged(nodes, edges, lanes)
+    placing = (
+        bpmn_grid.as_stored(nodes, milestones, lanes)
+        if arranged
+        else bpmn_grid.in_columns(nodes, lanes, ordered, found)
+    )
+    flow = bpmn_flow.expand(edges, ordered, found, placing)
+    diagram = bpmn_diagram.arrange(
+        process_map, nodes, lanes, flow, placing, handovers
+    )
+    _export_collaboration(definitions, process_map, diagram)
 
     process = ET.SubElement(
         definitions,
@@ -168,7 +207,7 @@ async def export_bpmn(db: AsyncSession, process_map: ProcessMap) -> bytes:
 
     if lanes:
         lane_set = ET.SubElement(
-            process, _q(BPMN, "laneSet"), {"id": _ncname(uuid.uuid4())}
+            process, _q(BPMN, "laneSet"), {"id": "lanes"}
         )
         for lane in lanes:
             lane_el = ET.SubElement(
@@ -176,96 +215,291 @@ async def export_bpmn(db: AsyncSession, process_map: ProcessMap) -> bytes:
                 _q(BPMN, "lane"),
                 {"id": _ncname(lane.id), "name": lane.name},
             )
-            for node in nodes:
-                if node.swimlane_id == lane.id and node.kind != node_kinds.ANNOTATION:
-                    ref = ET.SubElement(lane_el, _q(BPMN, "flowNodeRef"))
-                    ref.text = _ncname(node.id)
+            for element in diagram.in_lane(lane.id):
+                ref = ET.SubElement(lane_el, _q(BPMN, "flowNodeRef"))
+                ref.text = element
 
     values_by_node: dict[uuid.UUID, list] = {}
     for value in values:
         values_by_node.setdefault(value.target_id, []).append(value)
 
-    for node in nodes:
-        _export_node(process, node, values_by_node.get(node.id, []), keys)
+    writer = _NodeWriter(process, keys, diagram, flow, placing if not arranged else None)
+    for node in _outermost_first(nodes):
+        writer.write(node, values_by_node.get(node.id, []))
+    for shape in flow.shapes:
+        _export_shape(process, shape, flow)
+    for line in flow.lines:
+        _export_line(writer.holds(line.source), line)
 
-    for edge in edges:
-        flow = ET.SubElement(
-            process,
-            _q(BPMN, "sequenceFlow"),
+    # Lines drawn some other way, for reading the file back as it was.
+    for edge in flow.replaced:
+        ET.SubElement(
+            process_ext,
+            _q(RW, "flow"),
             {
                 "id": _ncname(edge.id),
                 "sourceRef": _ncname(edge.source_node_id),
                 "targetRef": _ncname(edge.target_node_id),
+                "type": edge.edge_type,
+                **({"name": edge.label} if edge.label else {}),
             },
         )
-        if edge.label:
-            flow.set("name", edge.label)
+    if len(process_ext) == 0:
+        process.remove(process_ext)
 
-    _export_di(definitions, process_map, nodes, edges)
+    _export_di(definitions, diagram)
 
     out = io.BytesIO()
     ET.ElementTree(definitions).write(out, xml_declaration=True, encoding="UTF-8")
     return out.getvalue()
 
 
-def _export_node(process, node: Node, values: list, keys: dict) -> None:
-    attrs = {"id": _ncname(node.id)}
-    if node.label:
-        attrs["name"] = node.label
+def _first(nodes: list[Node], is_it) -> Node | None:
+    return next((n for n in nodes if is_it(n.kind, n.subtype)), None)
 
-    if node.kind == node_kinds.ANNOTATION:
-        annotation = ET.SubElement(process, _q(BPMN, "textAnnotation"), attrs)
-        text = ET.SubElement(annotation, _q(BPMN, "text"))
-        text.text = node.label or ""
-        if node.attached_to_node_id:
-            ET.SubElement(
-                process,
-                _q(BPMN, "association"),
-                {
-                    "id": _ncname(uuid.uuid4()),
-                    "sourceRef": _ncname(node.attached_to_node_id),
-                    "targetRef": _ncname(node.id),
-                },
-            )
-        return
 
-    if node.kind == node_kinds.GATEWAY:
-        tag = GATEWAY_OF_SUBTYPE.get(node.subtype, "exclusiveGateway")
-        element = ET.SubElement(process, _q(BPMN, tag), attrs)
-    elif node.kind == node_kinds.EVENT:
-        element = _export_event(process, node, attrs)
-    elif node.subtype == node_kinds.SUBPROCESS:
-        if node.linked_map_id:
-            attrs["calledElement"] = _ncname(node.linked_map_id)
-            element = ET.SubElement(process, _q(BPMN, "callActivity"), attrs)
+def _export_collaboration(definitions, process_map: ProcessMap, diagram) -> None:
+    """The process as one pool, with everybody it deals with as others."""
+    collaboration = ET.SubElement(
+        definitions, _q(BPMN, "collaboration"), {"id": diagram.collaboration_id}
+    )
+    ET.SubElement(
+        collaboration,
+        _q(BPMN, "participant"),
+        {
+            "id": diagram.pool_id,
+            "name": process_map.name,
+            "processRef": _ncname(process_map.id),
+        },
+    )
+    for pool in diagram.pools:
+        ET.SubElement(
+            collaboration,
+            _q(BPMN, "participant"),
+            {"id": pool.id, "name": pool.name},
+        )
+    for message in diagram.messages:
+        ET.SubElement(
+            collaboration,
+            _q(BPMN, "messageFlow"),
+            {
+                "id": message.id,
+                "sourceRef": message.source,
+                "targetRef": message.target,
+                **({"name": message.name} if message.name else {}),
+            },
+        )
+
+
+def _define_event(element, definition: str | None) -> None:
+    """What triggers an event. BPMN wants it after everything else inside one."""
+    if definition in EVENT_FLAVOURS:
+        ET.SubElement(
+            element,
+            _q(BPMN, f"{definition}EventDefinition"),
+            {"id": f"{element.get('id')}_when"},
+        )
+
+
+def _add_ends(element, flow: bpmn_flow.Flow) -> None:
+    """Which lines meet an element. Other tools read its place in the flow here."""
+    ref = element.get("id")
+    for tag, end in (("incoming", "target"), ("outgoing", "source")):
+        for line in flow.lines:
+            if getattr(line, end) == ref:
+                ET.SubElement(element, _q(BPMN, tag)).text = line.id
+
+
+def _export_shape(process, shape: bpmn_flow.Shape, flow: bpmn_flow.Flow) -> None:
+    """A shape the steps imply, marked so that an import can leave it out."""
+    attrs = {"id": shape.id}
+    if shape.name:
+        attrs["name"] = shape.name
+    if shape.attached_to is not None:
+        attrs["attachedToRef"] = _ncname(shape.attached_to.id)
+        attrs["cancelActivity"] = str(shape.interrupting).lower()
+    element = ET.SubElement(process, _q(BPMN, shape.tag), attrs)
+    extension = ET.SubElement(element, _q(BPMN, "extensionElements"))
+    ET.SubElement(extension, _q(RW, "display"), {"implied": "true"})
+    _add_ends(element, flow)
+    _define_event(element, shape.definition)
+
+
+def _export_line(process, line: bpmn_flow.Line) -> None:
+    flow = ET.SubElement(
+        process,
+        _q(BPMN, "sequenceFlow"),
+        {"id": line.id, "sourceRef": line.source, "targetRef": line.target},
+    )
+    if line.label:
+        flow.set("name", line.label)
+    if line.edge is not None and line.edge.edge_type != DRAWN:
+        extension = ET.SubElement(flow, _q(BPMN, "extensionElements"))
+        told = {"type": line.edge.edge_type}
+        if line.answer:
+            told["implied"] = "name"
+        ET.SubElement(extension, _q(RW, "line"), told)
+
+
+def _data_to_export(node: Node) -> str | None:
+    """What the process map knows about a step, naming steps as the file does."""
+    data = {
+        key: value
+        for key, value in (node.data or {}).items()
+        if key != node_kinds.COPIED_FROM
+    }
+    for key in STEP_REFERENCES:
+        if data.get(key) and data[key] != node_kinds.THE_END:
+            data[key] = _ncname(data[key])
+    return json.dumps(data, sort_keys=True) if data else None
+
+
+def _outermost_first(nodes: list[Node]) -> list[Node]:
+    """Every step after the one it is inside."""
+    by_id = {node.id: node for node in nodes}
+
+    def depth(node: Node) -> int:
+        parent = by_id.get(node.parent_node_id)
+        return 0 if parent is None else 1 + depth(parent)
+
+    return sorted(nodes, key=depth)
+
+
+class _NodeWriter:
+    """Writes each stored shape, inside the step it is part of."""
+
+    def __init__(
+        self,
+        process,
+        keys: dict,
+        diagram: bpmn_diagram.Diagram,
+        flow: bpmn_flow.Flow,
+        moved: bpmn_grid.Placing | None,
+    ):
+        self.process = process
+        self.keys = keys
+        self.diagram = diagram
+        self.flow = flow
+        #: Set when the file draws steps somewhere other than the editor does.
+        self.moved = moved
+        self.written: dict[str, ET.Element] = {}
+        self.holder = {
+            ref: parent for parent, page in diagram.pages.items() for ref in page.boxes
+        }
+
+    def holds(self, ref: str) -> ET.Element:
+        """The process, or the step that this one is inside."""
+        return self.written.get(self.holder.get(ref, ""), self.process)
+
+    def write(self, node: Node, values: list) -> None:
+        if node.kind == node_kinds.ANNOTATION:
+            _export_note(self.process, node)
+            return
+        ref = _ncname(node.id)
+        attrs = {"id": ref, **({"name": node.label} if node.label else {})}
+        said = self.diagram.events.get(node.id)
+        definition = said.definition if said else _definition_of(node)
+        if said and said.name:
+            attrs["name"] = said.name
+
+        holds_steps = ref in self.diagram.pages
+        process = self.holds(ref)
+        if node.kind == node_kinds.GATEWAY:
+            tag = GATEWAY_OF_SUBTYPE.get(node.subtype, "exclusiveGateway")
+            element = ET.SubElement(process, _q(BPMN, tag), attrs)
+        elif node.kind == node_kinds.EVENT:
+            element = _export_event(process, node, attrs)
         else:
-            element = ET.SubElement(process, _q(BPMN, "subProcess"), attrs)
+            element = _export_step(process, node, attrs, holds_steps)
+        self.written[ref] = element
+
+        _describe(element, node, values, self.keys, self._display(node, holds_steps))
+        _add_ends(element, self.flow)
+        if node.kind == node_kinds.ACTIVITY:
+            _mark_as_repeated(element, node)
+        _define_event(element, definition)
+
+    def _display(self, node: Node, holds_steps: bool) -> dict[str, str]:
+        """What BPMN has no word for, or says less exactly."""
+        told = _display_attrs(node)
+        if holds_steps and node.subtype != node_kinds.SUBPROCESS:
+            told["step"] = node.subtype
+        if node.id in self.diagram.events:
+            told.update(event=node.subtype, label=node.label or "")
+        if self.moved is not None:
+            told["at"] = " ".join(
+                str(part)
+                for part in (
+                    node.position_x,
+                    node.position_y,
+                    node.width or NODE_WIDTH,
+                    node.height or NODE_HEIGHT,
+                )
+            )
+        return told
+
+
+def _export_note(process, node: Node) -> None:
+    annotation = ET.SubElement(
+        process, _q(BPMN, "textAnnotation"), {"id": _ncname(node.id)}
+    )
+    ET.SubElement(annotation, _q(BPMN, "text")).text = node.label or ""
+    if node.attached_to_node_id:
+        ET.SubElement(
+            process,
+            _q(BPMN, "association"),
+            {
+                "id": bpmn_diagram.note_line_id(node),
+                "sourceRef": _ncname(node.attached_to_node_id),
+                "targetRef": _ncname(node.id),
+            },
+        )
+
+
+def _export_step(process, node: Node, attrs: dict, holds_steps: bool):
+    if holds_steps:
+        tag = "subProcess"
+    elif node.linked_map_id:
+        attrs["calledElement"] = _ncname(node.linked_map_id)
+        tag = "callActivity"
+    elif node.subtype == node_kinds.SUBPROCESS:
+        tag = "subProcess"
     elif node.subtype == node_kinds.WAIT:
-        element = ET.SubElement(process, _q(BPMN, "intermediateCatchEvent"), attrs)
+        tag = "intermediateCatchEvent"
+    elif bpmn_boxes.asks(node):
+        tag = "exclusiveGateway"
     else:
         tag = TASK_OF_SUBTYPE.get(node.subtype, "task")
-        element = ET.SubElement(process, _q(BPMN, tag), attrs)
+    return ET.SubElement(process, _q(BPMN, tag), attrs)
 
+
+def _display_attrs(node: Node) -> dict[str, str]:
+    told = {
+        "color": node.color,
+        "number": node.custom_number,
+        "milestoneRef": _ncname(node.milestone_id) if node.milestone_id else None,
+        "participant": node.participant,
+        "parentRef": _ncname(node.parent_node_id) if node.parent_node_id else None,
+        "data": _data_to_export(node),
+    }
+    if node.kind == node_kinds.ACTIVITY:
+        told["order"] = str(node.order_index)
+        named = node.subtype in NAMED_IN_EXTENSION or bpmn_boxes.asks(node)
+        if named or (node.linked_map_id and node.subtype != node_kinds.SUBPROCESS):
+            told["step"] = node.subtype
+    return {key: value for key, value in told.items() if value}
+
+
+def _describe(
+    element, node: Node, values: list, keys: dict, display: dict[str, str]
+) -> None:
     if node.documentation:
         doc = ET.SubElement(element, _q(BPMN, "documentation"))
         doc.text = node.documentation
 
     extension = ET.SubElement(element, _q(BPMN, "extensionElements"))
-    display_attrs = {}
-    if node.color:
-        display_attrs["color"] = node.color
-    if node.custom_number:
-        display_attrs["number"] = node.custom_number
-    if node.milestone_id:
-        display_attrs["milestoneRef"] = _ncname(node.milestone_id)
-    if node.participant:
-        display_attrs["participant"] = node.participant
-    if node.parent_node_id:
-        display_attrs["parentRef"] = _ncname(node.parent_node_id)
-    if node.kind == node_kinds.ACTIVITY and node.subtype in NAMED_IN_EXTENSION:
-        display_attrs["step"] = node.subtype
-    if display_attrs:
-        ET.SubElement(extension, _q(RW, "display"), display_attrs)
+    if display:
+        ET.SubElement(extension, _q(RW, "display"), display)
     for value in values:
         key = keys.get(value.definition_id)
         if key is None:
@@ -284,90 +518,94 @@ def _export_node(process, node: Node, values: list, keys: dict) -> None:
         )
     if len(extension) == 0:
         element.remove(extension)
-    # BPMN wants what triggers an event after its documentation and extensions.
+
+
+def _definition_of(node: Node) -> str | None:
+    if node.kind == node_kinds.EVENT:
+        return node.subtype.split("_", 1)[-1]
     if node.kind == node_kinds.ACTIVITY and node.subtype == node_kinds.WAIT:
-        ET.SubElement(
-            element, _q(BPMN, "timerEventDefinition"), {"id": _ncname(uuid.uuid4())}
-        )
+        arrives = (node.data or {}).get(node_kinds.WAITS_FOR) == node_kinds.TOLD
+        return "message" if arrives else "timer"
+    return None
+
+
+_REPEATS = {
+    node_kinds.LOOP_SIMPLE: "standardLoopCharacteristics",
+    node_kinds.LOOP_MULTI_INSTANCE: "multiInstanceLoopCharacteristics",
+}
+
+
+def _mark_as_repeated(element, node: Node) -> None:
+    tag = _REPEATS.get((node.data or {}).get(node_kinds.LOOP_MARKER))
+    if tag and bpmn_boxes.size_in_bpmn(node) is None:
+        ET.SubElement(element, _q(BPMN, tag))
 
 
 def _export_event(process, node: Node, attrs: dict):
     subtype = node.subtype
     if node_kinds.is_start(node.kind, subtype):
-        element = ET.SubElement(process, _q(BPMN, "startEvent"), attrs)
-    elif subtype.startswith("end_"):
-        element = ET.SubElement(process, _q(BPMN, "endEvent"), attrs)
-    elif subtype.startswith("boundary_"):
+        return ET.SubElement(process, _q(BPMN, "startEvent"), attrs)
+    if subtype.startswith("end_"):
+        return ET.SubElement(process, _q(BPMN, "endEvent"), attrs)
+    if subtype.startswith("boundary_"):
         if node.attached_to_node_id:
             attrs["attachedToRef"] = _ncname(node.attached_to_node_id)
-        element = ET.SubElement(process, _q(BPMN, "boundaryEvent"), attrs)
-    else:
-        element = ET.SubElement(process, _q(BPMN, "intermediateCatchEvent"), attrs)
-
-    flavour = subtype.split("_", 1)[-1]
-    if flavour == "message":
-        ET.SubElement(
-            element, _q(BPMN, "messageEventDefinition"), {"id": _ncname(uuid.uuid4())}
-        )
-    elif flavour == "timer":
-        ET.SubElement(
-            element, _q(BPMN, "timerEventDefinition"), {"id": _ncname(uuid.uuid4())}
-        )
-    elif flavour == "error":
-        ET.SubElement(
-            element, _q(BPMN, "errorEventDefinition"), {"id": _ncname(uuid.uuid4())}
-        )
-    return element
+        if (node.data or {}).get(node_kinds.INTERRUPTING) is False:
+            attrs["cancelActivity"] = "false"
+        return ET.SubElement(process, _q(BPMN, "boundaryEvent"), attrs)
+    return ET.SubElement(process, _q(BPMN, "intermediateCatchEvent"), attrs)
 
 
-def _export_di(definitions, process_map: ProcessMap, nodes, edges) -> None:
-    """Diagram Interchange: the layout, exactly as the editor stored it."""
-    diagram = ET.SubElement(
-        definitions, _q(BPMNDI, "BPMNDiagram"), {"id": _ncname(uuid.uuid4())}
-    )
-    plane = ET.SubElement(
-        diagram,
+def _export_di(definitions, diagram: bpmn_diagram.Diagram) -> None:
+    """Diagram Interchange: where everything is drawn."""
+    plane = _add_plane(definitions, "diagram", diagram.collaboration_id)
+    for ref, box in diagram.boxes.items():
+        shape = _draw_shape(plane, ref, box)
+        if ref in diagram.horizontal:
+            shape.set("isHorizontal", "true")
+        if ref in diagram.diamonds:
+            shape.set("isMarkerVisible", "true")
+        if ref in diagram.pages:
+            shape.set("isExpanded", "false")
+    for ref, points in diagram.routes.items():
+        _draw_line(plane, ref, points)
+    for parent, page in diagram.pages.items():
+        plane = _add_plane(definitions, f"{parent}_page", parent)
+        for ref, box in page.boxes.items():
+            _draw_shape(plane, ref, box)
+        for ref, points in page.routes.items():
+            _draw_line(plane, ref, points)
+
+
+def _add_plane(definitions, diagram_id: str, shows: str):
+    drawing = ET.SubElement(definitions, _q(BPMNDI, "BPMNDiagram"), {"id": diagram_id})
+    return ET.SubElement(
+        drawing,
         _q(BPMNDI, "BPMNPlane"),
-        {"id": _ncname(uuid.uuid4()), "bpmnElement": _ncname(process_map.id)},
+        {"id": f"{diagram_id}_plane", "bpmnElement": shows},
     )
 
-    positions = {node.id: node for node in nodes}
-    for node in nodes:
-        shape = ET.SubElement(
-            plane,
-            _q(BPMNDI, "BPMNShape"),
-            {"id": _ncname(uuid.uuid4()), "bpmnElement": _ncname(node.id)},
-        )
-        ET.SubElement(
-            shape,
-            _q(DC, "Bounds"),
-            {
-                "x": str(node.position_x),
-                "y": str(node.position_y),
-                "width": str(node.width or 160),
-                "height": str(node.height or 64),
-            },
-        )
 
-    for edge in edges:
-        source = positions.get(edge.source_node_id)
-        target = positions.get(edge.target_node_id)
-        if source is None or target is None:
-            continue
-        di_edge = ET.SubElement(
-            plane,
-            _q(BPMNDI, "BPMNEdge"),
-            {"id": _ncname(uuid.uuid4()), "bpmnElement": _ncname(edge.id)},
-        )
-        for point in (source, target):
-            ET.SubElement(
-                di_edge,
-                _q(DI, "waypoint"),
-                {
-                    "x": str(point.position_x + (point.width or 160) / 2),
-                    "y": str(point.position_y + (point.height or 64) / 2),
-                },
-            )
+def _draw_shape(plane, ref: str, box: bpmn_boxes.Box):
+    shape = ET.SubElement(
+        plane, _q(BPMNDI, "BPMNShape"), {"id": f"{ref}_shape", "bpmnElement": ref}
+    )
+    ET.SubElement(
+        shape,
+        _q(DC, "Bounds"),
+        {
+            key: str(getattr(box, key)) for key in ("x", "y", "width", "height")
+        },
+    )
+    return shape
+
+
+def _draw_line(plane, ref: str, points: list[tuple[float, float]]) -> None:
+    edge = ET.SubElement(
+        plane, _q(BPMNDI, "BPMNEdge"), {"id": f"{ref}_edge", "bpmnElement": ref}
+    )
+    for x, y in points:
+        ET.SubElement(edge, _q(DI, "waypoint"), {"x": str(x), "y": str(y)})
 
 
 # ------------------------------------------------------------------- import
@@ -387,7 +625,6 @@ NORMALIZATIONS = {
     "intermediateThrowEvent": "a throw event became an intermediate message event",
 }
 
-EVENT_FLAVOURS = {"message", "timer", "error"}
 
 
 class ImportedBlueprint:
@@ -462,6 +699,8 @@ async def import_bpmn(
     properties_of: dict[str, list[tuple[str, str, int]]] = {}
     annotations: list[tuple[str, str, ET.Element]] = []
     associations: list[ET.Element] = []
+    #: Shapes the export added around steps that already say as much.
+    implied: set[str] = set()
     fallback_position = [0]
 
     def position_of(ref: str) -> tuple[float, float, float | None, float | None]:
@@ -477,12 +716,15 @@ async def import_bpmn(
     def local_tag(element: ET.Element) -> str:
         return element.tag.split("}", 1)[-1]
 
-    for element in process:
+    for parent_ref, element in _elements_of(process):
         tag = local_tag(element)
         ref = element.get("id") or f"gen-{uuid.uuid4()}"
         label = element.get("name")
 
         if tag in ("laneSet", "sequenceFlow", "extensionElements", "documentation"):
+            continue
+        if _display_of(element).get("implied"):
+            implied.add(ref)
             continue
         if tag == "textAnnotation":
             text = element.findtext(_q(BPMN, "text")) or label or ""
@@ -493,12 +735,12 @@ async def import_bpmn(
             continue
 
         extension = element.find(_q(BPMN, "extensionElements"))
-        display = (
-            extension.find(_q(RW, "display")) if extension is not None else None
-        )
-        step = display.get("step") if display is not None else None
-        if step in NAMED_IN_EXTENSION:
+        display = _display_of(element)
+        step, event = display.get("step"), display.get("event")
+        if node_kinds.is_valid(node_kinds.ACTIVITY, step):
             kind, subtype = node_kinds.ACTIVITY, step
+        elif node_kinds.is_valid(node_kinds.EVENT, event):
+            kind, subtype, label = node_kinds.EVENT, event, display.get("label")
         else:
             kind, subtype = _normalize(tag, element, report)
         if kind is None:
@@ -506,17 +748,20 @@ async def import_bpmn(
             continue
 
         x, y, width, height = position_of(ref)
-        milestone_ref = display.get("milestoneRef") if display is not None else None
-        parent_ref = display.get("parentRef") if display is not None else None
+        if display.get("at"):
+            x, y, width, height = _place_from(display["at"], (x, y, width, height))
+        elif step:
+            x, y, width, height = _as_a_step(x, y, width, height)
+        milestone_ref = display.get("milestoneRef")
 
         node = CanvasNode(
             local_id=ref,
             kind=kind,
             subtype=subtype,
             label=label,
-            participant=display.get("participant") if display is not None else None,
-            custom_number=display.get("number") if display is not None else None,
-            color=display.get("color") if display is not None else None,
+            participant=display.get("participant"),
+            custom_number=display.get("number"),
+            color=display.get("color"),
             position_x=x,
             position_y=y,
             width=width,
@@ -528,8 +773,10 @@ async def import_bpmn(
                 if milestone_ref in known_milestones
                 else (default_milestone if kind == node_kinds.ACTIVITY else None)
             ),
-            parent_local_id=parent_ref,
+            parent_local_id=display.get("parentRef") or parent_ref,
             attached_to_local_id=element.get("attachedToRef"),
+            data=_data_from(element, display),
+            order_index=_order_of(display, len(payload_nodes)),
         )
         payload_nodes.append(node)
 
@@ -568,22 +815,33 @@ async def import_bpmn(
 
     known_nodes = {node.local_id for node in payload_nodes}
     payload_edges: list[CanvasEdge] = []
-    for flow in process.findall(_q(BPMN, "sequenceFlow")):
+    stored = process.findall(f"{_q(BPMN, 'extensionElements')}/{_q(RW, 'flow')}")
+    for flow in [*process.iter(_q(BPMN, "sequenceFlow")), *stored]:
         source = flow.get("sourceRef")
         target = flow.get("targetRef")
+        if source in implied or target in implied:
+            continue
         if source not in known_nodes or target not in known_nodes:
             report.append(
-                f"a sequence flow referenced a skipped element and was dropped"
+                "a sequence flow referenced a skipped element and was dropped"
             )
             continue
+        line = _line_told(flow)
         payload_edges.append(
             CanvasEdge(
                 local_id=flow.get("id") or f"flow-{uuid.uuid4()}",
                 source_local_id=source,
                 target_local_id=target,
-                label=flow.get("name"),
+                label=None if line.get("implied") == "name" else flow.get("name"),
+                edge_type=flow.get("type") or line.get("type") or DRAWN,
             )
         )
+    for other in root.iter(_q(BPMN, "participant")):
+        if other.get("processRef") is None:
+            report.append(
+                f"'{other.get('name') or 'another pool'}' is outside this process, "
+                "so its links were not recreated"
+            )
 
     # Boundary events whose activity was skipped cannot stay attached.
     for node in payload_nodes:
@@ -610,11 +868,112 @@ async def import_bpmn(
     )
     result = await canvas_service.save_canvas(db, process_map.id, save)
 
+    await _point_steps_at_each_other(db, result.node_ids)
     await _apply_imported_properties(
         db, process_map, result, properties_of, report
     )
     await db.flush()
     return ImportedBlueprint(process_map, report)
+
+
+def _display_of(element: ET.Element) -> dict[str, str]:
+    """What Redworks wrote about an element, if Redworks wrote it."""
+    found = element.find(f"{_q(BPMN, 'extensionElements')}/{_q(RW, 'display')}")
+    return dict(found.attrib) if found is not None else {}
+
+
+def _line_told(flow: ET.Element) -> dict[str, str]:
+    found = flow.find(f"{_q(BPMN, 'extensionElements')}/{_q(RW, 'line')}")
+    return dict(found.attrib) if found is not None else {}
+
+
+def _elements_of(holder: ET.Element, ref: str | None = None):
+    """Everything in a process, with the step each thing is inside."""
+    inside = ref is not None
+    for element in holder:
+        name = element.tag.split("}", 1)[-1]
+        if inside and name in _ABOUT_A_STEP:
+            continue
+        yield ref, element
+        if name in _HOLDS_STEPS:
+            yield from _elements_of(element, element.get("id"))
+
+
+_HOLDS_STEPS = ("subProcess", "transaction", "adHocSubProcess")
+#: Found in a subprocess, but about it rather than inside it.
+_ABOUT_A_STEP = (
+    "incoming",
+    "outgoing",
+    "standardLoopCharacteristics",
+    "multiInstanceLoopCharacteristics",
+    "completionCondition",
+)
+
+
+def _place_from(said: str, drawn: tuple) -> tuple:
+    try:
+        x, y, width, height = (float(part) for part in said.split())
+    except ValueError:
+        return drawn
+    return x, y, width, height
+
+
+def _as_a_step(x: float, y: float, width: float | None, height: float | None):
+    """Steps drawn small in BPMN are the size of any other step here."""
+    if width is None or height is None or width > NODE_HEIGHT:
+        return x, y, width, height
+    return (
+        x + width / 2 - NODE_WIDTH / 2,
+        y + height / 2 - NODE_HEIGHT / 2,
+        NODE_WIDTH,
+        NODE_HEIGHT,
+    )
+
+
+def _order_of(display: dict[str, str], place: int) -> int:
+    """Where a step comes in its phase: as it says, or as the file lists it."""
+    said = display.get("order", "")
+    return int(said) if said.isdecimal() else place
+
+
+_LOOP_OF_TAG = {
+    "standardLoopCharacteristics": node_kinds.LOOP_SIMPLE,
+    "multiInstanceLoopCharacteristics": node_kinds.LOOP_MULTI_INSTANCE,
+}
+
+
+def _data_from(element: ET.Element, display: dict[str, str]) -> dict:
+    try:
+        data = json.loads(display.get("data", "{}"))
+    except ValueError:
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    for tag, marker in _LOOP_OF_TAG.items():
+        if element.find(_q(BPMN, tag)) is not None:
+            data[node_kinds.LOOP_MARKER] = marker
+    if element.get("cancelActivity") == "false":
+        data[node_kinds.INTERRUPTING] = False
+    return data
+
+
+async def _point_steps_at_each_other(
+    db: AsyncSession, node_ids: dict[str, uuid.UUID]
+) -> None:
+    """Every "go to" in the file names a step as the file does."""
+    for node_id in node_ids.values():
+        node = await db.get(Node, node_id)
+        if node is None or not any(key in node.data for key in STEP_REFERENCES):
+            continue
+        data = dict(node.data)
+        for key in STEP_REFERENCES:
+            target = data.get(key)
+            if target is None or target == node_kinds.THE_END:
+                continue
+            if target in node_ids:
+                data[key] = str(node_ids[target])
+            else:
+                del data[key]
+        node.data = data
 
 
 def _normalize(tag: str, element: ET.Element, report: list[str]):

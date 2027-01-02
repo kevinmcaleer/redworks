@@ -141,6 +141,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
+  min-height: 34px;
 }
 
 .ws-step-name input {
@@ -587,7 +588,12 @@ button.ws-lane-name:hover {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px dashed var(--rw-color-border-strong);
+}
+
+/* A tint rather than a dashed line, which in BPMN is a message. */
+.ws-stage-tint {
+  position: absolute;
+  background: var(--rw-canvas-lane-tint);
 }
 
 .ws-phase-head {
@@ -676,29 +682,159 @@ button.ws-lane-name:hover {
 
 .ws-line.is-exception {
   stroke: var(--rw-color-warning-text);
-  stroke-dasharray: 5 4;
 }
 
 .ws-arrow.is-exception {
   fill: var(--rw-color-warning-text);
 }
 
-.ws-gateway {
-  fill: var(--rw-color-warning-subtle);
-  stroke: var(--rw-canvas-gateway);
-  stroke-width: 1.5;
+/* Dashed, with an open arrowhead: BPMN keeps both for messages. */
+.ws-message {
+  fill: none;
+  stroke: var(--rw-color-text);
+  stroke-dasharray: 7 5;
+  stroke-width: 1.4;
 }
 
-.ws-start,
-.ws-end {
+.ws-message-end {
   fill: var(--rw-color-surface);
-  stroke: var(--rw-color-success-strong);
-  stroke-width: 1.5;
+  stroke: var(--rw-color-text);
+  stroke-width: 1.4;
 }
 
-.ws-end {
-  stroke: var(--rw-color-danger-hover);
-  stroke-width: 4;
+/* Everybody the process deals with outside it. */
+.ws-party {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rw-space-2);
+  padding: 0 var(--rw-space-3);
+  background: var(--rw-color-surface);
+  border: 1.5px solid var(--rw-color-text);
+  font-size: var(--rw-text-sm);
+  white-space: nowrap;
+}
+
+.ws-party strong,
+.ws-party span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ws-party strong {
+  font-weight: var(--rw-weight-semibold);
+}
+
+.ws-party span {
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-xs);
+}
+
+button.ws-party:hover,
+.ws-party[aria-pressed='true'] {
+  background: var(--rw-color-hover);
+}
+
+.ws-party[aria-pressed='true'] {
+  border-width: 3px;
+}
+
+/* ---- what the steps imply: circles for events, diamonds for gateways ---- */
+
+.ws-shape {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: var(--rw-color-surface);
+  border: 1.5px solid var(--rw-canvas-activity);
+  border-radius: 50%;
+  color: var(--rw-canvas-activity);
+}
+
+.ws-shape .ws-symbol {
+  position: static;
+  width: 56%;
+  height: 56%;
+}
+
+.ws-shape.is-start {
+  border-color: var(--rw-color-success-strong);
+  color: var(--rw-color-success-strong);
+}
+
+.ws-shape.is-end,
+.ws-shape.is-done {
+  border: 4px solid var(--rw-color-danger-hover);
+  color: var(--rw-color-danger-hover);
+}
+
+/* A double ring: something that happens part way through. */
+.ws-shape.is-edge,
+.ws-shape.is-instead {
+  outline: 1.5px solid var(--rw-color-warning-text);
+  outline-offset: -5px;
+  border-color: var(--rw-color-warning-text);
+  color: var(--rw-color-warning-text);
+}
+
+/* Broken rings: the step underneath carries on. */
+.ws-shape.is-dashed {
+  border-style: dashed;
+  outline-style: dashed;
+}
+
+.ws-shape.is-diamond {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--rw-color-warning-text);
+}
+
+.ws-shape.is-diamond::before {
+  content: '';
+  position: absolute;
+  inset: 14.6%;
+  background: var(--rw-color-warning-subtle);
+  border: 1.5px solid var(--rw-canvas-gateway);
+  transform: rotate(45deg);
+}
+
+.ws-shape.is-diamond .ws-symbol {
+  position: relative;
+  width: 46%;
+  height: 46%;
+  stroke-width: 2.4;
+}
+
+.ws-shape.is-either .ws-symbol {
+  width: 60%;
+  height: 60%;
+  stroke-width: 1;
+}
+
+.ws-shape:not(:disabled):hover {
+  filter: brightness(0.94);
+}
+
+.ws-shape-name {
+  position: absolute;
+  z-index: 1;
+  font-size: var(--rw-text-xs);
+  line-height: 1.15;
+  text-align: center;
+  pointer-events: none;
+}
+
+.ws-shape-name.is-above {
+  transform: translateY(-100%);
+}
+
+.ws-shape-name.is-beside {
+  background: var(--rw-canvas-scrim);
+  text-align: left;
 }
 
 .ws-node {
@@ -758,30 +894,91 @@ button.ws-lane-name:hover {
   border-color: var(--rw-color-warning);
 }
 
-/* A diamond inside a diamond: a border cannot follow a clipped shape. */
+/* A small diamond with a cross, named above so that "No" can leave below. */
 .ws-node.is-decision {
   padding: 0;
-  background: var(--rw-canvas-gateway);
+  background: transparent;
   border: 0;
   border-radius: 0;
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  color: var(--rw-color-text);
+}
+
+.ws-node.is-decision::before {
+  content: '';
+  position: absolute;
+  inset: 14.6%;
+  background: var(--rw-color-warning-subtle);
+  border: 1.5px solid var(--rw-canvas-gateway);
+  transform: rotate(45deg);
 }
 
 .ws-node.is-decision.is-selected {
-  background: var(--rw-color-focus);
+  box-shadow: none;
 }
 
-.ws-node.is-decision span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(100% - 5px);
-  height: calc(100% - 3px);
-  padding: 0 28px;
-  background: var(--rw-color-warning-subtle);
-  clip-path: inherit;
-  font-size: var(--rw-text-xs);
+.ws-node.is-decision.is-selected::before {
+  box-shadow:
+    0 0 0 3px var(--rw-color-surface),
+    0 0 0 5px var(--rw-color-focus);
+}
+
+.ws-node.is-decision .ws-symbol {
+  position: relative;
+  width: 46%;
+  height: 46%;
+  margin: 0;
+  color: var(--rw-color-warning-text);
+  stroke-width: 2.4;
+}
+
+.ws-node.is-decision > span {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: 50%;
+  width: 124px;
+  transform: translateX(-50%);
   line-height: 1.1;
+}
+
+/* BPMN's marks for who does it go in the corner, and a repeat at the foot. */
+.ws-node:not(.is-decision, .is-wait) > .ws-symbol {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+}
+
+.ws-node.is-check > .ws-symbol:last-of-type {
+  right: 5px;
+  left: auto;
+  color: var(--rw-color-success-strong);
+  stroke-width: 2.2;
+}
+
+.ws-node-repeat {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.ws-node-repeat .ws-symbol {
+  position: static;
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  color: var(--rw-color-text);
+  stroke-width: 1.8;
+}
+
+.ws-symbol-filled {
+  fill: currentcolor;
+}
+
+.ws-symbol-flap {
+  stroke: var(--rw-color-surface);
 }
 
 /* BPMN's timer: a double ring with a clock in it, named underneath. */
@@ -801,11 +998,11 @@ button.ws-lane-name:hover {
   margin: 0;
 }
 
-.ws-node.is-wait span {
+.ws-node.is-wait > span {
   position: absolute;
   top: calc(100% + 6px);
   left: 50%;
-  width: 150px;
+  width: 104px;
   transform: translateX(-50%);
   -webkit-line-clamp: 2;
 }
@@ -826,6 +1023,10 @@ button.ws-lane-name:hover {
   flex-wrap: wrap;
   justify-content: center;
   gap: 3px;
+}
+
+.ws-node-systems.is-narrow {
+  justify-content: flex-start;
 }
 
 .ws-node-systems button {
@@ -1262,6 +1463,132 @@ button.ws-pain:hover {
 .ws-link-choice span {
   color: var(--rw-color-text-muted);
   font-size: var(--rw-text-sm);
+}
+
+/* BPMN's note: an open bracket beside the words. */
+.ws-links.is-notes .ws-link-shape {
+  padding: 0;
+  border: solid var(--rw-color-text-muted);
+  border-width: 1.5px 0 1.5px 1.5px;
+  background: none;
+  clip-path: none;
+}
+
+/* ----------------------------------------- symbols beside words, and keys */
+
+.ws-sample {
+  display: inline-grid;
+  flex: 0 0 36px;
+  place-items: center;
+  height: 26px;
+}
+
+.ws-sample-box {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 22px;
+  border: 1.5px solid var(--rw-canvas-activity);
+  border-radius: var(--rw-radius-md);
+  background: var(--rw-color-surface);
+  color: var(--rw-canvas-activity);
+}
+
+.ws-sample-bar {
+  width: 34px;
+  height: 14px;
+  border: 1.5px solid var(--rw-color-text);
+  background: var(--rw-color-surface);
+}
+
+.ws-shape.is-sample {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.ws-shape.is-sample.is-diamond {
+  width: 28px;
+  height: 28px;
+}
+
+.ws-shape.is-sample.is-timer,
+.ws-shape.is-sample.is-arrival {
+  outline: 1px solid var(--rw-canvas-activity);
+  outline-offset: -4px;
+}
+
+.ws-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rw-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-key > * {
+  display: flex;
+  align-items: center;
+  gap: var(--rw-space-3);
+  padding: var(--rw-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--rw-radius-sm);
+  background: none;
+  text-align: left;
+}
+
+.ws-key > button {
+  border-color: var(--rw-color-border);
+}
+
+.ws-key > button:hover {
+  background: var(--rw-color-hover);
+}
+
+.ws-key strong,
+.ws-key small {
+  display: block;
+  line-height: var(--rw-leading-tight);
+}
+
+.ws-key strong {
+  font-size: var(--rw-text-sm);
+  font-weight: var(--rw-weight-semibold);
+}
+
+.ws-key small {
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-xs);
+}
+
+.ws-drawn {
+  margin: calc(-1 * var(--rw-space-2)) 0 var(--rw-space-4);
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-xs);
+}
+
+.ws-when {
+  display: grid;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  gap: var(--rw-space-1);
+}
+
+/* Under a step in Capture: when it happens, or what was just typed means. */
+.ws-row > .ws-row-note {
+  border-left: 0;
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--rw-space-2);
+  padding: 0 var(--rw-space-2) var(--rw-space-1);
+  color: var(--rw-color-text-muted);
+  font-size: var(--rw-text-xs);
+}
+
+.ws-row-note.is-heard {
+  color: var(--rw-color-text);
 }
 
 /* ------------------------------------------------- the map below one step */
