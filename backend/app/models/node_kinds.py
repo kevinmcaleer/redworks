@@ -170,6 +170,28 @@ EXCEPTION: Final = "exception"
 THEN_TO: Final = "then_to"
 THE_END: Final = "end"
 
+#: On the first step of an exception path that leaves a step rather than a
+#: decision: what sets it off. Left out, the step failed.
+TRIGGER: Final = "trigger"
+FAILS: Final = "fails"
+LATE: Final = "late"
+TOLD: Final = "message"
+TRIGGERS: Final = (FAILS, LATE, TOLD)
+#: How long is too long, or what arrives, in a few words.
+TRIGGER_DETAIL: Final = "trigger_detail"
+#: The step it leaves carries on regardless, so the path ends by itself.
+CARRIES_ON: Final = "carries_on"
+
+#: On a step that is only sometimes needed, and when that is.
+OPTIONAL: Final = "optional"
+NEEDED_WHEN: Final = "needed_when"
+#: On a step that happens at the same time as the one above it.
+WITH_PREVIOUS: Final = "with_previous"
+#: What a repeated step repeats for, or until. ``LOOP_MARKER`` says which.
+REPEATS_FOR: Final = "repeats_for"
+#: On a wait: ``TOLD`` when something has to arrive, rather than time to pass.
+WAITS_FOR: Final = "waits_for"
+
 #: Chosen by somebody as something other than a question, whatever the wording.
 _NEVER_DECISIONS: Final = (CHECK, WAIT, MESSAGE, SERVICE, ROBOT)
 

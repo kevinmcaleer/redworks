@@ -23,6 +23,7 @@ from app.models import (
 from app.models.membership import OrganizationMember
 from app.services import overview as overview_service
 from app.services import spaces as spaces_service
+from app.services.bpmn_diagram import Handover
 
 PROCESS = "process"
 
@@ -222,6 +223,27 @@ async def link_of(
             ),
         )
     )
+
+
+async def handovers_of(
+    db: AsyncSession, membership: OrganizationMember, map_id: uuid.UUID
+) -> list[Handover]:
+    """Both ends of every link of one process, leaving out what is not theirs to see."""
+    names = {
+        row.id: row.name for row in await spaces_service.visible_maps(db, membership)
+    }
+    links = await db.scalars(
+        select(ProcessLink)
+        .where(or_(ProcessLink.from_map_id == map_id, ProcessLink.to_map_id == map_id))
+        .order_by(ProcessLink.created_at, ProcessLink.id)
+    )
+    found = []
+    for link in links:
+        incoming = link.to_map_id == map_id
+        other = link.from_map_id if incoming else link.to_map_id
+        if other in names:
+            found.append(Handover(other, names[other], link.what, incoming))
+    return found
 
 
 async def free_name(db: AsyncSession, organization_id: uuid.UUID, base: str) -> str:

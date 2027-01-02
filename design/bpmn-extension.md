@@ -34,7 +34,31 @@ At most one per node; only populated attributes are written.
 | `milestoneRef` | NCName of the milestone the activity belongs to |
 | `participant` | Who does the work (the lane-coupled column) |
 | `parentRef` | NCName of the containing subprocess, for nested steps |
-| `step` | `check` or `wait`: what the step is on the process map, where the BPMN element does not say |
+| `step` | The step's own kind (`check`, `wait`, `decision`, …), where the BPMN element does not say |
+| `event` | `start_normal` or `end_normal`: a plain circle that the file draws as a message or a clock, because of what the process says sets it off or happens after it |
+| `label` | What that circle is called on the detailed diagram |
+| `order` | The step's place within its phase |
+| `at` | `x y width height` on the detailed diagram, when the file draws the step somewhere else |
+| `data` | The step's process map settings as JSON. Steps it names are NCNames |
+| `implied` | `true` on a shape worked out from the steps around it. An import leaves it out |
+
+### `rw:flow` (on the process's `extensionElements`)
+
+One per stored line that the file draws another way, because a shape the steps
+imply stands in the middle of it. An import reads these and skips the lines
+that touch an implied shape.
+
+| Attribute | Meaning |
+|---|---|
+| `id`, `sourceRef`, `targetRef`, `name` | As on a `sequenceFlow` |
+| `type` | The line's type: `flow` for the main flow, `branch` beside it |
+
+### `rw:line` (on a `sequenceFlow`'s `extensionElements`)
+
+| Attribute | Meaning |
+|---|---|
+| `type` | The line's type, unless somebody drew it by hand |
+| `implied` | `name` when the "Yes" or "No" was worked out from the other way out |
 
 ### `rw:property` (on a flow node's `extensionElements`)
 
@@ -69,6 +93,27 @@ One per stored property value row.
       <xs:attribute name="participant" type="xs:string"/>
       <xs:attribute name="parentRef" type="xs:NCName"/>
       <xs:attribute name="step" type="xs:string"/>
+      <xs:attribute name="event" type="xs:string"/>
+      <xs:attribute name="label" type="xs:string"/>
+      <xs:attribute name="order" type="xs:integer"/>
+      <xs:attribute name="at" type="xs:string"/>
+      <xs:attribute name="data" type="xs:string"/>
+      <xs:attribute name="implied" type="xs:boolean"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="flow">
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:NCName" use="required"/>
+      <xs:attribute name="sourceRef" type="xs:NCName" use="required"/>
+      <xs:attribute name="targetRef" type="xs:NCName" use="required"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="line">
+    <xs:complexType>
+      <xs:attribute name="type" type="xs:string"/>
+      <xs:attribute name="implied" type="xs:string"/>
     </xs:complexType>
   </xs:element>
   <xs:element name="property">
@@ -89,11 +134,11 @@ One per stored property value row.
 | activity / user | `userTask` |
 | activity / service | `serviceTask` |
 | activity / robot | `scriptTask` |
-| activity / decision | `businessRuleTask` |
+| activity / decision, or a step worded as a question | `exclusiveGateway` |
 | activity / check | `task` (`rw:display step="check"`) |
-| activity / wait | `intermediateCatchEvent` + `timerEventDefinition` (`rw:display step="wait"`) |
+| activity / wait | `intermediateCatchEvent` + `timerEventDefinition`, or `messageEventDefinition` when something has to arrive (`rw:display step="wait"`) |
 | activity / message | `sendTask` |
-| activity / subprocess (children) | `subProcess` |
+| any activity with steps inside it | `subProcess` holding them, drawn shut with a `BPMNDiagram` of its own |
 | activity / subprocess (linked map) | `callActivity` (`calledElement`) |
 | gateway / exclusive, parallel, inclusive | `exclusiveGateway`, `parallelGateway`, `inclusiveGateway` |
 | event / start_*, end_* | `startEvent`, `endEvent` (+ message/timer/error event definitions) |
@@ -102,13 +147,31 @@ One per stored property value row.
 | annotation | `textAnnotation` + `association` |
 | swimlane | `laneSet`/`lane` with `flowNodeRef`s |
 | positions & sizes | BPMNDI shapes and edge waypoints |
+| the process | a `participant` (pool) in a `collaboration` |
+| a hand-over to or from another process, and anybody outside who is written to or heard from | a `participant` with no process in it + `messageFlow` |
+| optional step | `exclusiveGateway` asking when it is needed, with a "No" past the step |
+| steps at the same time | `parallelGateway` either side, and an `exclusiveGateway` wherever one of them can arrive by two ways |
+| repeated step | `standardLoopCharacteristics` or `multiInstanceLoopCharacteristics` |
+| exception path from a step | `boundaryEvent` + error, timer or message definition; `cancelActivity="false"` when the step carries on |
+| exception path from a wait | `eventBasedGateway` before it, leading to the wait or to another catch event |
+
+The last seven are worked out from the steps by `services/bpmn_flow.py`, and
+marked `implied`.
+
+## Where things are drawn
+
+A diagram somebody has arranged (a pinned step, a line or shape drawn by hand)
+is exported as it stands. Any other is laid out for BPMN by
+`services/bpmn_grid.py`: a column a step, as on the process map, which leaves
+room for the shapes above. Lines go round what is in their way
+(`services/bpmn_lines.py`).
 
 ## Import normalization (Blueworks parity)
 
 Unsupported elements become the nearest supported ones, and every
 transformation is listed in the per-import report: event/complex gateways,
 data objects and stores, receive/manual tasks, transactions and ad-hoc
-subprocesses, throw events, exotic event flavours, lane-less files (an
+subprocesses, throw events, exotic event flavours, pools outside the process, lane-less files (an
 Unassigned swimlane + single milestone), coordinate-less files (grid
 positions). A file that imports silently changed would be a file that lied.
 

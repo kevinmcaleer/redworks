@@ -10,7 +10,7 @@ disagree about what "third" means.
 """
 import uuid
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -81,6 +81,13 @@ class Procedure(BaseModel):
     owner: str = Field(default="", max_length=255)
     #: When somebody should next make sure it is still right.
     check_by: date | None = None
+    #: What sets the process off: "" is somebody deciding to start it.
+    start_kind: Literal["", "message", "timer"] = ""
+    #: What the start and end circles are called on the process map.
+    start_name: str = Field(default="", max_length=255)
+    end_name: str = Field(default="", max_length=255)
+    #: Who outside the organisation sends what starts it.
+    start_party: str = Field(default="", max_length=255)
 
 
 class DiscoverySave(BaseModel):
