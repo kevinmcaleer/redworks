@@ -2,6 +2,7 @@ import { Button, Form } from 'react-bootstrap';
 import { OUTLINE_FIELD } from '../../hooks/useUndoKeys';
 import type { CatalogueKind, DiscoveryActivity } from '../../services/api';
 import { isToConfirm, type CaptureStep } from '../../utils/capture';
+import StepDocuments from './StepDocuments';
 import SidePanel from './SidePanel';
 import StepKindPicker from './StepKindPicker';
 import StepRoutes from './StepRoutes';
@@ -90,6 +91,7 @@ function StepPanel({
         readOnly={readOnly}
         onPick={onPick}
       />
+      <StepDocuments step={step} readOnly={readOnly} onChange={onChange} onPick={onPick} />
       <StepRoutes
         entry={entry}
         steps={steps}

@@ -418,12 +418,33 @@ export interface CanvasSaveResult {
 // how a save keeps the diagram positions and edges the outline knows nothing
 // about. Order is positional — the server reads it from the array.
 
+export type DocumentAction =
+  | 'create'
+  | 'update'
+  | 'review'
+  | 'approve'
+  | 'use'
+  | 'archive'
+  | 'destroy';
+
+/** One thing a step does to one document. */
+export interface StepDocument {
+  /** Absent until a save has found or added the document. */
+  document_id?: string | null;
+  name: string;
+  action: DocumentAction;
+  /** The state it is left in, when the action does not say enough. */
+  status?: string | null;
+}
+
 export interface DiscoveryActivity {
   id?: string | null;
   /** Who does the work. Captured here, read by Create Diagram. */
   participant?: string | null;
   /** What it is done in. Left out of a save, the step keeps what it has. */
   systems?: string[] | null;
+  /** What it does to which documents. Left out, the step keeps what it has. */
+  documents?: StepDocument[] | null;
   /**
    * The editor's own handle, kept for the activity's whole life and echoed
    * back in the save result. It is what lets a client still being typed into
@@ -488,7 +509,13 @@ export interface DiscoverySaveResult extends Discovery {
 
 // --------------------------------------------------------------------- api
 
-export type MapView = 'discovery' | 'map' | 'procedure' | 'diagram' | 'documentation';
+export type MapView =
+  | 'discovery'
+  | 'map'
+  | 'procedure'
+  | 'documents'
+  | 'diagram'
+  | 'documentation';
 
 /**
  * What can be documented. All three answer the same questions, which is why
@@ -1271,10 +1298,10 @@ export const playbacksApi = {
 
 // ---------------------------------------------------------------- catalogue
 
-export type CatalogueKind = 'systems' | 'roles';
+export type CatalogueKind = 'systems' | 'roles' | 'documents';
 export type Lifecycle = 'in_use' | 'planned' | 'being_replaced' | 'retired';
 
-/** One step that names a system or a role. */
+/** One step that names a system, a role or a document. */
 export interface CatalogueUse {
   map_id: string;
   map_name: string;
@@ -1602,4 +1629,66 @@ export const landscapeApi = {
   /** Start the level below a step: a process of its own, named after it. */
   createBelow: (mapId: string, name: string) =>
     api.post<ProcessMap>(`/maps/${mapId}/below`, { name }),
+};
+
+// ------------------------------------------------------------- documents
+
+/** What should happen to a document when it is finished with. */
+export type DocumentEnding =
+  | 'undecided'
+  | 'archive_then_destroy'
+  | 'archive_and_keep'
+  | 'destroy';
+
+export type DocumentPart = 'accountable' | 'consulted' | 'informed';
+
+export interface DocumentRecord {
+  id: string;
+  name: string;
+  description: string | null;
+  needs_approval: boolean;
+  ending: DocumentEnding;
+  /** In the organisation's own words: "7 years". */
+  keep_for: string | null;
+  template_url: string | null;
+  /** Parts given to roles by hand. The rest of the RACI is in the steps. */
+  roles: { role: string; part: DocumentPart }[];
+}
+
+export interface DocumentStep {
+  document_id: string;
+  action: DocumentAction;
+  status: string | null;
+  map_id: string;
+  node_id: string;
+  label: string;
+  role: string | null;
+  phase_id: string | null;
+}
+
+/** Every document, and every step that touches one, in order within a process. */
+export interface DocumentRegister {
+  can_edit: boolean;
+  documents: DocumentRecord[];
+  phases: { id: string; map_id: string; name: string }[];
+  steps: DocumentStep[];
+}
+
+export type DocumentChanges = Partial<
+  Pick<
+    DocumentRecord,
+    'needs_approval' | 'ending' | 'keep_for' | 'template_url' | 'roles'
+  >
+>;
+
+export const documentsApi = {
+  /** `mapId` puts a future state in place of the process it would replace. */
+  get: ({ mapId, published = false }: { mapId?: string; published?: boolean } = {}) => {
+    const query = new URLSearchParams();
+    if (mapId) query.set('map_id', mapId);
+    if (published) query.set('published', 'true');
+    return api.get<DocumentRegister>(`/documents${query.size ? `?${query}` : ''}`);
+  },
+  update: (id: string, changes: DocumentChanges) =>
+    api.put<DocumentRecord>(`/documents/${id}`, changes),
 };

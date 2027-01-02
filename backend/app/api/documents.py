@@ -59,4 +59,6 @@ async def update_document(
         if changes.get(required, "") is None:
             del changes[required]
     await documents_service.update(db, term, changes)
-    return (await documents_service.describe(db, [term]))[0]
+    changed = (await documents_service.describe(db, [term]))[0]
+    await db.commit()  # before the answer, so that reading again finds it
+    return changed

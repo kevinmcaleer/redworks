@@ -879,6 +879,20 @@ button.ws-lane-name:hover {
   margin-right: calc(-1 * var(--rw-space-2));
 }
 
+.ws-document {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--rw-space-2);
+  margin-bottom: var(--rw-space-2);
+}
+
+.ws-document-name {
+  overflow-wrap: anywhere;
+  font-size: var(--rw-text-sm);
+  font-weight: var(--rw-weight-medium);
+}
+
 .ws-field {
   display: block;
   margin-bottom: var(--rw-space-4);
