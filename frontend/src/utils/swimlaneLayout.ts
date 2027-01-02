@@ -16,6 +16,12 @@ import {
   type Meeting,
   type PlacedParty,
 } from './outsideParties';
+import {
+  documentsHeight,
+  stackDocuments,
+  type DocumentStack,
+  type PlacedDocument,
+} from './mapDocuments';
 import { kindOf } from './stepKinds';
 
 /**
@@ -60,12 +66,16 @@ const LANE_HEIGHT = 136;
 const STEP_LINE = 52;
 /** What a decision's name needs above it, past the room a step has. */
 const DECISION_HEADROOM = 26;
+/** The room a decision's name takes, between it and its documents. */
+const DECISION_NAME = 34;
 /** From one row of a lane to the next. */
 const ROW_DROP = 104;
 const CHIP_HEIGHT = 21;
 const CHIP_PADDING = 18;
 const CHIP_LETTER = 6.2;
 const START_X = 50;
+/** The question under an optional step's diamond, over two lines. */
+const QUESTION_HEIGHT = 30;
 /** The space a diamond takes beside a step: with words under it, or without. */
 const ASKING = 104;
 const SLOT = 46;
@@ -124,6 +134,9 @@ export interface SwimlaneLayout {
   happy: LinePaths;
   exceptions: LinePaths;
   messages: MessagePaths;
+  documents: PlacedDocument[];
+  /** Between steps and documents: dotted, with open heads. */
+  associations: LinePaths;
   labels: { x: number; y: number; text: string }[];
   parties: PlacedParty[];
   start: { x: number; y: number };
@@ -226,7 +239,8 @@ export function layoutSwimlanes(
   const shapes = placeShapes(flow, steps, lanes, across);
   const lanesEnd = last ? last.y + last.height : top;
 
-  const drawing = new Drawing(entries, steps, shapes, lanes, start, end);
+  const stacks = steps.flatMap((placed) => stackFor(placed, entries));
+  const drawing = new Drawing(entries, steps, shapes, lanes, start, end, stacks);
   flow.lines.forEach((line) => drawing.add(line));
 
   return {
@@ -246,11 +260,29 @@ export function layoutSwimlanes(
     happy: drawing.happy,
     exceptions: drawing.exceptions,
     messages: met.draw((id) => drawing.boxes.get(id)!, { top, bottom: lanesEnd }),
+    documents: stacks.flatMap((stack) => stack.documents),
+    associations: {
+      lines: stacks.map((stack) => stack.lines).join(''),
+      arrows: stacks.map((stack) => stack.arrows).join(''),
+    },
     labels: drawing.labels,
     parties: met.parties(lanesEnd),
     start,
     end,
   };
+}
+
+/** The documents above a step, if it has any. */
+function stackFor(placed: PlacedStep, entries: CaptureStep[]): DocumentStack[] {
+  const documents = entries.find(({ id }) => id === placed.id)?.step.documents ?? [];
+  if (!documents.length) return [];
+  const host = {
+    ...placed,
+    ...sizeOf(placed),
+    small: placed.decision || placed.wait,
+    nameHeight: placed.decision ? DECISION_NAME - DECISION_SIZE / 2 + STEP_HEIGHT / 2 : 0,
+  };
+  return [stackDocuments(host, documents, STEP_WIDTH)];
 }
 
 /** The line of the lane that the last step is in, whatever row it is on. */
@@ -363,6 +395,17 @@ function extraRows(cells: Cell[], shapes: Implied[]): number {
   return Math.max(0, Math.max(0, ...rows) - 1) * CHIP_HEIGHT;
 }
 
+/** The room taken above a row by the documents of the steps along it. */
+function roomForDocuments(cells: Cell[]): number {
+  return Math.max(
+    0,
+    ...cells.map(({ entry: { step } }) => {
+      const height = documentsHeight(step.documents ?? []);
+      return height && height + (isDecision(step) ? DECISION_NAME : 0);
+    })
+  );
+}
+
 function placeLanes(
   cells: Cell[],
   laneOrder: string[],
@@ -393,10 +436,11 @@ function placeLanes(
     const rows = Math.max(1, ...main.map(({ row }) => row + 1));
     // A lane with nothing but exceptions has no happy path to keep clear of.
     const below = (aside.length > 0 || hears) && main.length > 0;
-    const drop = ROW_DROP + extraRows(main, shapes);
-    const headroom = inLane.some(({ entry }) => isDecision(entry.step))
-      ? DECISION_HEADROOM
-      : 0;
+    const first = main.length ? main.filter(({ row }) => row === 0) : aside;
+    const lower = main.length ? [...main.filter(({ row }) => row > 0), ...aside] : [];
+    const drop = ROW_DROP + extraRows(main, shapes) + roomForDocuments(lower);
+    const hasDecision = inLane.some(({ entry }) => isDecision(entry.step));
+    const headroom = (hasDecision ? DECISION_HEADROOM : 0) + roomForDocuments(first);
     const line = y + STEP_LINE + headroom;
     const down = (rows - 1 + Number(below)) * drop;
     const height =
@@ -534,6 +578,7 @@ class Drawing {
 
   private kinds = new Map<string, Implied['kind'] | 'decision' | 'wait' | 'step'>();
   private words: Box[] = [];
+  private stacks: DocumentStack[];
   private feet: Box[];
   private drawn: { from: string; to: string; path: Path }[] = [];
 
@@ -543,8 +588,10 @@ class Drawing {
     shapes: PlacedShape[],
     lanes: Lane[],
     start: { x: number; y: number },
-    end: { x: number; y: number }
+    end: { x: number; y: number },
+    stacks: DocumentStack[]
   ) {
+    this.stacks = stacks;
     const byId = new Map(entries.map(({ id, step }) => [id, step]));
     for (const step of steps) {
       this.boxes.set(step.id, boxOf(step));
@@ -583,7 +630,8 @@ class Drawing {
     const fromBelow = kind === 'edge';
     const around = [...this.boxes]
       .filter(([id, box]) => id !== from && id !== to && !(fromBelow && meets(box, source)))
-      .map(([, box]) => box);
+      .map(([, box]) => box)
+      .concat(this.stacks.map((stack) => stack.box));
     const path = routeBetween(source, target, {
       around,
       words: [...this.words, ...this.feet],
@@ -599,15 +647,16 @@ class Drawing {
     });
     this.drawn.push({ from, to, path });
     this.draw(path, exception);
-    if (label) this.label(path, label);
+    if (label) this.label(path, label, kind === 'needed' ? QUESTION_HEIGHT : 0);
   }
 
-  private label(path: Path, text: string): void {
+  /** `clear` is the height of any words under where the line starts. */
+  private label(path: Path, text: string, clear: number): void {
     const [[x, y], [nextX, nextY]] = path;
     const at =
       y === nextY
         ? { x: x + 3, y: y - 19 }
-        : { x: nextX + 5, y: nextY > y ? y + 2 : y - 20 };
+        : { x: nextX + 5, y: nextY > y ? y + 2 + clear : y - 20 };
     this.labels.push({ ...at, text });
   }
 

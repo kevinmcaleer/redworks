@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { step } from '../test/outlines';
 import type { CatalogueEntry } from '../services/api';
-import { isTouched, likelyAction, toggleDocument, withAction } from './stepDocuments';
+import {
+  documentsOnMap,
+  isTouched,
+  likelyAction,
+  stateOf,
+  toggleDocument,
+  withAction,
+} from './stepDocuments';
 
 describe('what a step most likely does to a document', () => {
   it.each([
@@ -58,5 +65,24 @@ describe('whether anything touches a document yet', () => {
     ['New one', false],
   ])('%s: %s', (name, expected) => {
     expect(isTouched(outline, known, name)).toBe(expected);
+  });
+});
+
+describe('documents on the process map', () => {
+  it('says the state a step leaves a document in, unless the step has its own', () => {
+    expect(stateOf({ name: 'Brief', action: 'approve' })).toBe('Approved');
+    expect(stateOf({ name: 'Brief', action: 'approve', status: 'Signed off' })).toBe('Signed off');
+    expect(stateOf({ name: 'Brief', action: 'use', status: ' ' })).toBeNull();
+  });
+
+  it('counts each document once, leaving out steps the map does not draw', () => {
+    const entry = (id: string, depth: number, name: string) => ({
+      id,
+      depth,
+      step: step(id, id, { documents: [{ name, action: 'use' }] }),
+    });
+    const entries = [entry('a', 0, 'Brief'), entry('b', 0, 'brief '), entry('c', 1, 'Plan')];
+
+    expect(documentsOnMap(entries as never)).toBe(1);
   });
 });

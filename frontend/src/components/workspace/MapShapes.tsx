@@ -68,11 +68,11 @@ export function ImpliedShape({
 }
 
 /** Under a diamond or a circle, or beside the line down from a step's edge. */
-function ShapeName({ shape: { name, size, x, y, nameY } }: { shape: PlacedShape }) {
+function ShapeName({ shape: { kind, name, size, x, y, nameY } }: { shape: PlacedShape }) {
   const beside = nameY !== undefined;
   return (
     <span
-      className={`ws-shape-name${beside ? ' is-beside' : ''}`}
+      className={`ws-shape-name${beside ? ' is-beside' : ''}${kind === 'needed' ? ' is-question' : ''}`}
       style={
         beside
           ? { left: x + 6, top: nameY, maxWidth: NAME_WIDTH - 16 }

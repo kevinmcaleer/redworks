@@ -6,12 +6,14 @@ it, and the lines between, each from the edge of one shape to the edge of
 another. Other tools draw exactly what they are given and tidy nothing.
 """
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from app.models import Node, ProcessMap, Swimlane, node_kinds
-from app.services import bpmn_grid, bpmn_lines
+from app.schemas.document import StepDocument
+from app.services import bpmn_documents, bpmn_grid, bpmn_lines
 from app.services.bpmn_boxes import Box, element_id
+from app.services.bpmn_documents import DocumentPage
 from app.services.bpmn_flow import Flow
 from app.services.bpmn_grid import Band, Placing
 
@@ -80,6 +82,8 @@ class Diagram:
     diamonds: set[str] = field(default_factory=set)
     #: One page for each step with steps inside it, by that step.
     pages: dict[str, Page] = field(default_factory=dict)
+    #: Above each step that touches any.
+    documents: dict[uuid.UUID, list[DocumentPage]] = field(default_factory=dict)
 
     def in_lane(self, lane_id: uuid.UUID) -> list[str]:
         return self.lanes.get(lane_id, [])
@@ -92,6 +96,7 @@ def arrange(
     flow: Flow,
     placing: Placing,
     handovers: Sequence[Handover],
+    documents: Mapping[uuid.UUID, Sequence[StepDocument]] = {},
 ) -> Diagram:
     key = process_map.id.hex
     diagram = Diagram(f"collaboration_{key}", f"pool_{key}")
@@ -107,15 +112,43 @@ def arrange(
             diagram.diamonds.add(shape.id)
 
     _fill_lanes(diagram, drawn, flow, placing.bands)
-    _draw_lines(diagram, drawn, flow)
+    _draw_lines(diagram, drawn, flow, _add_documents(diagram, drawn, documents, diagram))
     frame = _draw_own_pool(diagram, lanes, placing.bands)
     _meet_others(diagram, process_map, drawn, handovers, frame)
-    _turn_pages(diagram, nodes, placing, flow)
+    _turn_pages(diagram, nodes, placing, flow, documents)
     return diagram
 
 
+def _add_documents(
+    diagram: Diagram,
+    steps: list[Node],
+    documents: Mapping[uuid.UUID, Sequence[StepDocument]],
+    onto: "Diagram | Page",
+) -> list[Box]:
+    """Each step's documents above it, on the map or on the page it is on.
+
+    Returns the room they take up.
+    """
+    taken = []
+    for step in steps:
+        said = documents.get(step.id)
+        if not said:
+            continue
+        pages = bpmn_documents.above(step, onto.boxes[element_id(step.id)], said)
+        diagram.documents[step.id] = pages
+        for page in pages:
+            onto.boxes[page.id] = page.box
+            onto.routes[page.line_id] = page.route
+        taken.append(bpmn_documents.around(pages))
+    return taken
+
+
 def _turn_pages(
-    diagram: Diagram, nodes: list[Node], placing: Placing, flow: Flow
+    diagram: Diagram,
+    nodes: list[Node],
+    placing: Placing,
+    flow: Flow,
+    documents: Mapping[uuid.UUID, Sequence[StepDocument]],
 ) -> None:
     """Steps with no place on the map are drawn inside the step they are part of."""
     inside: dict[uuid.UUID, list[Node]] = {}
@@ -127,7 +160,7 @@ def _turn_pages(
             element_id(step_id): box
             for step_id, box in bpmn_grid.inside(steps).items()
         }
-        diagram.pages[element_id(parent_id)] = Page(
+        page = Page(
             boxes,
             {
                 line.id: bpmn_lines.route(boxes[line.source], boxes[line.target])
@@ -135,6 +168,8 @@ def _turn_pages(
                 if line.source in boxes and line.target in boxes
             },
         )
+        _add_documents(diagram, steps, documents, page)
+        diagram.pages[element_id(parent_id)] = page
 
 
 def _fill_lanes(
@@ -190,7 +225,9 @@ def _draw_own_pool(
 # ------------------------------------------------------------- lines
 
 
-def _draw_lines(diagram: Diagram, nodes: list[Node], flow: Flow) -> None:
+def _draw_lines(
+    diagram: Diagram, nodes: list[Node], flow: Flow, documents: list[Box]
+) -> None:
     attached = {shape.id for shape in flow.shapes if shape.attached_to is not None}
     attached |= {
         element_id(node.id)
@@ -204,7 +241,10 @@ def _draw_lines(diagram: Diagram, nodes: list[Node], flow: Flow) -> None:
         diagram.routes[line.id] = bpmn_lines.route(
             source,
             target,
-            around=[b for b in diagram.boxes.values() if b not in (source, target)],
+            around=[
+                *(b for b in diagram.boxes.values() if b not in (source, target)),
+                *documents,
+            ],
             leaves_below=line.source in attached,
             turns_off=line.label == "No",
         )

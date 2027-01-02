@@ -20,6 +20,7 @@ import type { CapturePhase } from '../../utils/capture';
 import { repeatOf, symbolOf } from '../../utils/stepMarks';
 import DragGhost from './DragGhost';
 import { EndEvent, ImpliedShape, PartyBar } from './MapShapes';
+import MapDocument from './MapDocument';
 import { marksFor, type MarkedChange } from './marks';
 import StepMarks from './StepMarks';
 import StepSymbol from './StepSymbol';
@@ -46,6 +47,7 @@ interface SwimlaneMapProps extends MapViewProps {
   onOpenLink?: (linkId: string) => void;
   onOpenEnd?: (side: 'start' | 'end') => void;
   showSystems?: boolean;
+  showDocuments?: boolean;
 }
 
 /** What an editor can do to the phases along the top. */
@@ -90,18 +92,19 @@ function SwimlaneMap({
   onOpenLink,
   onOpenEnd,
   showSystems = true,
+  showDocuments = false,
 }: SwimlaneMapProps) {
   const { start_kind: startKind, start_party: startParty } = ends;
   const layout = useMemo(
     () =>
-      layoutSwimlanes(showSystems ? phases : withoutSystems(phases), {
+      layoutSwimlanes(onlyShown(phases, showSystems, showDocuments), {
         laneOrder,
         startParty: startKind === 'message' ? startParty : '',
         startsByClock: startKind === 'timer',
         incoming,
         outgoing,
       }),
-    [phases, laneOrder, startKind, startParty, incoming, outgoing, showSystems]
+    [phases, laneOrder, startKind, startParty, incoming, outgoing, showSystems, showDocuments]
   );
   const startMark =
     startKind === 'timer'
@@ -233,6 +236,8 @@ function SwimlaneMap({
           <path className="ws-arrow is-exception" d={layout.exceptions.arrows} />
           <path className="ws-line" d={layout.happy.lines} />
           <path className="ws-arrow" d={layout.happy.arrows} />
+          <path className="ws-association" d={layout.associations.lines} />
+          <path className="ws-association-head" d={layout.associations.arrows} />
           <path className="ws-message" d={layout.messages.lines} />
           <path className="ws-message-end" d={layout.messages.tails} />
           <path className="ws-message-end" d={layout.messages.arrows} />
@@ -278,9 +283,18 @@ function SwimlaneMap({
               onOpen={onOpenStep}
               onAddAfter={onAddAfter}
               showSystems={showSystems}
+              hasDocuments={showDocuments && Boolean(entry.step.documents?.length)}
             />
           );
         })}
+        {layout.documents.map((document) => (
+          <MapDocument
+            key={document.key}
+            document={document}
+            stepName={entries.get(document.step)!.step.label}
+            onOpen={onOpenStep}
+          />
+        ))}
         {layout.shapes.map((shape) => (
           <ImpliedShape key={shape.id} shape={shape} onOpen={onOpenStep} />
         ))}
@@ -304,12 +318,21 @@ function SwimlaneMap({
   );
 }
 
-const withoutSystems = (phases: CapturePhase[]): CapturePhase[] =>
+/** The steps without what has been switched off, which then takes no room. */
+const onlyShown = (
+  phases: CapturePhase[],
+  systems: boolean,
+  documents: boolean
+): CapturePhase[] =>
   phases.map((phase) => ({
     ...phase,
     steps: phase.steps.map((entry) => ({
       ...entry,
-      step: { ...entry.step, systems: [] },
+      step: {
+        ...entry.step,
+        systems: systems ? entry.step.systems : [],
+        documents: documents ? entry.step.documents : [],
+      },
     })),
   }));
 
@@ -364,6 +387,7 @@ function MapStep({
   onOpen,
   onAddAfter,
   showSystems,
+  hasDocuments,
 }: {
   placed: PlacedStep;
   entry: CaptureStep;
@@ -375,6 +399,8 @@ function MapStep({
   onOpen: (id: string) => void;
   onAddAfter?: (id: string) => void;
   showSystems: boolean;
+  /** Whether lines to its documents leave from the left of its top edge. */
+  hasDocuments: boolean;
 }) {
   const { width, height } = sizeOf(placed);
   const kind = kindOf(step);
@@ -425,7 +451,7 @@ function MapStep({
           // A decision's name is above it, so what hurts goes underneath.
           placed.decision
             ? { left: placed.x + 30, top: placed.y + 14 }
-            : { left: left + 6, top: top - 11 }
+            : { left: left + (hasDocuments ? 24 : 6), top: top - 11 }
         }
       >
         <StepMarks marks={marksFor(id, step, pains, change)} />

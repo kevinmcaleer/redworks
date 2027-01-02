@@ -965,4 +965,32 @@ describe('making the map complete BPMN', () => {
 
     expect(systems()).toBe(0);
   });
+
+  it('draws documents only when asked, and opens the step from one', async () => {
+    getDiscovery.mockResolvedValue({
+      ...(await getDiscovery()),
+      milestones: [
+        phase('p1', 'Plan', [
+          step('s1', 'Agree the brief', {
+            documents: [
+              { name: 'Project brief', action: 'approve' },
+              { name: 'Guide', action: 'use' },
+            ],
+          }),
+        ]),
+      ],
+    });
+    await open({ view: 'map' });
+    const page = () =>
+      screen.queryByRole('button', { name: 'Agree the brief: approves Project brief' });
+    expect(page()).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Documents 2' }));
+    expect(page()?.textContent).toBe('Project brief[Approved]');
+    fireEvent.click(screen.getByRole('button', { name: 'What the symbols mean' }));
+    expect(screen.getByText(/A document, with its status/)).toBeTruthy();
+
+    fireEvent.click(page()!);
+    expect(screen.getByText('Which documents?')).toBeTruthy();
+  });
 });

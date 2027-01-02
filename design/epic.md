@@ -445,6 +445,14 @@ gateways and events the answers mean.
   add: a name, a second way out of a decision, when an optional step is needed.
 - **What the symbols mean** explains only the symbols on this map.
 
+- **Documents**, above the map, is off at first, because a step that archives a
+  project touches ten of them. On, each is a page above its step
+  (`utils/mapDocuments.ts`), with its status in brackets: what the step records,
+  or else what the action means, such as "Approved". A dotted arrow goes in from
+  what the step uses or reviews, and out to what it makes, changes, approves,
+  archives or destroys. Clicking a page opens the step. The export always has
+  them (`services/bpmn_documents.py`), by the same rule; change them together.
+
 System labels, phases, amber and the tick on a check are not in BPMN. The
 standard allows a tool its own marks where they do not clash with its shapes
 or line styles (2.0.2, section 2.2.3).

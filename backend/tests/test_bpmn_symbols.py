@@ -42,6 +42,16 @@ async def outline(client, map_id, *steps, **procedure) -> dict:
     return saved.json()
 
 
+#: Drawn, though not written straight into a process or a subprocess.
+DRAWN_ELSEWHERE = (
+    q("lane"),
+    q("participant"),
+    q("messageFlow"),
+    q("dataInputAssociation"),
+    q("dataOutputAssociation"),
+)
+
+
 class Exported:
     """A file, read by the names of things rather than their ids."""
 
@@ -95,8 +105,14 @@ async def export(client, map_id) -> Exported:
             for holder in (found.process, *found.process.iter(q("subProcess")))
             for part in holder
         ]
-        or element.tag in (q("lane"), q("participant"), q("messageFlow"))
+        or element.tag in DRAWN_ELSEWHERE
     } - {"lanes"}
+    # A document is drawn by its pages, and data kept in a step not at all.
+    shown -= {
+        ref
+        for ref, element in found.by_id.items()
+        if element.tag in (q("dataObject"), q("property"))
+    }
     assert shown == set(drawn), "everything is drawn, and nothing that is not there"
     return found
 

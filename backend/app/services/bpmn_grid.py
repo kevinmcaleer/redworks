@@ -7,7 +7,7 @@ column for each step in turn, a lane for each role, and what goes wrong on a
 row below. Where each step really is travels in the file for reading it back.
 """
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from app.models import Edge, Milestone, Node, Swimlane, node_kinds
@@ -34,6 +34,9 @@ FOOT = 30
 class Band:
     top: float
     height: float
+    #: What the documents along its first row take, and from row to row.
+    head: float = 0
+    row: float = ROW
 
     @property
     def bottom(self) -> float:
@@ -80,12 +83,16 @@ def in_columns(
     lanes: list[Swimlane],
     ordered: Sequence[Node],
     found: list[paths.ExceptionPath],
+    rooms: Mapping[uuid.UUID, float] = {},
 ) -> Placing:
-    """One column a step, in the order they happen."""
+    """One column a step, in the order they happen.
+
+    ``rooms`` is the height each step needs above it for its documents.
+    """
     top_level = [step for step in ordered if step.parent_node_id is None]
     alongside = {s.id: run[0] for run in paths.side_by_side(ordered) for s in run}
     rows, aside, deepest = _rows(top_level, alongside)
-    placing = Placing(bands=_bands(lanes, deepest))
+    placing = Placing(bands=_bands(lanes, deepest, _room_by_row(top_level, rows, rooms)))
     for lane_id, band in placing.bands.items():
         if lane_id in aside:
             placing.exception_line[lane_id] = _line(band, aside[lane_id])
@@ -154,22 +161,42 @@ def _rows(
     return rows, aside, {**deepest, **aside}
 
 
-def _bands(lanes: list[Swimlane], deepest: dict[uuid.UUID, int]) -> dict[uuid.UUID, Band]:
+def _room_by_row(
+    steps: list[Node],
+    rows: dict[uuid.UUID, int],
+    rooms: Mapping[uuid.UUID, float],
+) -> dict[tuple[uuid.UUID, bool], float]:
+    """The most any step needs on each lane's first row, and on those below."""
+    found: dict[tuple[uuid.UUID, bool], float] = {}
+    for step in steps:
+        row = (step.swimlane_id, rows[step.id] == 0)
+        found[row] = max(found.get(row, 0), rooms.get(step.id, 0))
+    return found
+
+
+def _bands(
+    lanes: list[Swimlane],
+    deepest: dict[uuid.UUID, int],
+    room: dict[tuple[uuid.UUID, bool], float],
+) -> dict[uuid.UUID, Band]:
     bands, top = {}, 0.0
     for lane in lanes:
+        head, row = room.get((lane.id, True), 0), ROW + room.get((lane.id, False), 0)
         height = (
             2 * LANE_PADDING
             + layout.NODE_HEIGHT
-            + deepest.get(lane.id, 0) * ROW
+            + head
+            + deepest.get(lane.id, 0) * row
             + FOOT
         )
-        bands[lane.id] = Band(top, height)
+        bands[lane.id] = Band(top, height, head, row)
         top += height
     return bands
 
 
 def _line(band: Band, row: int) -> float:
-    return band.top + LANE_PADDING + layout.NODE_HEIGHT / 2 + row * ROW
+    first = band.top + band.head + LANE_PADDING + layout.NODE_HEIGHT / 2
+    return first + row * band.row
 
 
 def _in_cell(step: Node, x: float, line: float) -> Box:
