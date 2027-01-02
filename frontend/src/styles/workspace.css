@@ -359,7 +359,12 @@
   max-width: 340px;
 }
 
+/* Always two lines tall, so every phase lines up whatever its name's length. */
 .ws-column h3 {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: calc(2lh + 20px);
   margin: 0;
   padding: 10px 20px 10px 14px;
   background: var(--rw-canvas-activity);
@@ -373,6 +378,14 @@
   color: var(--rw-color-text-inverse);
   font-size: var(--rw-text-base);
   font-weight: var(--rw-weight-semibold);
+}
+
+.ws-column h3 span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .ws-card {

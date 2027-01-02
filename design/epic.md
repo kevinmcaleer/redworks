@@ -408,6 +408,10 @@ between two phases there, or at the far end of the last, brings out a "+" that
 puts a phase in that place, with one blank step because the map only draws
 phases that have steps. Enter goes from the name to that step.
 
+On the discovery map every phase heading is two lines tall, so the steps below
+line up. A longer name is cut short with an ellipsis, and pointing at it shows
+the whole name.
+
 ### Dragging
 
 A card on the discovery map can be dragged within its phase, to another, or in
