@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 /**
- * The blueprint list's edges.
+ * The process list's edges.
  *
- * Home.test.tsx covers the ordinary paths. This file takes archiving, the
+ * ProcessList.test.tsx covers the ordinary paths. This file takes archiving, the
  * "not visible to viewers" warning, and the failure branches — a rename or
  * delete that is refused must say so rather than appearing to have worked.
  */
@@ -10,21 +10,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const navigate = vi.fn();
-vi.mock('react-router-dom', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('react-router-dom')>()),
-  useNavigate: () => navigate,
-}));
+import { acme } from '../../test/landscapes';
+import { buildTree } from '../../utils/landscape';
 
 const list = vi.fn();
-const create = vi.fn();
 const update = vi.fn();
 const remove = vi.fn();
 const overview = vi.fn();
-vi.mock('../services/api', () => ({
+vi.mock('../../services/api', () => ({
   mapsApi: {
     list: (...a: unknown[]) => list(...a),
-    create: (...a: unknown[]) => create(...a),
     update: (...a: unknown[]) => update(...a),
     delete: (...a: unknown[]) => remove(...a),
     getCallers: () => Promise.resolve([]),
@@ -36,8 +31,8 @@ vi.mock('../services/api', () => ({
   },
 }));
 
-const { default: Home } = await import('./Home');
-const { WithAuth, makeUser } = await import('../test/authHarness');
+const { default: ProcessList } = await import('./ProcessList');
+const { WithAuth, makeUser } = await import('../../test/authHarness');
 
 function map(over: Record<string, unknown> = {}) {
   return {
@@ -57,11 +52,16 @@ function map(over: Record<string, unknown> = {}) {
   };
 }
 
-function renderHome() {
+function renderList() {
   return render(
     <MemoryRouter>
       <WithAuth state={{ user: makeUser({ role: 'editor' }) }}>
-        <Home />
+        <ProcessList
+          areaId=""
+          name="Acme Co"
+          tree={buildTree(acme())}
+          onChanged={() => undefined}
+        />
       </WithAuth>
     </MemoryRouter>
   );
@@ -71,7 +71,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   overview.mockResolvedValue([]);
   list.mockResolvedValue([map()]);
-  create.mockResolvedValue(map({ id: 'm2' }));
   update.mockResolvedValue(map());
   remove.mockResolvedValue(undefined);
 });
@@ -82,7 +81,7 @@ describe('what a card says', () => {
   it('warns when nothing has been published for viewers to see', async () => {
     list.mockResolvedValue([map({ published_snapshot_id: null })]);
 
-    renderHome();
+    renderList();
 
     expect(await screen.findByText('not visible to viewers')).toBeTruthy();
   });
@@ -92,7 +91,7 @@ describe('what a card says', () => {
       map({ published_snapshot_id: null, status: 'archived' }),
     ]);
 
-    renderHome();
+    renderList();
 
     await screen.findByText('Customer Onboarding');
     expect(screen.queryByText('not visible to viewers')).toBeNull();
@@ -101,7 +100,7 @@ describe('what a card says', () => {
   it('badges an archived blueprint in its own colour', async () => {
     list.mockResolvedValue([map({ status: 'archived' })]);
 
-    renderHome();
+    renderList();
 
     expect(await screen.findByText('archived')).toBeTruthy();
   });
@@ -109,7 +108,7 @@ describe('what a card says', () => {
   it('shows a description when there is one', async () => {
     list.mockResolvedValue([map({ description: 'How a customer joins' })]);
 
-    renderHome();
+    renderList();
 
     expect(await screen.findByText('How a customer joins')).toBeTruthy();
   });
@@ -117,7 +116,7 @@ describe('what a card says', () => {
   it('falls back to a dash when the timestamp cannot be read', async () => {
     list.mockResolvedValue([map({ updated_at: 'not a date' })]);
 
-    renderHome();
+    renderList();
 
     expect(await screen.findByText(/Updated —/)).toBeTruthy();
   });
@@ -125,7 +124,7 @@ describe('what a card says', () => {
 
 describe('archiving', () => {
   it('archives a draft, then reloads the list', async () => {
-    renderHome();
+    renderList();
     await screen.findByText('Customer Onboarding');
     list.mockClear();
 
@@ -137,7 +136,7 @@ describe('archiving', () => {
 
   it('offers to unarchive one that is already archived', async () => {
     list.mockResolvedValue([map({ status: 'archived' })]);
-    renderHome();
+    renderList();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Unarchive' }));
 
@@ -146,7 +145,7 @@ describe('archiving', () => {
 
   it('reports a refusal', async () => {
     update.mockRejectedValue(new Error('Not yours'));
-    renderHome();
+    renderList();
     await screen.findByText('Customer Onboarding');
 
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
@@ -156,7 +155,7 @@ describe('archiving', () => {
 
   it('falls back to a general message when the refusal is not an Error', async () => {
     update.mockRejectedValue('nope');
-    renderHome();
+    renderList();
     await screen.findByText('Customer Onboarding');
 
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
@@ -169,25 +168,14 @@ describe('failures that are not Errors', () => {
   it('still explains a list that would not load', async () => {
     list.mockRejectedValue('nope');
 
-    renderHome();
+    renderList();
 
     expect(await screen.findByText('Could not load your processes')).toBeTruthy();
   });
 
-  it('still explains a creation that failed', async () => {
-    create.mockRejectedValue('nope');
-    renderHome();
-    await screen.findByText('Customer Onboarding');
-
-    fireEvent.click(screen.getByRole('button', { name: 'New process' }));
-
-    expect(await screen.findByText('Could not create the process')).toBeTruthy();
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
   it('still explains a rename that failed', async () => {
     update.mockRejectedValue('nope');
-    renderHome();
+    renderList();
     await screen.findByText('Customer Onboarding');
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
@@ -199,7 +187,7 @@ describe('failures that are not Errors', () => {
 
   it('still explains a deletion that failed', async () => {
     remove.mockRejectedValue('nope');
-    renderHome();
+    renderList();
     await screen.findByText('Customer Onboarding');
 
     fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
@@ -212,7 +200,7 @@ describe('failures that are not Errors', () => {
 
 describe('empty submissions', () => {
   it('will not rename a blueprint to nothing', async () => {
-    renderHome();
+    renderList();
     await screen.findByText('Customer Onboarding');
 
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));

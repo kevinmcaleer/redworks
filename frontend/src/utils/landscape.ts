@@ -1,4 +1,9 @@
-import type { Landscape, LandscapeProcess, ProcessLink } from '../services/api';
+import type {
+  Landscape,
+  LandscapeProcess,
+  ProcessLink,
+  ProcessMap,
+} from '../services/api';
 
 /**
  * The organisation as levels: areas that hold more maps, processes that hold
@@ -97,6 +102,12 @@ export function documentsPath(place: Pick<Place, 'id' | 'kind'>): string {
   return place.kind === 'top' ? '/documents' : `${placePath(place)}/documents`;
 }
 
+/** Where the processes of a place are, as a table. A process opens as itself. */
+export function listPath(place: Pick<Place, 'id' | 'kind'>): string {
+  if (place.kind === 'process') return placePath(place);
+  return place.kind === 'top' ? '/list' : `${placePath(place)}/list`;
+}
+
 /** Where a place is, in words: "Acme Co / Finance". */
 export function whereIs(tree: Tree, id: string): string {
   return pathTo(tree, id)
@@ -110,6 +121,24 @@ export function within(tree: Tree, id: string): string[] {
   const place = tree.get(id);
   if (!place) return [];
   return [id, ...place.children.flatMap((child) => within(tree, child))];
+}
+
+/**
+ * Whether a process is somewhere under an area.
+ *
+ * Future states and archived processes have no place in the tree, so they count
+ * as being where their current process, their parent or their own area is.
+ */
+export function isInside(
+  tree: Tree,
+  areaId: string,
+  map: Pick<ProcessMap, 'id' | 'current_state_id' | 'parent_map_id' | 'space_id'>,
+): boolean {
+  if (areaId === TOP) return true;
+  const place = [map.id, map.current_state_id, map.parent_map_id, map.space_id].find(
+    (id) => id && tree.has(id),
+  );
+  return !!place && pathTo(tree, place).some((above) => above.id === areaId);
 }
 
 /** Every place in reading order, with how deep it is. */

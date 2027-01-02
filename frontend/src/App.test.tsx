@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, waitFor } from '@testing-library/react';
 
 // The pages have their own tests; here only the routing table matters.
-vi.mock('./pages/Home', () => ({ default: () => <div>Home page</div> }));
-vi.mock('./pages/Landscape', () => ({ default: () => <div>Landscape page</div> }));
+vi.mock('./pages/Landscape', () => ({
+  default: ({ view }: { view?: string }) => <div>Landscape {view ?? 'page'}</div>,
+}));
 vi.mock('./pages/Blueprint', () => ({ default: () => <div>Blueprint</div> }));
 vi.mock('./pages/Login', () => ({ default: () => <div>Login page</div> }));
 vi.mock('./pages/Register', () => ({ default: () => <div>Register page</div> }));
@@ -71,10 +72,10 @@ describe('App routing when signed in', () => {
     expect(await screen.findByText('Landscape page')).toBeTruthy();
   });
 
-  it('keeps the flat list of processes', async () => {
-    renderAt('/list');
+  it.each(['/list', '/areas/a1/list'])('renders the list of processes at %s', async (path) => {
+    renderAt(path);
 
-    expect(await screen.findByText('Home page')).toBeTruthy();
+    expect(await screen.findByText('Landscape list')).toBeTruthy();
   });
 
   it('opens a blueprint for a map id', async () => {

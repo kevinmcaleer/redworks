@@ -317,7 +317,14 @@ area from it: a block per child, and an arrow wherever a process inside one
 child hands over to a process inside another. A hand-over that leaves the area
 shows as a chip on the block ("From Purchasing"). Blocks nothing is linked to
 sit in rows underneath. Nobody maintains a separate overview drawing. `/` is the
-top, `/areas/{id}` one area, and the flat table of processes is at `/list`.
+top and `/areas/{id}` one area.
+
+**One place, three views.** Map, Documents and List share one page
+(`pages/Landscape.tsx`): the same header, switch and outline, and switching keeps
+the area. Documents are at `/documents` and `/areas/{id}/documents`, the table of
+processes at `/list` and `/areas/{id}/list`. An area's list includes the areas
+inside it. Future states and archived processes are not on the map, so the list
+puts them with their current process, their parent or their own area.
 
 **Areas are in any order.** They go by name until somebody orders them: drag a
 block on the map, or use "Move earlier" and "Move later" in its menu, which also
