@@ -4,6 +4,7 @@ import type {
   DocumentAction,
   StepDocument,
 } from '../services/api';
+import type { CaptureStep } from './capture';
 import { findEntry } from './catalogue';
 import { allActivities, type Outline } from './outline';
 import { kindOf } from './stepKinds';
@@ -37,8 +38,36 @@ export function actionName(action: DocumentAction): string {
   return verb[0].toUpperCase() + verb.slice(1);
 }
 
+/** What a document is once a step has done this, unless the step says so itself. */
+const STATES: Record<DocumentAction, string | null> = {
+  create: 'Created',
+  update: 'Updated',
+  review: 'In review',
+  approve: 'Approved',
+  use: null,
+  archive: 'Archived',
+  destroy: 'Destroyed',
+};
+
+export function stateOf({ action, status }: StepDocument): string | null {
+  return status?.trim() || STATES[action];
+}
+
+/** Whether a step reads a document, rather than making or changing it. */
+export const isRead = (action: DocumentAction): boolean =>
+  action === 'use' || action === 'review';
+
 const sameName = (one: string, other: string) =>
   one.trim().toLowerCase() === other.trim().toLowerCase();
+
+/** How many different documents the steps drawn on the process map touch. */
+export function documentsOnMap(entries: CaptureStep[]): number {
+  const names = entries
+    .filter(({ depth }) => depth === 0)
+    .flatMap(({ step }) => step.documents ?? [])
+    .map(({ name }) => name.trim().toLowerCase());
+  return new Set(names).size;
+}
 
 /** Whether any step, here or in another process, already has this document. */
 export function isTouched(

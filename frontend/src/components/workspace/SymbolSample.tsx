@@ -1,8 +1,9 @@
 import type { SampleKind } from '../../utils/symbolKey';
 import type { StepKind } from '../../utils/stepKinds';
+import { PageShape } from './MapDocument';
 import StepSymbol, { type Mark } from './StepSymbol';
 
-const SHAPE: Record<SampleKind, 'box' | 'circle' | 'diamond' | 'bar' | 'line'> = {
+const SHAPE: Record<SampleKind, 'box' | 'circle' | 'diamond' | 'bar' | 'line' | 'page'> = {
   start: 'circle',
   end: 'circle',
   timer: 'circle',
@@ -13,6 +14,7 @@ const SHAPE: Record<SampleKind, 'box' | 'circle' | 'diamond' | 'bar' | 'line'> =
   either: 'diamond',
   party: 'bar',
   message: 'line',
+  document: 'page',
   task: 'box',
   user: 'box',
   service: 'box',
@@ -56,6 +58,7 @@ function SymbolSample({ kind }: { kind: SampleKind }) {
         </span>
       )}
       {shape === 'bar' && <span className="ws-sample-bar" />}
+      {shape === 'page' && <PageShape />}
       {shape === 'line' && (
         <svg width="36" height="12">
           <path className="ws-message" d="M8 6H26" />

@@ -25,7 +25,8 @@ export type SampleKind =
   | 'each'
   | 'below'
   | 'party'
-  | 'message';
+  | 'message'
+  | 'document';
 
 export interface KeyEntry {
   sample: SampleKind;
@@ -72,13 +73,20 @@ const MEANINGS: readonly KeyEntry[] = [
     name: 'Dashed arrow',
     means: 'A message, not the order of work',
   },
+  {
+    sample: 'document',
+    name: 'Page',
+    means:
+      'A document, with its status in brackets. A dotted arrow goes in if the step reads it, and out if the step makes or changes it',
+  },
 ];
 
 /** Only the symbols that are on this map, so the key stays short. */
 export function symbolsOn(
   entries: CaptureStep[],
   { start_kind: startKind, start_party: startParty }: Partial<Procedure>,
-  linked: boolean
+  linked: boolean,
+  documentsShown = false
 ): KeyEntry[] {
   const onMap = entries.filter(({ depth }) => depth === 0);
   const { shapes } = bpmnFlow(onMap, new Map(onMap.map(({ id }) => [id, id])));
@@ -115,6 +123,7 @@ export function symbolsOn(
     below: has(({ step }) => Boolean(step.linked_map_id)),
     party: outside,
     message: outside,
+    document: documentsShown && has(({ step }) => Boolean(step.documents?.length)),
   };
   return MEANINGS.filter(({ sample }) => shown[sample]);
 }

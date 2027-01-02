@@ -42,6 +42,12 @@ At most one per node; only populated attributes are written.
 | `data` | The step's process map settings as JSON. Steps it names are NCNames |
 | `implied` | `true` on a shape worked out from the steps around it. An import leaves it out |
 
+### `rw:document` (on a step's `extensionElements`)
+
+One for each thing the step does to a document: `name`, `action` (`create`,
+`update`, `review`, `approve`, `use`, `archive` or `destroy`) and, when the step
+records one, `status`.
+
 ### `rw:flow` (on the process's `extensionElements`)
 
 One per stored line that the file draws another way, because a shape the steps
@@ -154,9 +160,12 @@ One per stored property value row.
 | repeated step | `standardLoopCharacteristics` or `multiInstanceLoopCharacteristics` |
 | exception path from a step | `boundaryEvent` + error, timer or message definition; `cancelActivity="false"` when the step carries on |
 | exception path from a wait | `eventBasedGateway` before it, leading to the wait or to another catch event |
+| a document | `dataObject`, once in the process |
+| what a step does to a document (`rw:document`) | `dataObjectReference` with a `dataState`, and a `dataInputAssociation` or `dataOutputAssociation`; a one-way `association` where the step is a gateway or an event, which take no data |
 
-The last seven are worked out from the steps by `services/bpmn_flow.py`, and
-marked `implied`.
+Everything from the optional step to the exception paths is worked out from the
+steps by `services/bpmn_flow.py`, and documents are written by
+`services/bpmn_documents.py`. Both are marked `implied`.
 
 ## Where things are drawn
 

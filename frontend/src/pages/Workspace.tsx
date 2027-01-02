@@ -33,7 +33,7 @@ import {
 import { handoversOf, whereIs, type Handover, type Tree } from '../utils/landscape';
 import { compareStates } from '../utils/compareStates';
 import type { NewStep } from '../utils/newStep';
-import { isTouched, toggleDocument } from '../utils/stepDocuments';
+import { documentsOnMap, isTouched, toggleDocument } from '../utils/stepDocuments';
 import { savesSettled } from '../utils/pendingSaves';
 import {
   dropActivity,
@@ -221,6 +221,7 @@ function Workspace({
   const [picking, setPicking] = useState<Picking | null>(null);
   const [highlight, setHighlight] = useState(initialHighlight);
   const [showSystems, setShowSystems] = useState(true);
+  const [showDocuments, setShowDocuments] = useState(false);
   const [capturing, setCapturing] = useState(!readOnly);
   const [pasting, setPasting] = useState(false);
   const [fitting, setFitting] = useState(false);
@@ -689,6 +690,9 @@ function Workspace({
           symbols={
             view === 'map' && !isEmpty
               ? {
+                  documentCount: documentsOnMap(steps),
+                  documentsShown: showDocuments,
+                  onToggleDocuments: () => setShowDocuments(!showDocuments),
                   systemsShown: showSystems,
                   onToggleSystems: () => setShowSystems(!showSystems),
                   keyOpen: panel === 'key',
@@ -806,6 +810,7 @@ function Workspace({
                 onOpenLink={openLink}
                 onOpenEnd={openEnd}
                 showSystems={showSystems}
+                showDocuments={showDocuments}
               />
               <LinkShapes side="out" handovers={[]} inherited={above?.outgoing} asNotes {...linkList} />
             </div>
@@ -842,7 +847,7 @@ function Workspace({
       )}
       {panel === 'key' && (
         <SymbolKey
-          symbols={symbolsOn(steps, procedure, isLinked)}
+          symbols={symbolsOn(steps, procedure, isLinked, showDocuments)}
           onClose={() => setPanel(null)}
         />
       )}

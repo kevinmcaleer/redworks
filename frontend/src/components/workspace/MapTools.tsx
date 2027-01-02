@@ -21,6 +21,10 @@ interface MapToolsProps {
 }
 
 export interface SymbolTools {
+  /** How many documents the steps touch. */
+  documentCount: number;
+  documentsShown: boolean;
+  onToggleDocuments: () => void;
   systemsShown: boolean;
   onToggleSystems: () => void;
   keyOpen: boolean;
@@ -56,6 +60,16 @@ function MapTools({
           onClick={symbols.onToggleSystems}
         >
           Show systems
+        </button>
+      )}
+      {symbols && symbols.documentCount > 0 && (
+        <button
+          type="button"
+          className="ws-chip me-2"
+          aria-pressed={symbols.documentsShown}
+          onClick={symbols.onToggleDocuments}
+        >
+          Documents <span className="text-muted">{symbols.documentCount}</span>
         </button>
       )}
       {systems.length > 0 && <span className="text-muted small">Highlight</span>}

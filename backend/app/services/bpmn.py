@@ -19,6 +19,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,13 +41,22 @@ from app.schemas.canvas import (
     CanvasSave,
     CanvasSwimlane,
 )
-from app.services import bpmn_boxes, bpmn_diagram, bpmn_flow, bpmn_grid
+from app.schemas.document import StepDocument
+from app.services import (
+    bpmn_boxes,
+    bpmn_diagram,
+    bpmn_documents,
+    bpmn_flow,
+    bpmn_grid,
+    step_documents,
+)
 from app.services import canvas as canvas_service
 from app.services import generation, paths
 from app.services.bpmn_boxes import element_id as _ncname
 from app.services.layout import NODE_HEIGHT, NODE_WIDTH
 from app.services import snapshots as snapshots_service
 from app.services.bpmn_diagram import Handover
+from app.services.bpmn_documents import DocumentPage
 
 BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 BPMNDI = "http://www.omg.org/spec/BPMN/20100524/DI"
@@ -166,15 +176,22 @@ async def export_bpmn(
         _first(nodes, node_kinds.is_start),
         _first(nodes, node_kinds.is_end),
     )
+    documents = await step_documents.read(db, [node.id for node in nodes])
     arranged = bpmn_grid.is_arranged(nodes, edges, lanes)
     placing = (
         bpmn_grid.as_stored(nodes, milestones, lanes)
         if arranged
-        else bpmn_grid.in_columns(nodes, lanes, ordered, found)
+        else bpmn_grid.in_columns(
+            nodes,
+            lanes,
+            ordered,
+            found,
+            {ref: bpmn_documents.room_for(said) for ref, said in documents.items()},
+        )
     )
     flow = bpmn_flow.expand(edges, ordered, found, placing)
     diagram = bpmn_diagram.arrange(
-        process_map, nodes, lanes, flow, placing, handovers
+        process_map, nodes, lanes, flow, placing, handovers, documents
     )
     _export_collaboration(definitions, process_map, diagram)
 
@@ -226,6 +243,7 @@ async def export_bpmn(
     writer = _NodeWriter(process, keys, diagram, flow, placing if not arranged else None)
     for node in _outermost_first(nodes):
         writer.write(node, values_by_node.get(node.id, []))
+    _export_documents(process, diagram)
     for shape in flow.shapes:
         _export_shape(process, shape, flow)
     for line in flow.lines:
@@ -319,10 +337,87 @@ def _export_shape(process, shape: bpmn_flow.Shape, flow: bpmn_flow.Flow) -> None
         attrs["attachedToRef"] = _ncname(shape.attached_to.id)
         attrs["cancelActivity"] = str(shape.interrupting).lower()
     element = ET.SubElement(process, _q(BPMN, shape.tag), attrs)
-    extension = ET.SubElement(element, _q(BPMN, "extensionElements"))
-    ET.SubElement(extension, _q(RW, "display"), {"implied": "true"})
+    _mark_as_implied(element)
     _add_ends(element, flow)
     _define_event(element, shape.definition)
+
+
+def _export_documents(process, diagram: bpmn_diagram.Diagram) -> None:
+    """Each document once. Its pages are drawn with the steps that touch it."""
+    known = {
+        bpmn_documents.object_id(page.said): page.said.name
+        for pages in diagram.documents.values()
+        for page in pages
+    }
+    for ref, name in known.items():
+        element = ET.SubElement(
+            process, _q(BPMN, "dataObject"), {"id": ref, "name": name}
+        )
+        _mark_as_implied(element)
+
+
+def _mark_as_implied(element) -> None:
+    """An import leaves this out: the steps already say as much."""
+    extension = ET.SubElement(element, _q(BPMN, "extensionElements"))
+    ET.SubElement(extension, _q(RW, "display"), {"implied": "true"})
+
+
+def _export_page(process, step, page: DocumentPage) -> None:
+    """One document as a step finds or leaves it, and the arrow between them."""
+    element = ET.SubElement(
+        process,
+        _q(BPMN, "dataObjectReference"),
+        {
+            "id": page.id,
+            "name": page.said.name,
+            "dataObjectRef": bpmn_documents.object_id(page.said),
+        },
+    )
+    _mark_as_implied(element)
+    if page.state:
+        ET.SubElement(
+            element,
+            _q(BPMN, "dataState"),
+            {"id": f"{page.id}_state", "name": page.state},
+        )
+    if _takes_data(step):
+        return
+    ends = (page.id, step.get("id"))
+    source, target = ends if page.is_read else ends[::-1]
+    ET.SubElement(
+        process,
+        _q(BPMN, "association"),
+        {
+            "id": page.line_id,
+            "sourceRef": source,
+            "targetRef": target,
+            "associationDirection": "One",
+        },
+    )
+
+
+def _takes_data(step) -> bool:
+    """BPMN's own arrows for data join activities, not diamonds or circles."""
+    return step.tag.lower().endswith(("task", "subprocess", "callactivity"))
+
+
+def _export_data_arrows(step, pages: list[DocumentPage]) -> None:
+    if not pages or not _takes_data(step):
+        return
+    reads = [page for page in pages if page.is_read]
+    # BPMN wants an arrow in to end at something the step holds.
+    inside = f"{step.get('id')}_reads"
+    if reads:
+        ET.SubElement(
+            step, _q(BPMN, "property"), {"id": inside, "name": "Documents"}
+        )
+    for page in reads + [page for page in pages if not page.is_read]:
+        tag = "dataInputAssociation" if page.is_read else "dataOutputAssociation"
+        arrow = ET.SubElement(step, _q(BPMN, tag), {"id": page.line_id})
+        if page.is_read:
+            ET.SubElement(arrow, _q(BPMN, "sourceRef")).text = page.id
+        target = inside if page.is_read else page.id
+        ET.SubElement(arrow, _q(BPMN, "targetRef")).text = target
 
 
 def _export_line(process, line: bpmn_flow.Line) -> None:
@@ -413,8 +508,19 @@ class _NodeWriter:
             element = _export_step(process, node, attrs, holds_steps)
         self.written[ref] = element
 
-        _describe(element, node, values, self.keys, self._display(node, holds_steps))
+        pages = self.diagram.documents.get(node.id, [])
+        _describe(
+            element,
+            node,
+            values,
+            self.keys,
+            self._display(node, holds_steps),
+            [page.said for page in pages],
+        )
         _add_ends(element, self.flow)
+        _export_data_arrows(element, pages)
+        for page in pages:
+            _export_page(process, element, page)
         if node.kind == node_kinds.ACTIVITY:
             _mark_as_repeated(element, node)
         _define_event(element, definition)
@@ -491,7 +597,12 @@ def _display_attrs(node: Node) -> dict[str, str]:
 
 
 def _describe(
-    element, node: Node, values: list, keys: dict, display: dict[str, str]
+    element,
+    node: Node,
+    values: list,
+    keys: dict,
+    display: dict[str, str],
+    documents: list[StepDocument],
 ) -> None:
     if node.documentation:
         doc = ET.SubElement(element, _q(BPMN, "documentation"))
@@ -515,6 +626,16 @@ def _describe(
             extension,
             _q(RW, "property"),
             {"key": key, "value": str(stored), "position": str(value.position)},
+        )
+    for said in documents:
+        ET.SubElement(
+            extension,
+            _q(RW, "document"),
+            {
+                "name": said.name,
+                "action": said.action,
+                **({"status": said.status} if said.status else {}),
+            },
         )
     if len(extension) == 0:
         element.remove(extension)
@@ -559,8 +680,11 @@ def _export_event(process, node: Node, attrs: dict):
 def _export_di(definitions, diagram: bpmn_diagram.Diagram) -> None:
     """Diagram Interchange: where everything is drawn."""
     plane = _add_plane(definitions, "diagram", diagram.collaboration_id)
+    names = {
+        page.id: page.name_box for pages in diagram.documents.values() for page in pages
+    }
     for ref, box in diagram.boxes.items():
-        shape = _draw_shape(plane, ref, box)
+        shape = _draw_shape(plane, ref, box, names.get(ref))
         if ref in diagram.horizontal:
             shape.set("isHorizontal", "true")
         if ref in diagram.diamonds:
@@ -572,7 +696,7 @@ def _export_di(definitions, diagram: bpmn_diagram.Diagram) -> None:
     for parent, page in diagram.pages.items():
         plane = _add_plane(definitions, f"{parent}_page", parent)
         for ref, box in page.boxes.items():
-            _draw_shape(plane, ref, box)
+            _draw_shape(plane, ref, box, names.get(ref))
         for ref, points in page.routes.items():
             _draw_line(plane, ref, points)
 
@@ -586,18 +710,24 @@ def _add_plane(definitions, diagram_id: str, shows: str):
     )
 
 
-def _draw_shape(plane, ref: str, box: bpmn_boxes.Box):
+def _draw_shape(
+    plane, ref: str, box: bpmn_boxes.Box, name_box: bpmn_boxes.Box | None = None
+):
     shape = ET.SubElement(
         plane, _q(BPMNDI, "BPMNShape"), {"id": f"{ref}_shape", "bpmnElement": ref}
     )
-    ET.SubElement(
-        shape,
-        _q(DC, "Bounds"),
-        {
-            key: str(getattr(box, key)) for key in ("x", "y", "width", "height")
-        },
-    )
+    _add_bounds(shape, box)
+    if name_box is not None:
+        _add_bounds(ET.SubElement(shape, _q(BPMNDI, "BPMNLabel")), name_box)
     return shape
+
+
+def _add_bounds(element, box: bpmn_boxes.Box) -> None:
+    ET.SubElement(
+        element,
+        _q(DC, "Bounds"),
+        {key: str(getattr(box, key)) for key in ("x", "y", "width", "height")},
+    )
 
 
 def _draw_line(plane, ref: str, points: list[tuple[float, float]]) -> None:
@@ -697,6 +827,7 @@ async def import_bpmn(
 
     payload_nodes: list[CanvasNode] = []
     properties_of: dict[str, list[tuple[str, str, int]]] = {}
+    documents_of: dict[str, list[StepDocument]] = {}
     annotations: list[tuple[str, str, ET.Element]] = []
     associations: list[ET.Element] = []
     #: Shapes the export added around steps that already say as much.
@@ -781,6 +912,7 @@ async def import_bpmn(
         payload_nodes.append(node)
 
         if extension is not None:
+            documents_of[ref] = _documents_told(extension)
             for prop in extension.findall(_q(RW, "property")):
                 properties_of.setdefault(ref, []).append(
                     (
@@ -868,6 +1000,11 @@ async def import_bpmn(
     )
     result = await canvas_service.save_canvas(db, process_map.id, save)
 
+    for ref, said in documents_of.items():
+        if said and ref in result.node_ids:
+            await step_documents.write(
+                db, organization_id, result.node_ids[ref], said
+            )
     await _point_steps_at_each_other(db, result.node_ids)
     await _apply_imported_properties(
         db, process_map, result, properties_of, report
@@ -880,6 +1017,23 @@ def _display_of(element: ET.Element) -> dict[str, str]:
     """What Redworks wrote about an element, if Redworks wrote it."""
     found = element.find(f"{_q(BPMN, 'extensionElements')}/{_q(RW, 'display')}")
     return dict(found.attrib) if found is not None else {}
+
+
+def _documents_told(extension: ET.Element) -> list[StepDocument]:
+    """What a step does to documents, leaving out what no longer makes sense."""
+    found = []
+    for told in extension.findall(_q(RW, "document")):
+        try:
+            found.append(
+                StepDocument(
+                    name=told.get("name", ""),
+                    action=told.get("action", ""),
+                    status=told.get("status"),
+                )
+            )
+        except ValidationError:
+            continue
+    return found
 
 
 def _line_told(flow: ET.Element) -> dict[str, str]:
@@ -904,6 +1058,10 @@ _HOLDS_STEPS = ("subProcess", "transaction", "adHocSubProcess")
 _ABOUT_A_STEP = (
     "incoming",
     "outgoing",
+    "ioSpecification",
+    "property",
+    "dataInputAssociation",
+    "dataOutputAssociation",
     "standardLoopCharacteristics",
     "multiInstanceLoopCharacteristics",
     "completionCondition",

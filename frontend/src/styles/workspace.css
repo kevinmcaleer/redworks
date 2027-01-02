@@ -702,6 +702,67 @@ button.ws-lane-name:hover {
   stroke-width: 1.4;
 }
 
+/* Between a step and its documents: dotted, with an open head. */
+.ws-association,
+.ws-association-head {
+  fill: none;
+  stroke: var(--rw-color-text);
+  stroke-width: 1.2;
+}
+
+.ws-association {
+  stroke-dasharray: 1.5 3.5;
+  stroke-linecap: round;
+}
+
+.ws-map-document .ws-page {
+  position: static;
+}
+
+.ws-page {
+  flex: none;
+  fill: var(--rw-color-surface);
+  stroke: var(--rw-color-text);
+  stroke-width: 1.6;
+}
+
+.ws-map-document {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rw-space-1);
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: var(--rw-text-xs);
+  line-height: 13px;
+  text-align: left;
+}
+
+.ws-map-document:hover .ws-page {
+  fill: var(--rw-color-selected);
+}
+
+.ws-map-document-words {
+  min-width: 0;
+}
+
+.ws-map-document-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ws-map-document-state {
+  display: block;
+  overflow: hidden;
+  color: var(--rw-color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Everybody the process deals with outside it. */
 .ws-party {
   position: absolute;
@@ -826,6 +887,11 @@ button.ws-party:hover,
   line-height: 1.15;
   text-align: center;
   pointer-events: none;
+}
+
+/* A route past the step may go straight down through the question. */
+.ws-shape-name.is-question {
+  background: var(--rw-canvas-scrim);
 }
 
 .ws-shape-name.is-above {
