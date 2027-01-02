@@ -119,4 +119,6 @@ async def update_entry(
         await catalogue_service.update_entry(db, term, changes)
     except catalogue_service.NameTaken as taken:
         raise HTTPException(status.HTTP_409_CONFLICT, str(taken)) from taken
-    return await _read_one(db, membership, kind, term)
+    changed = await _read_one(db, membership, kind, term)
+    await db.commit()  # before the answer, so that reading again finds it
+    return changed

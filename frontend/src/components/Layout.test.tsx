@@ -49,11 +49,11 @@ function renderLayout(state: Partial<AuthState> = {}) {
 }
 
 describe('Layout', () => {
-  it('leads with processes, and systems and roles', () => {
+  it('leads with processes, and the lists of systems, roles and documents', () => {
     renderLayout();
 
     expect(screen.getByRole('link', { name: 'Processes' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Systems and roles' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Systems, roles and documents' })).toBeTruthy();
   });
 
   it('keeps the other pages in the account menu', () => {

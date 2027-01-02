@@ -6,9 +6,11 @@ import { useAuth } from '../hooks/useAuth';
 import { useLandscape } from '../hooks/useLandscape';
 import DeleteProcess from '../components/blueprint/DeleteProcess';
 import { AreaMapView } from '../components/landscape/AreaMapView';
+import DocumentsView from '../components/documents/DocumentsView';
 import { AreaTree } from '../components/landscape/AreaTree';
 import {
   areasIn,
+  documentsPath,
   layoutArea,
   outlineOf,
   pathTo,
@@ -38,9 +40,9 @@ type Asking =
  * The top shows the areas of the whole organisation, an area shows what is
  * inside it, and a process opens as its own map. Nobody draws these: the
  * blocks are the children and the arrows are the hand-overs entered in the
- * processes below.
+ * processes below. The same place also shows as the documents inside it.
  */
-function Landscape() {
+function Landscape({ view = 'map' }: { view?: 'map' | 'documents' }) {
   const { areaId = TOP } = useParams();
   const navigate = useNavigate();
   const { can } = useAuth();
@@ -71,6 +73,7 @@ function Landscape() {
       </Alert>
     );
   }
+  const pathOf = view === 'documents' ? documentsPath : placePath;
   const here = tree.get(areaId);
   if (!here || here.kind === 'process' || !map) {
     return (
@@ -246,7 +249,7 @@ function Landscape() {
           <nav aria-label="Process hierarchy" className="process-trail">
             {path.slice(0, -1).map((place) => (
               <span key={place.id || 'top'}>
-                <Link to={placePath(place)}>{place.name}</Link>{' '}
+                <Link to={pathOf(place)}>{place.name}</Link>{' '}
                 <span aria-hidden="true">/</span>
               </span>
             ))}
@@ -256,10 +259,19 @@ function Landscape() {
         </div>
         <div className="ls-actions">
           <div className="ls-switch" role="group" aria-label="Show as">
-            <span aria-current="page">Map</span>
+            {view === 'map' ? (
+              <span aria-current="page">Map</span>
+            ) : (
+              <Link to={placePath(here)}>Map</Link>
+            )}
+            {view === 'documents' ? (
+              <span aria-current="page">Documents</span>
+            ) : (
+              <Link to={documentsPath(here)}>Documents</Link>
+            )}
             <Link to="/list">List</Link>
           </div>
-          {canAdd && (
+          {canAdd && view === 'map' && (
             <>
               <Button variant="outline-primary" onClick={() => ask({ kind: 'area' })}>
                 + Area
@@ -288,7 +300,16 @@ function Landscape() {
       )}
 
       <div className="ls-body">
-        <AreaTree tree={tree} current={areaId} />
+        <AreaTree tree={tree} current={areaId} pathOf={pathOf} />
+        {view === 'documents' ? (
+          <DocumentsView
+            key={areaId}
+            areaId={areaId}
+            name={here.name}
+            landscape={landscape}
+            tree={tree}
+          />
+        ) : (
         <div className="ls-scroll">
           {map.blocks.length === 0 ? (
             <div className="ls-empty">
@@ -306,6 +327,7 @@ function Landscape() {
             />
           )}
         </div>
+        )}
       </div>
 
       {deleting && (

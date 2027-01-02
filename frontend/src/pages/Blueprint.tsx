@@ -16,6 +16,7 @@ import MapEditor from './MapEditor';
 import DocumentationView from './DocumentationView';
 import DecisionShell from '../components/blueprint/DecisionShell';
 import DeleteProcess from '../components/blueprint/DeleteProcess';
+import DocumentsView from '../components/documents/DocumentsView';
 import DiagramGate from '../components/blueprint/DiagramGate';
 import MermaidSource from '../components/blueprint/MermaidSource';
 import MoreMenu, { type ShellPanel } from '../components/blueprint/MoreMenu';
@@ -34,7 +35,14 @@ import PlaybacksPanel from '../components/playbacks/PlaybacksPanel';
 import PlaybackAuthor from '../components/playbacks/PlaybackAuthor';
 import PlaybackRun from '../components/playbacks/PlaybackRun';
 
-const VIEWS: MapView[] = ['discovery', 'map', 'procedure', 'diagram', 'documentation'];
+const VIEWS: MapView[] = [
+  'discovery',
+  'map',
+  'procedure',
+  'documents',
+  'diagram',
+  'documentation',
+];
 
 function isView(value: string | undefined): value is MapView {
   return VIEWS.some((view) => view === value);
@@ -179,7 +187,12 @@ function Blueprint() {
   const active: MapView = isView(view) ? view : 'discovery';
   const isMapView =
     active === 'discovery' || active === 'map' || active === 'procedure';
-  const show = (next: MapView) => navigate(`/maps/${mapId}/${next}${location.search}`);
+  const show = (next: MapView) => {
+    // A link to a step opens it once, not every time a view is opened.
+    const query = new URLSearchParams(location.search);
+    query.delete('step');
+    navigate(`/maps/${mapId}/${next}${query.size ? `?${query}` : ''}`);
+  };
   const tabs = <ViewTabs active={active} onChange={show} />;
   /** One level up: where you land once this process is gone. */
   const levelAbove = () => {
@@ -232,6 +245,27 @@ function Blueprint() {
     if (active === 'documentation') {
       return <DocumentationView published={viewing} readOnly={viewing} />;
     }
+    if (active === 'documents') {
+      const { landscape, tree, error: levelsError } = levels;
+      if (!landscape || !tree) {
+        return levelsError && <Alert variant="danger">{levelsError}</Alert>;
+      }
+      return (
+        <DocumentsView
+          key={mapId}
+          mapId={mapId}
+          name={map.name}
+          landscape={landscape}
+          tree={tree}
+          published={viewing}
+          standIn={
+            map.current_state_id
+              ? { mapId, insteadOf: map.current_state_id }
+              : undefined
+          }
+        />
+      );
+    }
     if (active === 'diagram') {
       return viewing ? (
         <PublishedDiagram mapId={mapId} />
@@ -249,6 +283,7 @@ function Blueprint() {
         readOnly={viewing || !canEdit}
         organizationName={user?.organization_name ?? 'your list'}
         initialHighlight={searchParams.get('system')}
+        initialStep={searchParams.get('step')}
         tabs={tabs}
         statusSlot={statusSlot}
         onOpenLinked={(linked) =>

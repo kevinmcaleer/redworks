@@ -840,6 +840,53 @@ Table playbacks {
 // AUTHENTICATION (migration 003)
 // ============================================
 
+// What a step does to a document. Documents are glossary_values rows in the
+// category 'key_documents' (migration 023).
+Table node_documents {
+  id uuid [pk, default: `gen_random_uuid()`]
+  node_id uuid [ref: > nodes.id, not null, note: 'ON DELETE CASCADE']
+  document_id uuid [ref: > glossary_values.id, not null, note: 'ON DELETE CASCADE']
+  action varchar(20) [not null, note: 'create, update, review, approve, use, archive, destroy']
+  status varchar(100) [note: 'the state the step leaves it in, e.g. Draft']
+  position int [not null, default: 0]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    node_id
+    document_id
+    (node_id, document_id, action) [unique, name: 'uq_node_document_action']
+  }
+}
+
+// What is true of a document wherever it is used (migration 024). No row
+// means the defaults.
+Table document_settings {
+  document_id uuid [pk, ref: - glossary_values.id, note: 'ON DELETE CASCADE']
+  needs_approval boolean [not null, default: false]
+  ending varchar(30) [not null, default: 'undecided', note: 'undecided, archive_then_destroy, archive_and_keep, destroy']
+  keep_for varchar(100) [note: 'in their own words, e.g. 7 years']
+  template_url varchar(2000)
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+// A role's part in a document that no step says (migration 024).
+Table document_roles {
+  id uuid [pk, default: `gen_random_uuid()`]
+  document_id uuid [ref: > glossary_values.id, not null, note: 'ON DELETE CASCADE']
+  role_id uuid [ref: > glossary_values.id, not null, note: 'ON DELETE CASCADE']
+  part varchar(20) [not null, note: 'accountable, consulted, informed']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    role_id
+    (document_id, role_id) [unique, name: 'uq_document_role']
+    document_id [unique, name: 'uq_document_accountable', note: "WHERE part = 'accountable'"]
+  }
+}
+
 Table process_links {
   id uuid [pk, default: `gen_random_uuid()`]
   organization_id uuid [ref: > organizations.id, not null, note: 'ON DELETE CASCADE']

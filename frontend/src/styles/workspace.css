@@ -35,6 +35,18 @@
   align-self: flex-end;
 }
 
+/* The tabs scroll when there is no room, which would clip an overhang. */
+.ws-bar .nav-link {
+  margin-bottom: 0;
+  padding-inline: var(--rw-space-3);
+  white-space: nowrap;
+}
+
+.ws-bar .nav-tabs {
+  min-width: 0;
+  overflow: auto hidden;
+}
+
 .ws-bar-hint {
   flex: 1;
   min-width: 0;
