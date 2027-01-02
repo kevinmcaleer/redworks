@@ -179,6 +179,7 @@ describe('the blueprint shell', () => {
       'Discovery map',
       'Process map',
       'Procedure',
+      'Documents',
     ]);
 
     choose('More', 'Documentation');

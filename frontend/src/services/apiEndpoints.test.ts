@@ -12,6 +12,7 @@ import {
   commentsApi,
   decisionsApi,
   documentationApi,
+  documentsApi,
   exportsApi,
   followsApi,
   glossaryApi,
@@ -927,5 +928,24 @@ describe('roleAllows', () => {
     expect(Object.keys(ROLE_DESCRIPTIONS).sort()).toEqual(
       ['contributor', 'editor', 'viewer']
     );
+  });
+});
+
+describe('documentsApi', () => {
+  it('asks for every document, or as one version of a process sees them', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}));
+    await documentsApi.get();
+    expect(lastPath()).toBe('/documents');
+
+    await documentsApi.get({ mapId: 'm1', published: true });
+    expect(lastPath()).toBe('/documents?map_id=m1&published=true');
+  });
+
+  it('sends only what changed', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}));
+    await documentsApi.update('d1', { needs_approval: true });
+    expect(lastPath()).toBe('/documents/d1');
+    expect(lastInit().method).toBe('PUT');
+    expect(lastBody()).toEqual({ needs_approval: true });
   });
 });

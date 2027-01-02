@@ -18,7 +18,9 @@ from app.models import (
     ElementPropertyValue,
     GlossaryValue,
     Node,
+    NodeDocument,
     ProcessMap,
+    document as documents,
     glossary as vocabulary,
     properties,
 )
@@ -26,6 +28,10 @@ from app.models import (
 
 class DuplicateTerm(Exception):
     """The category already holds this value (case-insensitively)."""
+
+
+class TermInUse(Exception):
+    """Steps depend on this term, so it cannot be taken away."""
 
 
 async def find(
@@ -159,7 +165,15 @@ async def update(
 
 
 async def remove(db: AsyncSession, term: GlossaryValue) -> None:
-    """Retract a term. Answers that were the term stay; their link goes NULL."""
+    """Retract a term. Answers that were the term stay; their link goes NULL.
+
+    A document has no text on the step to stay behind, so one that is in use is
+    refused instead of quietly vanishing from every process.
+    """
+    if term.category == documents.CATEGORY:
+        used = await used_counts(db, term.organization_id, [term])
+        if used[term.id]:
+            raise TermInUse(f"{term.value} is still on {used[term.id]} steps.")
     await db.delete(term)
     await db.flush()
 
@@ -169,8 +183,8 @@ async def used_counts(
 ) -> dict[uuid.UUID, int]:
     """How many answers each term currently is.
 
-    Two sources, matching the two places answers live: value rows link by id,
-    and participants sit on the node column (see migration 010), so those are
+    Three sources, matching the places answers live: value rows and documents
+    link by id, and participants sit on the node column (see migration 010), so those are
     counted by matching the text within the organisation's maps.
     """
     counts: dict[uuid.UUID, int] = {term.id: 0 for term in terms}
@@ -184,6 +198,14 @@ async def used_counts(
     )
     for term_id, count in linked:
         counts[term_id] = count
+
+    on_steps = await db.execute(
+        select(NodeDocument.document_id, func.count())
+        .where(NodeDocument.document_id.in_(counts))
+        .group_by(NodeDocument.document_id)
+    )
+    for term_id, count in on_steps:
+        counts[term_id] += count
 
     participant_terms = {
         term.value.lower(): term.id

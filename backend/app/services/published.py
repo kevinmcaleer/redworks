@@ -73,6 +73,7 @@ def discovery_read(process_map: ProcessMap, snapshot: Snapshot) -> DiscoveryRead
             systems=view.answers.get((vocabulary.NODE, node.id), {}).get(
                 vocabulary.SYSTEMS, []
             ),
+            documents=view.documents.get(node.id, []),
             subtype=node.subtype,
             linked_map_id=node.linked_map_id,
             data=node.data,

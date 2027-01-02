@@ -1,4 +1,4 @@
-"""The organisation's one list of systems, and its one list of roles.
+"""The organisation's one list each of systems, roles and documents.
 
 An entry *is* a glossary term: the steps already link to those, so the list a
 person picks from and the answers on the maps cannot drift apart. What this
@@ -17,14 +17,20 @@ from app.models import (
     ElementPropertyValue,
     GlossaryValue,
     Node,
+    NodeDocument,
     ProcessMap,
     Swimlane,
+    document as documents,
     properties,
 )
 from app.services import glossary as glossary_service
 
 #: What the API calls each list, and the property its entries answer.
-CATEGORIES = {"systems": properties.SYSTEMS, "roles": properties.PARTICIPANTS}
+CATEGORIES = {
+    "systems": properties.SYSTEMS,
+    "roles": properties.PARTICIPANTS,
+    "documents": documents.CATEGORY,
+}
 
 
 class NameTaken(Exception):
@@ -78,6 +84,10 @@ async def _uses(
     if category == properties.PARTICIPANTS:
         key = func.lower(func.trim(Node.participant))
         query = select(key, Node).where(Node.participant.is_not(None))
+    elif category == documents.CATEGORY:
+        # Once per step, however many things the step does to it.
+        key = NodeDocument.document_id
+        query = select(key, Node).join(NodeDocument, NodeDocument.node_id == Node.id).distinct()
     else:
         key = ElementPropertyValue.glossary_value_id
         query = (
@@ -151,6 +161,8 @@ async def _rename_everywhere(db: AsyncSession, term: GlossaryValue, name: str) -
     if term.category == properties.PARTICIPANTS:
         await _rename_role(db, term, name)
         return
+    if term.category == documents.CATEGORY:
+        return  # steps point at the entry itself, so there is nothing to rewrite
     await db.execute(
         update(ElementPropertyValue)
         .where(ElementPropertyValue.glossary_value_id == term.id)

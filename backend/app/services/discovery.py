@@ -42,6 +42,7 @@ from app.services import details as details_service
 from app.services import flow as flow_service
 from app.services import glossary as glossary_service
 from app.services import properties as properties_service
+from app.services import step_documents as step_documents_service
 from app.services.outline_sync import OutlineSync
 
 # Where a newly captured activity lands on the diagram. The discovery map has
@@ -71,18 +72,21 @@ async def _milestones(db: AsyncSession, map_id: uuid.UUID) -> list[Milestone]:
     return list(rows)
 
 
-def _to_activity(node: Node, by_parent: dict, systems: dict) -> DiscoveryActivity:
+def _to_activity(
+    node: Node, by_parent: dict, systems: dict, documents: dict
+) -> DiscoveryActivity:
     return DiscoveryActivity(
         id=node.id,
         label=node.label or "",
         description=node.description,
         participant=node.participant,
         systems=systems.get(node.id, []),
+        documents=documents.get(node.id, []),
         subtype=node.subtype,
         linked_map_id=node.linked_map_id,
         data=node.data,
         children=[
-            _to_activity(child, by_parent, systems)
+            _to_activity(child, by_parent, systems, documents)
             for child in by_parent.get(node.id, [])
         ],
     )
@@ -120,11 +124,13 @@ async def load_discovery(db: AsyncSession, process_map: ProcessMap) -> Discovery
     milestones = await _milestones(db, process_map.id)
     activities = await _activities(db, process_map.id)
     by_parent = _group_by_parent(activities)
-    systems = await _systems(db, process_map, [node.id for node in activities])
+    node_ids = [node.id for node in activities]
+    systems = await _systems(db, process_map, node_ids)
+    documents = await step_documents_service.read(db, node_ids)
 
     def roots_in(milestone_id: uuid.UUID | None) -> list[DiscoveryActivity]:
         return [
-            _to_activity(node, by_parent, systems)
+            _to_activity(node, by_parent, systems, documents)
             for node in by_parent.get(None, [])
             if node.milestone_id == milestone_id
         ]
@@ -236,7 +242,7 @@ class _Writer:
         self.outline = outline
         self.row = 0
         self.activity_ids: dict[str, uuid.UUID] = {}
-        self.written: list[tuple[Node, list[str] | None]] = []
+        self.written: list[tuple[Node, DiscoveryActivity]] = []
         # Where activities already sit. A new one is placed by its position in
         # the outline, but existing ones keep the coordinates they were given
         # when *they* were new — so inserting in the middle shifts every row
@@ -288,7 +294,7 @@ class _Writer:
             node.parent_node_id = parent_id
             node.order_index = order_index
 
-            self.written.append((node, activity.systems))
+            self.written.append((node, activity))
             if activity.local_id is not None:
                 self.activity_ids[activity.local_id] = node.id
 
@@ -376,12 +382,29 @@ async def _write_systems(
 ) -> None:
     """Record the systems of the steps whose systems changed."""
     stored = await _systems(db, process_map, [node.id for node, _ in writer.written])
-    for node, systems in writer.written:
+    for node, activity in writer.written:
+        systems = activity.systems
         if systems is None or systems == stored.get(node.id, []):
             continue
         await properties_service.write(
             db, properties.NODE, node.id, {properties.SYSTEMS: systems},
             process_map.organization_id,
+        )
+
+
+async def _write_documents(
+    db: AsyncSession, process_map: ProcessMap, writer: _Writer
+) -> None:
+    """Record the documents of the steps whose documents changed."""
+    stored = await step_documents_service.read(
+        db, [node.id for node, _ in writer.written]
+    )
+    for node, activity in writer.written:
+        documents = activity.documents
+        if documents is None or documents == stored.get(node.id, []):
+            continue
+        await step_documents_service.write(
+            db, process_map.organization_id, node.id, documents
         )
 
 
@@ -427,6 +450,7 @@ async def save_discovery(
 
     await db.flush()
     await _write_systems(db, process_map, writer)
+    await _write_documents(db, process_map, writer)
     if sync is not None:
         await sync.close_gaps(_dropped_nodes(outline))
     await _delete_dropped(db, outline)

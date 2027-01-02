@@ -290,6 +290,8 @@ async def save_discovery(
         db, process_map.id, user, revision_kinds.OUTLINE_SAVED,
         detail="Discovery outline saved",
     )
+    # As in delete_map: the documents register is read again straight after.
+    await db.commit()
     return result
 
 

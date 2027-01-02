@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Container, Form, Nav, Spinner, Table } from 'react-bootstrap';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   catalogueApi,
   type CatalogueEntry,
@@ -8,11 +8,17 @@ import {
   type CatalogueUse,
   type Lifecycle,
 } from '../services/api';
+import DocumentTable from '../components/documents/DocumentTable';
 import { useAuth } from '../hooks/useAuth';
 
 const KINDS: { key: CatalogueKind; label: string; add: string }[] = [
   { key: 'systems', label: 'Systems', add: 'Name of a system, such as SAP APO' },
   { key: 'roles', label: 'Roles', add: 'Name of a role, such as Demand planner' },
+  {
+    key: 'documents',
+    label: 'Documents',
+    add: 'Name of a document, such as Project brief',
+  },
 ];
 
 const LIFECYCLES: { value: Lifecycle; label: string }[] = [
@@ -22,10 +28,12 @@ const LIFECYCLES: { value: Lifecycle; label: string }[] = [
   { value: 'retired', label: 'Retired' },
 ];
 
-/** The organisation's one list of systems, and its one list of roles. */
+/** The organisation's one list each of systems, roles and documents. */
 function Catalogue() {
   const { user, can, isVerified } = useAuth();
-  const [kind, setKind] = useState<CatalogueKind>('systems');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wanted = searchParams.get('list');
+  const kind = KINDS.find(({ key }) => key === wanted)?.key ?? 'systems';
   const [entries, setEntries] = useState<CatalogueEntry[] | null>(null);
   const [name, setName] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,7 +63,7 @@ function Catalogue() {
     setEntries(null);
     setNotice(null);
     setError(null);
-    setKind(next);
+    setSearchParams(next === 'systems' ? {} : { list: next }, { replace: true });
   };
 
   /** Run a change, then show the list as the server now has it. */
@@ -72,11 +80,11 @@ function Catalogue() {
 
   const add = (event: React.FormEvent) => {
     event.preventDefault();
-    const wanted = name.trim();
-    if (!wanted) return;
+    const spoken = name.trim();
+    if (!spoken) return;
     void change(async () => {
       const known = new Set(entries?.map((entry) => entry.id));
-      const entry = await catalogueApi.add(kind, wanted);
+      const entry = await catalogueApi.add(kind, spoken);
       setName('');
       return known.has(entry.id) ? `${entry.name} is already on the list.` : null;
     });
@@ -86,7 +94,7 @@ function Catalogue() {
 
   return (
     <Container className="py-4 overflow-auto">
-      <h1>Systems and roles</h1>
+      <h1>Systems, roles and documents</h1>
       <p className="text-muted">
         One list for {user?.organization_name ?? 'your organisation'}. Anyone can add to
         it here or while mapping.
@@ -125,17 +133,18 @@ function Catalogue() {
       {notice && <Alert variant="info">{notice}</Alert>}
       {error && <Alert variant="danger">{error}</Alert>}
 
-      {entries === null && !error && (
+      {kind === 'documents' && <DocumentTable key={changes} />}
+      {kind !== 'documents' && entries === null && !error && (
         <div className="text-center py-5" role="status">
           <Spinner animation="border" />
         </div>
       )}
-      {entries?.length === 0 && (
+      {kind !== 'documents' && entries?.length === 0 && (
         <p className="text-muted">
           Nothing here yet. Names are added as you map, or you can add one above.
         </p>
       )}
-      {entries !== null && entries.length > 0 && (
+      {kind !== 'documents' && entries !== null && entries.length > 0 && (
         <div className="data-table table-responsive">
           <Table>
             <thead>

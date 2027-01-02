@@ -9,12 +9,13 @@ const MARGIN = 8;
 const LABELS: Record<CatalogueKind, string> = {
   systems: 'Find or add a system',
   roles: 'Find or add a role',
+  documents: 'Find or add a document',
 };
 
 interface EntryPickerProps {
   kind: CatalogueKind;
   entries: CatalogueEntry[];
-  /** What the step says now. Systems may be several, a role is one. */
+  /** What the step says now. Systems and documents may be several, a role is one. */
   chosen: string[];
   /** The cell being filled in, which the list opens beneath. */
   anchor: HTMLElement;
@@ -58,7 +59,7 @@ function placeUnder(anchor: HTMLElement): { left: number; top: number } {
 }
 
 /**
- * Pick a role or systems from the organisation's list, or add to it.
+ * Pick a role, systems or documents from the organisation's list, or add to it.
  *
  * An ARIA combobox: focus stays in the box and the arrows move through the
  * list. Adding is always the last option and never the first match, so the
@@ -83,7 +84,7 @@ function EntryPicker({
   const [position] = useState(() => placeUnder(anchor));
 
   const options = optionsFor(entries, query);
-  const several = kind === 'systems';
+  const several = kind !== 'roles';
 
   useLayoutEffect(() => inputRef.current?.focus(), []);
   useEffect(() => {

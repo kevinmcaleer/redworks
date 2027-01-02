@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.models import node_kinds
 from app.schemas.details import ProblemRead
+from app.schemas.document import StepDocument
 
 # A guard, not a design limit. Real processes nest two or three deep; anything
 # approaching this is a runaway client, and recursion has to stop somewhere
@@ -45,6 +46,8 @@ class DiscoveryActivity(BaseModel):
     participant: str | None = Field(default=None, max_length=255)
     #: What it is done in. Left out of a save, a step keeps the systems it has.
     systems: list[Annotated[str, Field(max_length=255)]] | None = None
+    #: What it does to which documents. Left out, a step keeps the ones it has.
+    documents: list[StepDocument] | None = Field(default=None, max_length=50)
     subtype: str = Field(default=node_kinds.NORMAL, max_length=50)
     linked_map_id: uuid.UUID | None = None
     data: dict = Field(default_factory=dict)

@@ -18,7 +18,7 @@ from openpyxl import Workbook
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Edge, Node, ProcessMap, Space, node_kinds
+from app.models import Edge, Node, ProcessMap, Space, document as documents, node_kinds
 from app.services import diagram_image
 from app.services import documentation as documentation_service
 from app.services import glossary as glossary_service
@@ -44,6 +44,12 @@ def _shown(definition, value) -> str:
         except (TypeError, ValueError):
             return str(value)
     return str(value).replace("_", " ") if definition is not None and definition.value_type == "choice" else str(value)
+
+
+def _category_names(definitions) -> dict[str, str]:
+    """What each part of the glossary is called, documents among them."""
+    names = {definition.key: definition.label for definition in definitions}
+    return {documents.CATEGORY: "Documents", **names}
 
 
 async def _document_model(db: AsyncSession, process_map: ProcessMap) -> dict:
@@ -230,9 +236,9 @@ async def to_word(
             await add_blueprint(linked, 1)
 
     docx.add_heading("Glossary", 1)
+    categories = _category_names(definitions.values())
     for term, used in await glossary_service.browse(db, process_map.organization_id):
-        label = definitions.get(term.category)
-        category = label.label if label else term.category
+        category = categories.get(term.category, term.category)
         line = docx.add_paragraph()
         run = line.add_run(f"{term.value}")
         run.bold = True
@@ -378,9 +384,9 @@ async def to_pdf(
 
     pdf.add_page()
     title("Glossary", 14)
+    categories = _category_names(definitions.values())
     for term, _used in await glossary_service.browse(db, process_map.organization_id):
-        definition = definitions.get(term.category)
-        category = definition.label if definition else term.category
+        category = categories.get(term.category, term.category)
         line = f"{term.value} ({category})"
         if term.description:
             line += f" — {term.description}"
@@ -488,7 +494,7 @@ async def to_excel(db: AsyncSession, process_map: ProcessMap) -> bytes:
 
     glossary_sheet = book.create_sheet("Glossary")
     glossary_sheet.append(["Term", "Category", "Description", "Visibility", "Used"])
-    label_of = {definition.key: definition.label for definition in definitions}
+    label_of = _category_names(definitions)
     for term, used in await glossary_service.browse(db, process_map.organization_id):
         glossary_sheet.append(
             [
@@ -638,7 +644,7 @@ async def space_inventory(
 
 async def glossary_workbook(db: AsyncSession, organization_id: uuid.UUID) -> bytes:
     definitions = await properties_service.definitions(db, organization_id)
-    label_of = {definition.key: definition.label for definition in definitions}
+    label_of = _category_names(definitions)
 
     book = Workbook()
     sheet = book.active

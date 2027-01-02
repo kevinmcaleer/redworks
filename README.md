@@ -22,6 +22,11 @@ readable document are there when they are needed.
 **One list of systems and roles for each organisation**, offered as you type and
 added to as you go, with every step that uses each one.
 
+**Key documents.** Say what a step does to a document (creates, updates,
+reviews, approves, uses, archives or destroys it), and the document matrix, the
+RACI and each document's life cycle build themselves, with the missing steps
+marked.
+
 **Pain points**, ranked by how bad and how often, and numbered on both maps.
 
 **A future state**, started as a copy of the process, listing what it changes

@@ -2,11 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { documentRecord, documentStep, register } from '../test/documents';
+import { acme } from '../test/landscapes';
 import type { AuthState } from '../hooks/authContext';
 
 const list = vi.fn();
 const add = vi.fn();
 const update = vi.fn();
+const getDocuments = vi.fn();
 vi.mock('../services/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/api')>()),
   catalogueApi: {
@@ -14,6 +17,8 @@ vi.mock('../services/api', async (importOriginal) => ({
     add: (...a: unknown[]) => add(...a),
     update: (...a: unknown[]) => update(...a),
   },
+  documentsApi: { get: () => getDocuments() },
+  landscapeApi: { get: () => Promise.resolve(acme()) },
 }));
 
 const { default: Catalogue } = await import('./Catalogue');
@@ -33,9 +38,9 @@ const APO = {
 };
 const EXCEL = { ...APO, id: 'xl', name: 'Excel', aliases: [], uses: [] };
 
-function renderPage(state: Partial<AuthState> = {}) {
+function renderPage(state: Partial<AuthState> = {}, path = '/systems') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <WithAuth state={state}>
         <Catalogue />
       </WithAuth>
@@ -156,5 +161,36 @@ describe('the page', () => {
     renderPage();
 
     expect(await screen.findByText('Offline')).toBeTruthy();
+  });
+});
+
+describe('the documents list', () => {
+  it('opens from a link, with who answers for each and its life cycle', async () => {
+    getDocuments.mockResolvedValue(
+      register(
+        [documentRecord(), documentRecord({ id: 'log', name: 'Risk log' })],
+        [
+          documentStep('create', 'PM', { label: 'Plan it' }),
+          documentStep('approve', 'Board'),
+        ]
+      )
+    );
+    renderPage({}, '/systems?list=documents');
+
+    const plan = await screen.findByRole('link', { name: 'Project plan' });
+    expect(plan.getAttribute('href')).toBe('/documents/plan');
+    expect(screen.getByText('From the approval step')).toBeTruthy();
+    expect(screen.getByText('Finance / Accounts payable')).toBeTruthy();
+    expect(
+      screen.getByRole('img', { name: /Created: has a step, Reviewed: no step/ })
+    ).toBeTruthy();
+    expect(screen.getByText('No step yet')).toBeTruthy();
+  });
+
+  it('says how documents get there when there are none', async () => {
+    getDocuments.mockResolvedValue(register([], []));
+    renderPage();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Documents' }));
+    expect(await screen.findByText(/Documents are added as you map/)).toBeTruthy();
   });
 });

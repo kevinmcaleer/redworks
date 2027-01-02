@@ -29,6 +29,7 @@ from app.models import (
     HiddenProperty,
     Node,
     PropertyDefinition,
+    document,
     properties,
 )
 from app.services import glossary as glossary_service
@@ -491,6 +492,8 @@ async def _unclaimed_key(
             )
         )
     }
+
+    taken.add(document.CATEGORY)  # the documents list lives beside the answers
 
     base = _key_from(label)
     key = base

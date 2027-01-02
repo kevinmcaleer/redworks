@@ -199,3 +199,10 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Procedure view: instructions, screenshots, following and printing (#62)
 - [ ] Instructions in the Word, PDF and Documentation exports
 - [ ] Links between processes in the BPMN export
+
+## Key documents
+- [x] Record what a step does to a document (`node_documents`, migration 023)
+- [x] Document settings and RACI parts added by hand (migration 024)
+- [x] Documents list, matrix by stage, RACI, CSV export
+- [x] Document page with its life cycle and missing steps
+- [ ] Document shapes on the process map and in the BPMN export (separate work)

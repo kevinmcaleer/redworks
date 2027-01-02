@@ -4,7 +4,7 @@ import { findEntry } from '../utils/catalogue';
 
 type Lists = Record<CatalogueKind, CatalogueEntry[]>;
 
-const EMPTY: Lists = { systems: [], roles: [] };
+const EMPTY: Lists = { systems: [], roles: [], documents: [] };
 
 export interface Catalogue extends Lists {
   /**
@@ -28,15 +28,19 @@ function newEntry(name: string): CatalogueEntry {
   };
 }
 
-/** The organisation's systems and roles, for the pickers. */
+/** The organisation's systems, roles and documents, for the pickers. */
 export function useCatalogue(): Catalogue {
   const [lists, setLists] = useState<Lists>(EMPTY);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([catalogueApi.list('systems'), catalogueApi.list('roles')])
-      .then(([systems, roles]) => {
-        if (!cancelled) setLists({ systems, roles });
+    Promise.all([
+      catalogueApi.list('systems'),
+      catalogueApi.list('roles'),
+      catalogueApi.list('documents'),
+    ])
+      .then(([systems, roles, documents]) => {
+        if (!cancelled) setLists({ systems, roles, documents });
       })
       // Capture works without suggestions; a typed name is still recorded.
       .catch(() => undefined);
