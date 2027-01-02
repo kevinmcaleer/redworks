@@ -34,6 +34,7 @@ vi.mock('../services/api', async (importOriginal) => ({
     update: (...a: unknown[]) => updateMap(...a),
     delete: (...a: unknown[]) => deleteMap(...a),
     list: () => Promise.resolve([]),
+    overview: () => Promise.resolve([]),
     getCallers: () => Promise.resolve([]),
   },
   spacesApi: {
@@ -66,6 +67,7 @@ async function open(path = '/', role = 'editor') {
             path="/areas/:areaId/documents"
             element={<Landscape view="documents" />}
           />
+          <Route path="/areas/:areaId/list" element={<Landscape view="list" />} />
           <Route path="*" element={<Where />} />
         </Routes>
       </WithAuth>
@@ -399,4 +401,19 @@ it('shows an area as the documents inside it, and stays on documents', async () 
     within(tree).getByRole('link', { name: 'Payment run' }).getAttribute('href'),
   ).toBe('/maps/pay/documents');
   expect(screen.getByRole('link', { name: 'Map' }).getAttribute('href')).toBe('/areas/fin');
+});
+
+it('keeps the same header on the list, and stays in the area', async () => {
+  await open('/areas/fin');
+  fireEvent.click(screen.getByRole('link', { name: 'List' }));
+
+  expect(await screen.findByRole('region', { name: 'Processes in Finance' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Finance' })).toBeTruthy();
+  const views = within(screen.getByRole('group', { name: 'Show as' }));
+  expect(views.getByText('List').getAttribute('aria-current')).toBe('page');
+  expect(views.getByRole('link', { name: 'Map' }).getAttribute('href')).toBe('/areas/fin');
+  expect(views.getByRole('link', { name: 'Documents' }).getAttribute('href')).toBe(
+    '/areas/fin/documents',
+  );
+  expect(screen.getByRole('button', { name: '+ Process' })).toBeTruthy();
 });

@@ -193,6 +193,7 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [ ] Load a list of systems from a file; merge two entries
 - [x] Levels: areas that hold more maps, drawn from what is in them (#62)
 - [x] Put areas in any order, by dragging or from the menu
+- [x] Same header and view switch on Map, Documents and List, in any area
 - [x] Links between processes, entered once and shown at both ends
 - [x] A map below any step
 - [x] A map below a step shows that step's inputs and outputs (#62)

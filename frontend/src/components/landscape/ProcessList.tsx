@@ -3,17 +3,17 @@ import {
   Alert,
   Badge,
   Button,
-  Container,
   Dropdown,
   Form,
   Modal,
   Spinner,
   Table,
 } from 'react-bootstrap';
-import { Link, useNavigate } from 'react-router-dom';
-import { mapsApi, type MapOverview, type ProcessMap } from '../services/api';
-import { useAuth } from '../hooks/useAuth';
-import DeleteProcess from '../components/blueprint/DeleteProcess';
+import { Link } from 'react-router-dom';
+import { mapsApi, type MapOverview, type ProcessMap } from '../../services/api';
+import { useAuth } from '../../hooks/useAuth';
+import { isInside, type Tree } from '../../utils/landscape';
+import DeleteProcess from '../blueprint/DeleteProcess';
 
 function statusVariant(status: string): string {
   if (status === 'published') return 'success';
@@ -44,11 +44,17 @@ function matches(
   );
 }
 
-/** What a process is called until its name is typed over it. */
-const NEW_NAME = 'Untitled process';
+interface ProcessListProps {
+  /** The area to list, or the top for everything. */
+  areaId: string;
+  name: string;
+  tree: Tree;
+  /** Called after a process was renamed, archived or deleted. */
+  onChanged: () => void;
+}
 
-function Home() {
-  const navigate = useNavigate();
+/** The processes of one area, and of the areas inside it, as a table. */
+function ProcessList({ areaId, name, tree, onChanged }: ProcessListProps) {
   // A viewer can read every map but change none, so offering Rename or Delete
   // would only lead to a 403.
   const { can } = useAuth();
@@ -61,7 +67,6 @@ function Home() {
 
   const [query, setQuery] = useState('');
   const [overviews, setOverviews] = useState<Record<string, MapOverview>>({});
-  const [creating, setCreating] = useState(false);
 
   const [renaming, setRenaming] = useState<ProcessMap | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -84,6 +89,7 @@ function Home() {
     try {
       await mapsApi.update(map.id, { status: archived ? 'archived' : 'draft' });
       await load();
+      onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not change that');
     }
@@ -117,30 +123,18 @@ function Home() {
     try {
       const updated = await mapsApi.update(target.id, { name: renameValue.trim() });
       setMaps((current) => current.map((m) => (m.id === updated.id ? updated : m)));
+      onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not rename the process');
     }
   };
 
-  const createProcess = async () => {
-    setCreating(true);
-    setError(null);
-    try {
-      const created = await mapsApi.create({ name: NEW_NAME, number_if_taken: true });
-      navigate(`/maps/${created.id}`, { state: { isNew: true } });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create the process');
-      setCreating(false);
-    }
-  };
-
-  const shown = maps.filter((map) => matches(map, overviews[map.id], query));
+  const here = maps.filter((map) => isInside(tree, areaId, map));
+  const shown = here.filter((map) => matches(map, overviews[map.id], query));
 
   return (
-    <Container className="py-4 overflow-auto">
-      <div className="d-flex flex-wrap align-items-center gap-3 mb-4">
-        <h1 className="me-auto mb-0">Processes</h1>
-        <Link to="/">Show as a map</Link>
+    <section className="ls-list" aria-label={`Processes in ${name}`}>
+      <div className="d-flex flex-wrap align-items-center justify-content-end gap-3 mb-3">
         {canEdit && (
           <Form.Check
             type="switch"
@@ -158,11 +152,6 @@ function Home() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {canEdit && (
-          <Button disabled={creating} onClick={() => void createProcess()}>
-            {creating ? 'Creating…' : 'New process'}
-          </Button>
-        )}
       </div>
 
       {error && (
@@ -186,7 +175,7 @@ function Home() {
         </div>
       )}
 
-      {!loading && !error && maps.length === 0 && (
+      {!loading && !error && here.length === 0 && (
         <div className="text-center py-5">
           <h2>No processes yet</h2>
           <p className="text-muted">
@@ -197,7 +186,7 @@ function Home() {
         </div>
       )}
 
-      {!loading && maps.length > 0 && shown.length === 0 && (
+      {!loading && here.length > 0 && shown.length === 0 && (
         <p className="text-muted">
           Nothing matches. Try another name, or start a new process.
         </p>
@@ -273,10 +262,11 @@ function Home() {
           onDeleted={() => {
             setMaps((current) => current.filter((m) => m.id !== deleting.id));
             setDeleting(null);
+            onChanged();
           }}
         />
       )}
-    </Container>
+    </section>
   );
 }
 
@@ -350,4 +340,4 @@ function ProcessRow({
   );
 }
 
-export default Home;
+export default ProcessList;

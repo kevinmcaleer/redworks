@@ -4,7 +4,6 @@ import { AuthProvider } from './hooks/AuthProvider';
 import Layout from './components/Layout';
 import RequireAuth from './components/RequireAuth';
 import RequireAdmin from './components/RequireAdmin';
-import Home from './pages/Home';
 import Landscape from './pages/Landscape';
 import Blueprint from './pages/Blueprint';
 import Login from './pages/Login';
@@ -41,10 +40,12 @@ function App() {
           <Route element={<RequireAuth />}>
             <Route path="/" element={<Layout />}>
               {/* The organisation as levels: the top, then each area, each
-                  drawn from what is inside it. The flat list stays at /list. */}
+                  drawn from what is inside it. Each also shows as its
+                  documents and as a table of its processes. */}
               <Route index element={<Landscape />} />
               <Route path="areas/:areaId" element={<Landscape />} />
-              <Route path="list" element={<Home />} />
+              <Route path="list" element={<Landscape view="list" />} />
+              <Route path="areas/:areaId/list" element={<Landscape view="list" />} />
               {/* A blueprint is three views of one process. Without a view in
                   the address the Discovery Map opens, because capture comes
                   before drawing. */}

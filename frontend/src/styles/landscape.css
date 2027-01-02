@@ -12,6 +12,7 @@
 
 .ls-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--rw-space-4);
@@ -34,13 +35,16 @@
 
 .ls-actions {
   display: flex;
+  flex-wrap: wrap;
+  /* As tall as a button, so the switch sits level on views without any. */
+  min-height: 2.5rem;
   align-items: center;
   gap: var(--rw-space-2);
 }
 
 .ls-switch {
   display: flex;
-  margin-right: var(--rw-space-3);
+  margin-left: var(--rw-space-3);
   border: 1px solid var(--rw-color-border);
   border-radius: var(--rw-radius-sm);
   font-size: var(--rw-text-sm);
@@ -303,4 +307,24 @@
   color: var(--rw-color-text);
   font-size: var(--rw-text-lg);
   font-weight: var(--rw-weight-semibold);
+}
+
+/* ---------------------------------------------------------------- the list */
+
+.ls-list {
+  flex: 1;
+  min-width: 0;
+  padding: var(--rw-space-4) var(--rw-space-5);
+  overflow: auto;
+}
+
+/* On a phone the table needs the width; the trail still leads back up. */
+@media (max-width: 767.98px) {
+  .ls-page-list .ls-tree {
+    display: none;
+  }
+
+  .ls-switch {
+    margin-left: 0;
+  }
 }

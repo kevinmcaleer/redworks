@@ -7,11 +7,13 @@ import { useLandscape } from '../hooks/useLandscape';
 import DeleteProcess from '../components/blueprint/DeleteProcess';
 import { AreaMapView } from '../components/landscape/AreaMapView';
 import DocumentsView from '../components/documents/DocumentsView';
+import ProcessList from '../components/landscape/ProcessList';
 import { AreaTree } from '../components/landscape/AreaTree';
 import {
   areasIn,
   documentsPath,
   layoutArea,
+  listPath,
   outlineOf,
   pathTo,
   placeBeside,
@@ -28,6 +30,15 @@ import '../styles/landscape.css';
 /** What a process is called until its name is typed over it. */
 const NEW_NAME = 'Untitled process';
 
+/** The ways to look at one place, in the order the switch offers them. */
+const VIEWS = [
+  { view: 'map', label: 'Map', pathOf: placePath },
+  { view: 'documents', label: 'Documents', pathOf: documentsPath },
+  { view: 'list', label: 'List', pathOf: listPath },
+] as const;
+
+type View = (typeof VIEWS)[number]['view'];
+
 type Asking =
   | { kind: 'area' }
   | { kind: 'rename'; block: Block }
@@ -40,9 +51,10 @@ type Asking =
  * The top shows the areas of the whole organisation, an area shows what is
  * inside it, and a process opens as its own map. Nobody draws these: the
  * blocks are the children and the arrows are the hand-overs entered in the
- * processes below. The same place also shows as the documents inside it.
+ * processes below. The same place also shows as the documents inside it, and as
+ * a table of its processes.
  */
-function Landscape({ view = 'map' }: { view?: 'map' | 'documents' }) {
+function Landscape({ view = 'map' }: { view?: View }) {
   const { areaId = TOP } = useParams();
   const navigate = useNavigate();
   const { can } = useAuth();
@@ -73,7 +85,7 @@ function Landscape({ view = 'map' }: { view?: 'map' | 'documents' }) {
       </Alert>
     );
   }
-  const pathOf = view === 'documents' ? documentsPath : placePath;
+  const { pathOf } = VIEWS.find((each) => each.view === view)!;
   const here = tree.get(areaId);
   if (!here || here.kind === 'process' || !map) {
     return (
@@ -243,7 +255,7 @@ function Landscape({ view = 'map' }: { view?: 'map' | 'documents' }) {
   };
 
   return (
-    <div className="ls-page">
+    <div className={`ls-page ls-page-${view}`}>
       <header className="ls-header">
         <div>
           <nav aria-label="Process hierarchy" className="process-trail">
@@ -258,20 +270,7 @@ function Landscape({ view = 'map' }: { view?: 'map' | 'documents' }) {
           <p className="ls-summary">{summary.join(' · ')}</p>
         </div>
         <div className="ls-actions">
-          <div className="ls-switch" role="group" aria-label="Show as">
-            {view === 'map' ? (
-              <span aria-current="page">Map</span>
-            ) : (
-              <Link to={placePath(here)}>Map</Link>
-            )}
-            {view === 'documents' ? (
-              <span aria-current="page">Documents</span>
-            ) : (
-              <Link to={documentsPath(here)}>Documents</Link>
-            )}
-            <Link to="/list">List</Link>
-          </div>
-          {canAdd && view === 'map' && (
+          {canAdd && view !== 'documents' && (
             <>
               <Button variant="outline-primary" onClick={() => ask({ kind: 'area' })}>
                 + Area
@@ -285,6 +284,20 @@ function Landscape({ view = 'map' }: { view?: 'map' | 'documents' }) {
               </Button>
             </>
           )}
+          {/* Last, so it stays put when a view has no buttons. */}
+          <div className="ls-switch" role="group" aria-label="Show as">
+            {VIEWS.map((each) =>
+              each.view === view ? (
+                <span key={each.view} aria-current="page">
+                  {each.label}
+                </span>
+              ) : (
+                <Link key={each.view} to={each.pathOf(here)}>
+                  {each.label}
+                </Link>
+              ),
+            )}
+          </div>
         </div>
       </header>
 
@@ -301,7 +314,7 @@ function Landscape({ view = 'map' }: { view?: 'map' | 'documents' }) {
 
       <div className="ls-body">
         <AreaTree tree={tree} current={areaId} pathOf={pathOf} />
-        {view === 'documents' ? (
+        {view === 'documents' && (
           <DocumentsView
             key={areaId}
             areaId={areaId}
@@ -309,24 +322,33 @@ function Landscape({ view = 'map' }: { view?: 'map' | 'documents' }) {
             landscape={landscape}
             tree={tree}
           />
-        ) : (
-        <div className="ls-scroll">
-          {map.blocks.length === 0 ? (
-            <div className="ls-empty">
-              <p className="ls-empty-title">Nothing in {here.name} yet</p>
-              <p>
-                An area holds more maps, like Finance or Manufacturing. A process holds
-                the steps of one piece of work.
-              </p>
-            </div>
-          ) : (
-            <AreaMapView
-              map={map}
-              menu={menuFor}
-              onPlace={canOrder && !busy ? place : undefined}
-            />
-          )}
-        </div>
+        )}
+        {view === 'list' && (
+          <ProcessList
+            areaId={areaId}
+            name={here.name}
+            tree={tree}
+            onChanged={() => void reload()}
+          />
+        )}
+        {view === 'map' && (
+          <div className="ls-scroll">
+            {map.blocks.length === 0 ? (
+              <div className="ls-empty">
+                <p className="ls-empty-title">Nothing in {here.name} yet</p>
+                <p>
+                  An area holds more maps, like Finance or Manufacturing. A process holds
+                  the steps of one piece of work.
+                </p>
+              </div>
+            ) : (
+              <AreaMapView
+                map={map}
+                menu={menuFor}
+                onPlace={canOrder && !busy ? place : undefined}
+              />
+            )}
+          </div>
         )}
       </div>
 
