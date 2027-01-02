@@ -90,16 +90,30 @@ async def _role_counts(db: AsyncSession, map_ids: list[uuid.UUID]) -> dict[uuid.
     return {map_id: count for map_id, count in rows}
 
 
+async def _processes(
+    db: AsyncSession, membership: OrganizationMember, area_ids: set[uuid.UUID]
+) -> list[ProcessMap]:
+    visible = await spaces_service.visible_maps(db, membership)
+    return sorted(
+        (row for row in visible if placeable(row, area_ids)),
+        key=lambda row: row.created_at,
+    )
+
+
+async def processes(
+    db: AsyncSession, membership: OrganizationMember
+) -> list[ProcessMap]:
+    """The processes on the caller's landscape, oldest first."""
+    access = await spaces_service.access_for(db, membership)
+    return await _processes(db, membership, {area.id for area in open_areas(access)})
+
+
 async def read(db: AsyncSession, membership: OrganizationMember) -> Landscape:
     access = await spaces_service.access_for(db, membership)
     areas = open_areas(access)
     area_ids = {area.id for area in areas}
 
-    visible = await spaces_service.visible_maps(db, membership)
-    processes = sorted(
-        (row for row in visible if placeable(row, area_ids)),
-        key=lambda row: row.created_at,
-    )
+    processes = await _processes(db, membership, area_ids)
     map_ids = [row.id for row in processes]
 
     # A viewer reads what is published, and these sums are of the working copy.

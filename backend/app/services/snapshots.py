@@ -46,8 +46,10 @@ from app.schemas.canvas import (
     CanvasSave,
     CanvasSwimlane,
 )
+from app.schemas.document import StepDocument
 from app.services import generation as generation_service
 from app.services import canvas as canvas_service
+from app.services import step_documents as step_documents_service
 
 CURRENT_SCHEMA_VERSION: Final = 3
 
@@ -150,6 +152,7 @@ async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
         definition.id: definition
         for definition in await db.scalars(select(PropertyDefinition))
     }
+    documents = await step_documents_service.read(db, [node.id for node in nodes])
 
     return {
         "schema_version": CURRENT_SCHEMA_VERSION,
@@ -209,6 +212,9 @@ async def capture(db: AsyncSession, process_map: ProcessMap) -> dict:
                 "linked_map_id": (
                     str(node.linked_map_id) if node.linked_map_id else None
                 ),
+                "documents": [
+                    said.model_dump(mode="json") for said in documents.get(node.id, [])
+                ],
             }
             for node in nodes
         ],
@@ -511,6 +517,10 @@ async def apply_payload(
     for entry in payload["nodes"]:
         row = await db.get(Node, result.node_ids[entry["ref"]])
         row.documentation = entry.get("documentation")
+        await step_documents_service.write(
+            db, process_map.organization_id, row.id,
+            [StepDocument(**said) for said in entry.get("documents", [])],
+        )
 
     await _restore_properties(db, process_map, payload, result)
     await _restore_playbacks(db, process_map, payload, result)
@@ -802,6 +812,7 @@ class Materialized:
         "nodes",
         "edges",
         "answers",
+        "documents",
         "playbacks",
     )
 
@@ -900,8 +911,19 @@ def materialize(process_map: ProcessMap, snapshot: Snapshot) -> Materialized:
         nodes=nodes,
         edges=edges,
         answers=_answers_from(payload, process_map),
+        documents=documents_by_node(payload),
         playbacks=payload.get("playbacks", []),
     )
+
+
+def documents_by_node(payload: dict) -> dict[uuid.UUID, list[StepDocument]]:
+    """What each step of a payload did to documents. Older payloads say nothing."""
+    return {
+        uuid.UUID(entry["ref"]): [
+            StepDocument(**said) for said in entry.get("documents", [])
+        ]
+        for entry in payload["nodes"]
+    }
 
 
 def _ref(value: str | None) -> uuid.UUID | None:
