@@ -9,6 +9,10 @@ PROCEDURE = {
     "needs": "Display access in SAP",
     "owner": "Finance manager",
     "check_by": "2027-06-01",
+    "start_kind": "message",
+    "start_name": "Invoice arrives",
+    "start_party": "Supplier",
+    "end_name": "Supplier paid",
 }
 WRITTEN = {
     "instructions": [{"id": "i1", "text": "Type ME23N", "warning": "No number?"}],
@@ -40,7 +44,8 @@ def _step_data(outline) -> dict:
 
 async def test_a_process_starts_with_nothing_said(client, process_map):
     said = (await _read(client, process_map.id))["procedure"]
-    assert said == {"purpose": "", "when": "", "needs": "", "owner": "", "check_by": None}
+    assert said.pop("check_by") is None
+    assert said == dict.fromkeys(PROCEDURE.keys() - {"check_by"}, "")
 
 
 async def test_it_is_kept_and_a_save_may_leave_it_out(client, process_map):

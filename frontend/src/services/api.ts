@@ -456,6 +456,13 @@ export interface Procedure {
   owner: string;
   /** The day to make sure it is still right, as YYYY-MM-DD. */
   check_by: string | null;
+  /** What starts the process: '' is somebody deciding to. */
+  start_kind?: '' | 'message' | 'timer';
+  /** What the circles at either end of the process map are called. */
+  start_name?: string;
+  end_name?: string;
+  /** Who outside the organisation sends what starts it. */
+  start_party?: string;
 }
 
 export interface Discovery {

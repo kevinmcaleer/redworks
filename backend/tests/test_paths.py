@@ -123,3 +123,32 @@ async def test_a_drawn_diagram_follows_a_step_off_the_main_flow_and_back(
     fix["data"] = {}
     await save(client, process_map, outline)
     assert links(await canvas_of(client, process_map.id)) == {ALONG[0], ALONG[2], *ASIDE}
+
+
+def _run_names(*steps: Node) -> list[list[str]]:
+    return [[step.label for step in run] for run in paths.side_by_side(steps)]
+
+
+def test_steps_at_the_same_time_are_one_run():
+    steps = [
+        _step("a"),
+        _step("b", with_previous=True),
+        _off("late"),
+        _step("c", with_previous=True),
+        _step("d"),
+    ]
+    assert _run_names(*steps) == [["a", "b", "c"]]
+
+
+def test_nothing_runs_beside_a_decision():
+    assert _run_names(_step("Ready?"), _step("b", with_previous=True)) == []
+
+
+def test_a_path_whose_step_carries_on_comes_back_nowhere():
+    late = _off("late", trigger="late", carries_on=True)
+    assert _branches(_step("a"), late, _step("b")) == ["a>late"]
+
+
+def test_a_step_that_failed_cannot_carry_on():
+    failed = _off("failed", carries_on=True)
+    assert _branches(_step("a"), failed, _step("b")) == ["a>failed", "failed>b"]

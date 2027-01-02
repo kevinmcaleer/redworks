@@ -198,4 +198,10 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] A map below a step shows that step's inputs and outputs (#62)
 - [x] Procedure view: instructions, screenshots, following and printing (#62)
 - [ ] Instructions in the Word, PDF and Documentation exports
-- [ ] Links between processes in the BPMN export
+- [x] Links between processes in the BPMN export
+- [x] BPMN-compliant process map, picked by plain questions and typed phrases
+- [x] Steps that are optional, at the same time, repeated, late or called off
+- [x] Who and what is outside the process; what starts and ends it
+- [x] Symbol key and BPMN check
+- [ ] Documents on the process map and in the BPMN export
+- [ ] The new shapes on the detailed diagram

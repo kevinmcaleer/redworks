@@ -178,6 +178,10 @@ positions). A file that imports silently changed would be a file that lied.
 ## External-tool check
 
 Exported files target bpmn.io / Camunda Modeler compatibility (standard
-namespaces, DI included, extensions inside `extensionElements`). Manual
+namespaces, DI included, extensions inside `extensionElements`). A process map
+with every symbol opened in bpmn-js (the library behind both) without warnings
+on 2027-01-02, and `bpmnlint` found two things left on purpose: an event-based
+gateway that several lines reach, which the standard allows but the linter's
+recommended rules do not. Manual
 verification in an external tool is tracked as a release checklist item —
 see `design/deployment_tasks.md`.

@@ -8,6 +8,8 @@ Path = list[Point]
 
 #: How far a line stays from a shape it goes round, and turns before one.
 STEP = 12
+#: The least space above or below a shape that looks like space.
+ROOM = 5
 
 
 def route(
@@ -36,7 +38,7 @@ def route(
     ways += _round(source, target, feet, leaves_below=leaves_below)
     if turns_off:
         ways += _ahead(source, target)
-    return min(ways, key=lambda way: sum(crosses(way, box) for box in obstacles))
+    return min(ways, key=lambda way: sum(crosses(way, box, ROOM) for box in obstacles))
 
 
 def _ahead(source: Box, target: Box) -> Iterator[Path]:
@@ -81,13 +83,13 @@ def _round(
             yield [(from_x, source.y), (from_x, level), *into]
 
 
-def crosses(way: Path, box: Box) -> int:
-    """How many stretches of a line run into a shape."""
+def crosses(way: Path, box: Box, room: float = 0) -> int:
+    """How many stretches of a line run into a shape, or that near its long edges."""
     return sum(
         min(ax, bx) < box.right
         and max(ax, bx) > box.x
-        and min(ay, by) < box.bottom
-        and max(ay, by) > box.y
+        and min(ay, by) < box.bottom + room
+        and max(ay, by) > box.y - room
         for (ax, ay), (bx, by) in zip(way, way[1:])
     )
 

@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
 import type { CatalogueKind, DiscoveryActivity } from '../services/api';
 import type { CaptureActions } from '../components/workspace/CaptureTable';
-import { THE_END, type CapturePhase } from '../utils/capture';
-import { followedByException, nextHappyStep } from '../utils/flowPaths';
+import type { CapturePhase } from '../utils/capture';
+import { addNext, type NewStep } from '../utils/newStep';
+import { applyHeard, type Heard } from '../utils/phrases';
 import {
-  addException,
   addMilestone,
-  addOnPath,
   addSibling,
   appendActivity,
   indentActivity,
@@ -31,10 +30,8 @@ interface CaptureOptions {
 }
 
 export interface StepActions extends CaptureActions {
-  /** Add a step from the map, on the same path as this one. */
-  addAfter: (id: string) => void;
-  /** Put the first step of an exception path after this one. */
-  addExceptionTo: (id: string) => void;
+  /** Add a step from the map after this one, already knowing what it is. */
+  addNext: (id: string, next: NewStep) => void;
   /** Put a new phase after this one on the process map, ready to be named. */
   addPhaseAfter: (id: string) => void;
 }
@@ -79,23 +76,17 @@ export function useCaptureActions({
       goTo(id);
     };
 
-    const addAfter = (id: string) => addWith((outline) => addOnPath(outline, id));
     const addStep = (phaseId: string) =>
       addWith((outline) => appendActivity(outline, phaseId));
 
-    const addExceptionTo = (id: string) => {
-      const host = steps.find((entry) => entry.id === id);
-      if (!host) return;
-      const rejoins = followedByException(steps, host)
-        ? (nextHappyStep(steps, host)?.id ?? THE_END)
-        : null;
-      addWith((outline) => addException(outline, id, rejoins));
-    };
-
     return {
-      addAfter,
-      addExceptionTo,
+      addNext: (id, next) => {
+        const after = steps.find((entry) => entry.id === id);
+        if (after) addWith((outline) => addNext(outline, steps, after, next));
+      },
       addStep,
+      hearStep: (id: string, heard: Heard) =>
+        edit((outline) => patchActivity(outline, id, (step) => applyHeard(step, heard))),
       renameStep: (id, label) =>
         edit((outline) => renameActivity(outline, id, label), `label-${id}`),
       nextStep: (id) => {

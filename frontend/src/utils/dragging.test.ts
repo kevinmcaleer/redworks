@@ -53,7 +53,7 @@ describe('moving a lane', () => {
 
   it('is how the map is drawn, with unplaced roles after', () => {
     const drawn = (laneOrder?: string[]) =>
-      layoutSwimlanes(phasesOf(demandPlanning()), laneOrder).lanes.map((l) => l.role);
+      layoutSwimlanes(phasesOf(demandPlanning()), { laneOrder }).lanes.map((l) => l.role);
 
     expect(drawn()).toEqual(['Demand planner', 'Sales manager']);
     expect(drawn(['Sales manager'])).toEqual(['Sales manager', 'Demand planner']);
@@ -64,7 +64,7 @@ describe('moving a lane', () => {
     const outline = demandPlanning();
     outline.milestones[0].activities[0].participant = '';
     const drawn = (laneOrder: string[]) =>
-      layoutSwimlanes(phasesOf(outline), laneOrder).lanes.map((l) => l.role);
+      layoutSwimlanes(phasesOf(outline), { laneOrder }).lanes.map((l) => l.role);
 
     expect(drawn(['Sales manager'])).toEqual(['Sales manager', 'Demand planner', null]);
     expect(drawn([''])).toEqual([null, 'Demand planner', 'Sales manager']);

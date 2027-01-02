@@ -1,12 +1,18 @@
 import { Button } from 'react-bootstrap';
+import { useMemo, useState } from 'react';
 import { OUTLINE_FIELD } from '../../hooks/useUndoKeys';
 import type { CatalogueKind } from '../../services/api';
 import { isException, type CapturePhase, type CaptureStep } from '../../utils/capture';
+import { hear, type Heard } from '../../utils/phrases';
 import { kindName, kindOf } from '../../utils/stepKinds';
+import { stepNotes } from '../../utils/stepNotes';
 import StepSymbol from './StepSymbol';
+import SymbolSample from './SymbolSample';
 
 export interface CaptureActions {
   renameStep: (id: string, label: string) => void;
+  /** Take a typed line to mean what it says about the step. */
+  hearStep: (id: string, heard: Heard) => void;
   /** Go on to the next step, making one if there is none waiting. */
   nextStep: (id: string) => void;
   moveStep: (id: string, by: -1 | 1) => void;
@@ -65,6 +71,10 @@ function CaptureTable({
   unwritten,
   onLink,
 }: CaptureTableProps) {
+  const notes = useMemo(
+    () => stepNotes(phases.flatMap((phase) => phase.steps)),
+    [phases]
+  );
   return (
     <section className="ws-capture" aria-label="Capture">
       <div className="ws-bar">
@@ -101,6 +111,7 @@ function CaptureTable({
                   highlight !== null && !entry.step.systems?.includes(highlight)
                 }
                 unwritten={unwritten?.has(entry.id)}
+                note={notes.get(entry.id)}
                 actions={actions}
               />
             ))}
@@ -122,7 +133,8 @@ function CaptureTable({
         {gaps && <div className="ws-gaps">{gaps}</div>}
         <kbd>Enter</kbd> next step <kbd>Tab</kbd> next box <kbd>Alt ↑↓</kbd> move{' '}
         <kbd>Alt →</kbd> part of the step above. End with <kbd>?</kbd> for a
-        decision. Open a step with › to start an exception path.
+        decision. Or type “If over £50,000, ask the director”, “Meanwhile, book the
+        goods in”, “For each line, check the price” or “Wait 2 days”.
       </div>
     </section>
   );
@@ -173,18 +185,29 @@ function StepRow({
   selected,
   dimmed,
   unwritten = false,
+  note,
   actions,
 }: {
   entry: CaptureStep;
   selected: boolean;
   dimmed: boolean;
   unwritten?: boolean;
+  /** When it happens, if it is not simply next. */
+  note?: string;
   actions: CaptureActions;
 }) {
+  // Only while it is being typed: a name that was there already is a name.
+  const [typing, setTyping] = useState(false);
+  const heard = typing ? hear(step.label) : null;
+  const accept = () => {
+    if (heard) actions.hearStep(id, heard);
+    setTyping(false);
+  };
   const handleNameKey = (event: React.KeyboardEvent) => {
     const act = nameKeyAction(event, id, step.label, actions);
     if (!act) return;
     event.preventDefault();
+    if (event.key === 'Enter') accept();
     act();
   };
 
@@ -219,9 +242,13 @@ function StepRow({
           title={step.label}
           value={step.label}
           maxLength={500}
-          onChange={(event) => actions.renameStep(id, event.target.value)}
+          onChange={(event) => {
+            setTyping(true);
+            actions.renameStep(id, event.target.value);
+          }}
           onKeyDown={handleNameKey}
           onFocus={() => actions.selectStep(id)}
+          onBlur={() => setTyping(false)}
         />
         {unwritten && <span className="ws-tag is-warning">Not written</span>}
       </span>
@@ -250,6 +277,15 @@ function StepRow({
       >
         ›
       </button>
+      {heard ? (
+        <div className="ws-row-note is-heard" aria-live="polite">
+          <SymbolSample kind={heard.sample} />
+          <span>{heard.says}</span>
+          <kbd>Enter</kbd>
+        </div>
+      ) : (
+        note && <div className="ws-row-note">{note}</div>
+      )}
     </div>
   );
 }

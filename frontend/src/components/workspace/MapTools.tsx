@@ -16,6 +16,19 @@ interface MapToolsProps {
   changeCount: number | null;
   changesOpen: boolean;
   onToggleChanges: () => void;
+  /** What only the process map has: its symbols, and whether they are right. */
+  symbols?: SymbolTools;
+}
+
+export interface SymbolTools {
+  systemsShown: boolean;
+  onToggleSystems: () => void;
+  keyOpen: boolean;
+  onToggleKey: () => void;
+  /** How many things stop the map being complete BPMN. */
+  toFix: number;
+  checkOpen: boolean;
+  onToggleCheck: () => void;
 }
 
 /** The row above either map: pick out a system, or see what hurts. */
@@ -31,9 +44,20 @@ function MapTools({
   changeCount,
   changesOpen,
   onToggleChanges,
+  symbols,
 }: MapToolsProps) {
   return (
     <div className="ws-tools">
+      {symbols && systems.length > 0 && (
+        <button
+          type="button"
+          className="ws-chip me-2"
+          aria-pressed={symbols.systemsShown}
+          onClick={symbols.onToggleSystems}
+        >
+          Show systems
+        </button>
+      )}
       {systems.length > 0 && <span className="text-muted small">Highlight</span>}
       {systems.map(({ name, count }) => (
         <button
@@ -47,6 +71,26 @@ function MapTools({
         </button>
       ))}
       <span className="ms-auto" />
+      {symbols && (
+        <>
+          <button
+            type="button"
+            className="ws-chip"
+            aria-pressed={symbols.keyOpen}
+            onClick={symbols.onToggleKey}
+          >
+            What the symbols mean
+          </button>
+          <button
+            type="button"
+            className="ws-chip"
+            aria-pressed={symbols.checkOpen}
+            onClick={symbols.onToggleCheck}
+          >
+            {symbols.toFix ? `BPMN: ${symbols.toFix} to fix` : '✓ BPMN compliant'}
+          </button>
+        </>
+      )}
       {changeCount !== null && (
         <button
           type="button"
