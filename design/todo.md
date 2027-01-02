@@ -210,4 +210,4 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Document settings and RACI parts added by hand (migration 024)
 - [x] Documents list, matrix by stage, RACI, CSV export
 - [x] Document page with its life cycle and missing steps
-- [x] Document shapes on the process map and in the BPMN export
+- [ ] Document shapes on the process map and in the BPMN export
