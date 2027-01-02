@@ -27,6 +27,7 @@ vi.mock('../services/api', () => ({
     create: (...a: unknown[]) => create(...a),
     update: (...a: unknown[]) => update(...a),
     delete: (...a: unknown[]) => remove(...a),
+    getCallers: () => Promise.resolve([]),
     overview: () => overview(),
   },
   roleAllows: (role: string | undefined, required: string) => {

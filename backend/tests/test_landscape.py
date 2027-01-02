@@ -365,3 +365,16 @@ async def test_a_viewer_cannot_change_the_order(client, db_session):
     await authenticate(client, db_session, viewer)
 
     assert (await order(client, [b, a])).status_code == 403
+
+
+async def test_a_map_below_outlives_the_process_it_was_below(client):
+    parent = await make_map(client, "Accounts payable")
+    below = (
+        await client.post(f"/api/maps/{parent['id']}/below", json={"name": "Match invoice"})
+    ).json()
+
+    gone = await client.delete(f"/api/maps/{parent['id']}")
+
+    assert gone.status_code == 204, gone.text
+    kept = (await client.get(f"/api/maps/{below['id']}")).json()
+    assert kept["parent_map_id"] is None

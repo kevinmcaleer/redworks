@@ -13,6 +13,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { mapsApi, type MapOverview, type ProcessMap } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
+import DeleteProcess from '../components/blueprint/DeleteProcess';
 
 function statusVariant(status: string): string {
   if (status === 'published') return 'success';
@@ -118,19 +119,6 @@ function Home() {
       setMaps((current) => current.map((m) => (m.id === updated.id ? updated : m)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not rename the process');
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deleting) return;
-
-    const target = deleting;
-    setDeleting(null);
-    try {
-      await mapsApi.delete(target.id);
-      setMaps((current) => current.filter((m) => m.id !== target.id));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the process');
     }
   };
 
@@ -278,23 +266,16 @@ function Home() {
         </Form>
       </Modal>
 
-      <Modal show={deleting !== null} onHide={() => setDeleting(null)}>
-        <Modal.Header closeButton>
-          <Modal.Title>Delete process</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          Delete <strong>{deleting?.name}</strong>? This removes its maps, its pain
-          points and its documentation, and cannot be undone.
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={() => setDeleting(null)}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={() => void handleDelete()}>
-            Delete
-          </Button>
-        </Modal.Footer>
-      </Modal>
+      {deleting && (
+        <DeleteProcess
+          process={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setMaps((current) => current.filter((m) => m.id !== deleting.id));
+            setDeleting(null);
+          }}
+        />
+      )}
     </Container>
   );
 }

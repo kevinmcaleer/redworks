@@ -15,13 +15,14 @@ import Workspace from './Workspace';
 import MapEditor from './MapEditor';
 import DocumentationView from './DocumentationView';
 import DecisionShell from '../components/blueprint/DecisionShell';
+import DeleteProcess from '../components/blueprint/DeleteProcess';
 import DiagramGate from '../components/blueprint/DiagramGate';
 import MermaidSource from '../components/blueprint/MermaidSource';
 import MoreMenu, { type ShellPanel } from '../components/blueprint/MoreMenu';
 import ProcessName from '../components/blueprint/ProcessName';
 import { ProcessCallers, ProcessTrail } from '../components/blueprint/ProcessTrail';
 import { useLandscape } from '../hooks/useLandscape';
-import { pathTo } from '../utils/landscape';
+import { pathTo, placePath } from '../utils/landscape';
 import ShareMenu from '../components/blueprint/ShareMenu';
 import ViewTabs from '../components/blueprint/ViewTabs';
 import PublishedDiagram from '../components/published/PublishedDiagram';
@@ -114,6 +115,7 @@ function Blueprint() {
   const viewing = isViewer || showPublished;
 
   const [panel, setPanel] = useState<ShellPanel | null>(null);
+  const [deleting, setDeleting] = useState(false);
   // Bumped after a restore, so every view refetches what it shows.
   const [reloadKey, setReloadKey] = useState(0);
   const [analyzing, setAnalyzing] = useState(false);
@@ -179,6 +181,12 @@ function Blueprint() {
     active === 'discovery' || active === 'map' || active === 'procedure';
   const show = (next: MapView) => navigate(`/maps/${mapId}/${next}${location.search}`);
   const tabs = <ViewTabs active={active} onChange={show} />;
+  /** One level up: where you land once this process is gone. */
+  const levelAbove = () => {
+    if (map.current_state_id) return `/maps/${map.current_state_id}`;
+    const above = levels.tree && pathTo(levels.tree, mapId).at(-2);
+    return above ? placePath(above) : '/';
+  };
   const nothingPublished = viewing && map.published_snapshot_id === null;
 
   /** Work on the diagram needs there to be one. */
@@ -299,6 +307,7 @@ function Blueprint() {
             }}
             onAnalyze={() => setAnalyzing(!analyzing)}
             onFollow={toggleFollow}
+            onDelete={() => setDeleting(true)}
           />
           <ShareMenu
             mapId={mapId}
@@ -339,6 +348,13 @@ function Blueprint() {
 
       {showLegend && <LegendOverlay key={legendKey} mapId={mapId} />}
 
+      {deleting && (
+        <DeleteProcess
+          process={map}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => navigate(levelAbove(), { replace: true })}
+        />
+      )}
       {panel === 'versions' && (
         <SnapshotsPanel
           mapId={mapId}

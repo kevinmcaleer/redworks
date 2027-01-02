@@ -354,6 +354,14 @@ and as rows in Capture, and open the process they come from. Nothing is stored:
 `utils/stepContext.ts` reads them off the parent's outline each time
 (`hooks/useStepContext.ts`), so they follow the parent as it changes.
 
+**Deleting a process** is in its block's menu on an area map, in "More" inside
+the process, and in the list. All three ask first with the same question
+(`components/blueprint/DeleteProcess.tsx`), which names what is kept: maps below
+its steps and its future state become processes of their own, and a step
+elsewhere that opened it stays, flagged as having lost its map. Its hand-overs
+go with it. Deleted from inside, you land one level up. There is no undo;
+archiving, in the list, is the way to put a process away and keep it.
+
 **Finding the way.** The breadcrumb on a process lists its areas, then either
 the processes it was opened through or, opened directly, the process it is a
 step of. The area maps carry an outline of everything beside them.

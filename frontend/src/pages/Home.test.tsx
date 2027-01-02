@@ -20,6 +20,7 @@ vi.mock('../services/api', () => ({
     create: (...a: unknown[]) => create(...a),
     update: (...a: unknown[]) => update(...a),
     delete: (...a: unknown[]) => remove(...a),
+    getCallers: () => Promise.resolve([]),
     overview: () => overview(),
   },
   // The auth harness imports this from the same module.
@@ -229,7 +230,7 @@ describe('Home', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /^delete$/i }).at(-1)!);
 
     expect(await screen.findByText(/still referenced/i)).toBeTruthy();
-    expect(screen.getByText('Customer Onboarding')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Customer Onboarding', hidden: true })).toBeTruthy();
   });
 
   it('badges a published map differently from a draft', async () => {

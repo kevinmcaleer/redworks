@@ -160,6 +160,18 @@ async def test_delete_map(client, process_map):
     assert (await client.get(f"/api/maps/{process_map.id}")).status_code == 404
 
 
+async def test_delete_map_is_committed_before_it_answers(process_map, db_session):
+    """Or the page's next read could still find the process.
+
+    Called directly: the test client commits for every endpoint.
+    """
+    from app.api.process_maps import delete_map
+
+    await delete_map(process_map, db_session)
+
+    assert not db_session.in_transaction()
+
+
 async def test_delete_map_removes_its_canvas(client, process_map, db_session):
     from sqlalchemy import func, select
 
