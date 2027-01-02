@@ -181,6 +181,7 @@ describe('changing the structure', () => {
       expect(createMap).toHaveBeenCalledWith({
         name: 'Untitled process',
         space_id: 'fin',
+        number_if_taken: true,
       }),
     );
     expect((await screen.findByTestId('where')).textContent).toBe('/maps/new');
@@ -196,6 +197,7 @@ describe('changing the structure', () => {
       expect(createMap).toHaveBeenCalledWith({
         name: 'Untitled process',
         space_id: null,
+        number_if_taken: true,
       }),
     );
     expect(await screen.findByText('Not allowed')).toBeTruthy();

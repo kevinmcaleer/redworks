@@ -147,6 +147,7 @@ function Landscape() {
       const created = await mapsApi.create({
         name: NEW_NAME,
         space_id: areaId || null,
+        number_if_taken: true,
       });
       navigate(`/maps/${created.id}`, { state: { isNew: true } });
     } catch (err) {

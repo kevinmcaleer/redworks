@@ -224,13 +224,14 @@ async def link_of(
     )
 
 
-async def _free_name(db: AsyncSession, organization_id: uuid.UUID, base: str) -> str:
+async def free_name(db: AsyncSession, organization_id: uuid.UUID, base: str) -> str:
     """The name itself if nobody has it, else the first of "X 2", "X 3"… free."""
     taken = set(
         await db.scalars(
             select(ProcessMap.name).where(ProcessMap.organization_id == organization_id)
         )
     )
+    base = base[:240]  # room for a number within the 255 a name may have
     name, attempt = base, 2
     while name in taken:
         name = f"{base} {attempt}"
@@ -246,11 +247,11 @@ async def create_below(
     Named after the step, which two processes may well both have, so the name
     is made free rather than refused.
     """
-    base = name.strip()[:240] or f"Part of {parent.name}"[:240]
+    base = name.strip() or f"Part of {parent.name}"
     child = ProcessMap(
         organization_id=parent.organization_id,
         created_by=created_by,
-        name=await _free_name(db, parent.organization_id, base),
+        name=await free_name(db, parent.organization_id, base),
         parent_map_id=parent.id,
         space_id=parent.space_id,
     )

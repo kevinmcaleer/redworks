@@ -138,7 +138,7 @@ function Home() {
     setCreating(true);
     setError(null);
     try {
-      const created = await mapsApi.create({ name: NEW_NAME });
+      const created = await mapsApi.create({ name: NEW_NAME, number_if_taken: true });
       navigate(`/maps/${created.id}`, { state: { isNew: true } });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the process');

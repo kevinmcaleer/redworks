@@ -329,6 +329,8 @@ export interface CreateMapRequest {
   space_id?: string | null;
   /** process | decision (Roadmap 19). */
   artifact_type?: 'process' | 'decision';
+  /** Number a name that is in use, rather than refuse it. */
+  number_if_taken?: boolean;
 }
 
 export interface UpdateMapRequest {

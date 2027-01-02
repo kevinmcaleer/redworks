@@ -38,6 +38,7 @@ from app.services import canvas as canvas_service
 from app.services import discovery as discovery_service
 from app.services import generation as generation_service
 from app.services import hierarchy as hierarchy_service
+from app.services import landscape as landscape_service
 from app.services import mermaid as mermaid_service
 from app.services import numbering as numbering_service
 from app.services import overview as overview_service
@@ -94,10 +95,13 @@ async def create_map(
             "Creating here needs the Blueprint Processes privilege on this space.",
         )
 
+    fields = payload.model_dump(exclude={"number_if_taken"})
+    if payload.number_if_taken:
+        fields["name"] = await landscape_service.free_name(
+            db, organization_id, payload.name
+        )
     process_map = ProcessMap(
-        organization_id=organization_id,
-        created_by=user.id,
-        **payload.model_dump(),
+        organization_id=organization_id, created_by=user.id, **fields
     )
     db.add(process_map)
     await db.flush()

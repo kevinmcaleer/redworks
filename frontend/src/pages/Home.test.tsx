@@ -132,7 +132,10 @@ describe('Home', () => {
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith('/maps/new-1', { state: { isNew: true } })
     );
-    expect(create).toHaveBeenCalledWith({ name: 'Untitled process' });
+    expect(create).toHaveBeenCalledWith({
+      name: 'Untitled process',
+      number_if_taken: true,
+    });
   });
 
   it('reports a failed creation without navigating', async () => {
