@@ -268,10 +268,50 @@ describe('writing a process down', () => {
   });
 });
 
+describe('the documents of a step', () => {
+  const action = (name: string) =>
+    screen.getByLabelText<HTMLSelectElement>(`What this step does to ${name}`);
+
+  const addDocument = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: '+ Document' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Find or add a document' }), {
+      target: { value: name },
+    });
+    fireEvent.click(screen.getByText(new RegExp(`Add “${name}”`)));
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Find or add a document' }), {
+      key: 'Escape',
+    });
+  };
+
+  it('opens on the step it was asked for, adds, changes and takes away', async () => {
+    await open({ initialStep: 's4' });
+    addDocument('Demand plan');
+    expect(action('Demand plan').value).toBe('create');
+
+    fireEvent.change(action('Demand plan'), { target: { value: 'approve' } });
+    expect(action('Demand plan').value).toBe('approve');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Take Demand plan off this step' })
+    );
+    expect(screen.queryByLabelText('What this step does to Demand plan')).toBeNull();
+  });
+
+  it('only shows them when nothing can be changed', async () => {
+    const outline = demandPlanning();
+    outline.milestones[1].activities[0].documents = [{ name: 'Plan', action: 'approve' }];
+    getDiscovery.mockResolvedValue(discovery(outline as never));
+    await open({ initialStep: 's4', readOnly: true });
+
+    expect(action('Plan').disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '+ Document' })).toBeNull();
+  });
+});
+
 describe('choosing roles and systems', () => {
   it('finds a system by another name for it, from the first letter typed', async () => {
     await open();
-    await waitFor(() => expect(listCatalogue).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(listCatalogue).toHaveBeenCalledTimes(3));
 
     fireEvent.keyDown(systemCell(3), { key: 'a' });
     const box = screen.getByRole('combobox');

@@ -515,6 +515,39 @@ against a step still counts; `aliases` and `lifecycle` were added to the term.
 - **Renaming** changes every process that uses it. Editors only.
 - **Retired** entries are no longer offered; steps that use them keep them.
 
+### Key documents
+
+Documents are a third list beside systems and roles: glossary terms in the
+category `key_documents`, named so that a custom property called "Documents"
+cannot clash. A step says what it does to each one (`node_documents`): create,
+update, review, approve, use, archive or destroy. Everything below is worked out
+from that, in `utils/documents.ts`, and stored nowhere.
+
+- **Matrix.** On an area or a process, documents down the side and whatever is
+  one level down across the top: areas, processes, or a process's phases.
+- **RACI.** Responsible creates or updates, accountable approves (or is named by
+  hand), consulted reviews, informed uses. Archiving and destroying are left
+  out, or whoever files the records would be responsible for everything. Roles
+  with no step can be added by hand as consulted or informed
+  (`document_roles`); one accountable role at most.
+- **Life cycle.** `/documents/{id}` opens with created, reviewed, approved,
+  updated, archived, destroyed, and the steps behind each. A missing stage is
+  marked, and can be given to a step there and then.
+- **What counts as missing.** Nobody creates it; it needs approval and nobody
+  approves it; it is changed after its last approval; nobody is accountable; or
+  the end somebody chose for it has no step. Review is never required, and no
+  archive or destroy step is asked for until an ending is chosen, so a new
+  document does not start out covered in warnings.
+- **Order.** Steps are read in the order of the processes, following hand-overs.
+- **Future states** stand in for their current state when one is being looked
+  at; otherwise only current states count. Viewers see published versions.
+- **Snapshots** carry a step's documents, so publishing and restoring do too.
+- A document still named by a step cannot be deleted (409).
+
+Not here: tracking real documents, such as whether one project's brief has been
+approved. This describes how documents should flow. The free-text inputs and
+outputs on a step stay, because a map below reads them.
+
 ### What an outline save may not do
 
 The discovery map and the diagram are two views of one set of activities, so

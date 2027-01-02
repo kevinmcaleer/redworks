@@ -83,7 +83,7 @@ function Layout() {
                 Processes
               </Nav.Link>
               <Nav.Link as={NavLink} to="/systems">
-                Systems and roles
+                Systems, roles and documents
               </Nav.Link>
             </Nav>
             <Nav>

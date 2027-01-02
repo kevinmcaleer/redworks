@@ -92,6 +92,11 @@ export function placePath(place: Pick<Place, 'id' | 'kind'>): string {
   return place.kind === 'area' ? `/areas/${place.id}` : `/maps/${place.id}`;
 }
 
+/** Where the documents of a place are. */
+export function documentsPath(place: Pick<Place, 'id' | 'kind'>): string {
+  return place.kind === 'top' ? '/documents' : `${placePath(place)}/documents`;
+}
+
 /** Where a place is, in words: "Acme Co / Finance". */
 export function whereIs(tree: Tree, id: string): string {
   return pathTo(tree, id)
@@ -119,6 +124,42 @@ export function outlineOf(
     { place, depth },
     ...place.children.flatMap((child) => outlineOf(tree, child, depth + 1)),
   ];
+}
+
+/**
+ * A place and everything under it, in the order the work happens.
+ *
+ * The order people gave the areas stands, except that whatever picks up a
+ * hand-over comes after whatever hands it over. In a loop, the given order wins.
+ */
+export function inFlowOrder(tree: Tree, landscape: Landscape, id = TOP): string[] {
+  const place = tree.get(id);
+  if (!place) return [];
+  const homeOf = new Map(
+    place.children.flatMap((child) =>
+      within(tree, child).map((inside) => [inside, child] as const),
+    ),
+  );
+  const waitsFor = (child: string, left: string[]) =>
+    landscape.links.some((link) => {
+      const from = homeOf.get(link.from_map_id);
+      return (
+        homeOf.get(link.to_map_id) === child &&
+        from !== undefined &&
+        from !== child &&
+        left.includes(from)
+      );
+    });
+
+  let left = place.children;
+  const ordered: string[] = [];
+  while (left.length > 0) {
+    const waiting = left;
+    const next = waiting.find((child) => !waitsFor(child, waiting)) ?? waiting[0];
+    ordered.push(next);
+    left = waiting.filter((child) => child !== next);
+  }
+  return [id, ...ordered.flatMap((child) => inFlowOrder(tree, landscape, child))];
 }
 
 /** The areas directly inside a place, in order. */

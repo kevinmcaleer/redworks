@@ -203,5 +203,11 @@ Approved from the mockup. Blueworks parity is no longer the goal.
 - [x] Steps that are optional, at the same time, repeated, late or called off
 - [x] Who and what is outside the process; what starts and ends it
 - [x] Symbol key and BPMN check
-- [ ] Documents on the process map and in the BPMN export
 - [ ] The new shapes on the detailed diagram
+
+## Key documents
+- [x] Record what a step does to a document (`node_documents`, migration 023)
+- [x] Document settings and RACI parts added by hand (migration 024)
+- [x] Documents list, matrix by stage, RACI, CSV export
+- [x] Document page with its life cycle and missing steps
+- [x] Document shapes on the process map and in the BPMN export

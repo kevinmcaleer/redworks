@@ -33,6 +33,7 @@ import {
 import { handoversOf, whereIs, type Handover, type Tree } from '../utils/landscape';
 import { compareStates } from '../utils/compareStates';
 import type { NewStep } from '../utils/newStep';
+import { isTouched, toggleDocument } from '../utils/stepDocuments';
 import { savesSettled } from '../utils/pendingSaves';
 import {
   dropActivity,
@@ -108,6 +109,8 @@ interface WorkspaceProps {
   published: boolean;
   readOnly: boolean;
   organizationName: string;
+  /** A step to open on arrival, by its id. */
+  initialStep?: string | null;
   /** A system to pick out on arrival. */
   initialHighlight?: string | null;
   /** The view switcher, drawn above the maps. */
@@ -172,6 +175,7 @@ function Workspace({
   published,
   readOnly,
   organizationName,
+  initialStep = null,
   initialHighlight = null,
   tabs,
   statusSlot,
@@ -208,9 +212,9 @@ function Workspace({
   const canvasRef = useRef<HTMLDivElement>(null);
   const focusOn = useFocusKey(rootRef);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState(initialStep);
   const [panel, setPanel] = useState<PanelKind | null>(
-    initialLink ? 'link' : null,
+    initialLink ? 'link' : initialStep ? 'step' : null,
   );
   const [linkId, setLinkId] = useState(initialLink);
   const [linking, setLinking] = useState<Side | null>(null);
@@ -373,6 +377,10 @@ function Workspace({
     edit((current) =>
       patchActivity(current, picking.stepId, (step) => {
         if (picking.kind === 'roles') return { participant: name };
+        if (picking.kind === 'documents') {
+          const isNew = !isTouched(current, catalogue.documents, name);
+          return { documents: toggleDocument(step, name, isNew) };
+        }
         const has = step.systems ?? [];
         return {
           systems: has.includes(name)
@@ -385,10 +393,11 @@ function Workspace({
   };
 
   const pickedStep = steps.find((entry) => entry.id === picking?.stepId)?.step;
-  const chosen =
-    picking?.kind === 'roles'
-      ? [pickedStep?.participant ?? ''].filter(Boolean)
-      : (pickedStep?.systems ?? []);
+  const chosen = {
+    roles: [pickedStep?.participant ?? ''].filter(Boolean),
+    systems: pickedStep?.systems ?? [],
+    documents: pickedStep?.documents?.map((said) => said.name) ?? [],
+  };
 
   // -------------------------------------------------------- pain and details
 
@@ -976,7 +985,7 @@ function Workspace({
           key={`${picking.kind}-${picking.stepId}`}
           kind={picking.kind}
           entries={catalogue[picking.kind]}
-          chosen={chosen}
+          chosen={chosen[picking.kind]}
           anchor={picking.anchor}
           typed={picking.typed}
           organizationName={organizationName}

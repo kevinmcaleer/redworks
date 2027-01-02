@@ -9,6 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { documentRecord, documentStep, register } from '../test/documents';
 import { acme } from '../test/landscapes';
 
 const getLandscape = vi.fn();
@@ -40,6 +41,9 @@ vi.mock('../services/api', async (importOriginal) => ({
     move: (...a: unknown[]) => moveSpace(...a),
     remove: (...a: unknown[]) => removeSpace(...a),
   },
+  documentsApi: {
+    get: () => Promise.resolve(register([documentRecord()], [documentStep('create', 'PM')])),
+  },
   mapFilingApi: { move: (...a: unknown[]) => moveMap(...a) },
 }));
 
@@ -58,6 +62,10 @@ async function open(path = '/', role = 'editor') {
         <Routes>
           <Route path="/" element={<Landscape />} />
           <Route path="/areas/:areaId" element={<Landscape />} />
+          <Route
+            path="/areas/:areaId/documents"
+            element={<Landscape view="documents" />}
+          />
           <Route path="*" element={<Where />} />
         </Routes>
       </WithAuth>
@@ -378,4 +386,17 @@ describe('putting areas in order', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Finance' }));
     expect(screen.queryByText('Move later')).toBeNull();
   });
+});
+
+it('shows an area as the documents inside it, and stays on documents', async () => {
+  await open('/areas/fin');
+  fireEvent.click(screen.getByRole('link', { name: 'Documents' }));
+
+  expect(await screen.findByRole('link', { name: 'PM creates' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '+ Process' })).toBeNull();
+  const tree = screen.getByRole('navigation', { name: 'All areas and processes' });
+  expect(
+    within(tree).getByRole('link', { name: 'Payment run' }).getAttribute('href'),
+  ).toBe('/maps/pay/documents');
+  expect(screen.getByRole('link', { name: 'Map' }).getAttribute('href')).toBe('/areas/fin');
 });

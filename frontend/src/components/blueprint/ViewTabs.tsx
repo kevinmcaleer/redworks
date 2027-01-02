@@ -5,6 +5,7 @@ const ALWAYS: { key: MapView; label: string }[] = [
   { key: 'discovery', label: 'Discovery map' },
   { key: 'map', label: 'Process map' },
   { key: 'procedure', label: 'Procedure' },
+  { key: 'documents', label: 'Documents' },
 ];
 
 /** The views reached from the More menu, shown as a tab only while open. */

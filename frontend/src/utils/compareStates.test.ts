@@ -45,6 +45,15 @@ describe('steps', () => {
     expect(compare(untouched()).steps).toEqual([]);
   });
 
+  it('says what a step does differently to documents', () => {
+    const outline = untouched();
+    Object.assign(outline.milestones[1].activities[0], {
+      documents: [{ name: 'Demand plan', action: 'approve' }],
+    });
+
+    expect(compare(outline).steps[0].details).toEqual(['Now approves Demand plan']);
+  });
+
   it('says what is different about a step', () => {
     const outline = untouched();
     Object.assign(outline.milestones[1].activities[0], {

@@ -15,6 +15,7 @@ import VerifyEmail from './pages/VerifyEmail';
 import Admin from './pages/Admin';
 import AcceptInvite from './pages/AcceptInvite';
 import Catalogue from './pages/Catalogue';
+import DocumentPage from './pages/DocumentPage';
 import Glossary from './pages/Glossary';
 import Library from './pages/Library';
 import Search from './pages/Search';
@@ -53,6 +54,12 @@ function App() {
                   decided inside the page rather than by the route. */}
               <Route path="glossary" element={<Glossary />} />
               <Route path="systems" element={<Catalogue />} />
+              <Route path="documents" element={<Landscape view="documents" />} />
+              <Route path="documents/:documentId" element={<DocumentPage />} />
+              <Route
+                path="areas/:areaId/documents"
+                element={<Landscape view="documents" />}
+              />
               <Route path="library" element={<Library />} />
               <Route path="search" element={<Search />} />
               <Route path="activity" element={<ActivityStream />} />

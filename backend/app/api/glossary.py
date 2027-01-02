@@ -142,5 +142,8 @@ async def remove_term(
 ) -> Response:
     """Retract a term. Answers that were the term stay; their link goes."""
     term = await _owned_term(db, organization_id, term_id)
-    await glossary_service.remove(db, term)
+    try:
+        await glossary_service.remove(db, term)
+    except glossary_service.TermInUse as used:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(used)) from used
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -41,9 +41,10 @@ function withoutLast(
   step: DiscoveryActivity,
   kind: CatalogueKind
 ): Partial<DiscoveryActivity> {
-  return kind === 'roles'
-    ? { participant: '' }
-    : { systems: (step.systems ?? []).slice(0, -1) };
+  if (kind === 'roles') return { participant: '' };
+  return kind === 'systems'
+    ? { systems: (step.systems ?? []).slice(0, -1) }
+    : { documents: (step.documents ?? []).slice(0, -1) };
 }
 
 /** What the capture table can do to the outline, and where the caret goes next. */

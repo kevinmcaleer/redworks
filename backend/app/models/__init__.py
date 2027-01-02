@@ -13,6 +13,8 @@ from app.models.analysis import ColorLegend, Playback
 from app.models import collaboration
 from app.models.collaboration import Comment, CommentRead, Follow, Notification
 from app.models.decisions import DecisionRule, DecisionTable, TaskDecisionLink
+from app.models import document
+from app.models.document import DocumentRole, DocumentSettings, NodeDocument
 from app.models.edge import Edge
 from app.models.element_property import (
     ElementPropertyValue,
@@ -55,6 +57,9 @@ __all__ = [
     "CommentRead",
     "DecisionRule",
     "DecisionTable",
+    "document",
+    "DocumentRole",
+    "DocumentSettings",
     "Edge",
     "TaskDecisionLink",
     "Follow",
@@ -74,6 +79,7 @@ __all__ = [
     "Milestone",
     "Node",
     "node_kinds",
+    "NodeDocument",
     "properties",
     "PropertyDefinition",
     "OAuthAccount",

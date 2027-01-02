@@ -1,4 +1,4 @@
-"""Systems and roles, over HTTP.
+"""Systems, roles and documents, over HTTP.
 
 Anyone in the organisation may add to a list: the person who knows a system
 exists is the one mapping the step that uses it, and stopping to ask an
@@ -26,7 +26,7 @@ from app.services import spaces as spaces_service
 
 router = APIRouter()
 
-Kind = Literal["systems", "roles"]
+Kind = Literal["systems", "roles", "documents"]
 
 
 def _read_model(entry: catalogue_service.Entry) -> CatalogueEntryRead:
@@ -82,7 +82,7 @@ async def add_entry(
     membership: OrganizationMember = Depends(get_membership),
     _user: User = Depends(get_verified_user),
 ) -> CatalogueEntryRead:
-    """Add a system or a role.
+    """Add a system, a role or a document.
 
     A name already on the list, or an alias of one, answers with that entry:
     two people adding "SAP APO" have agreed, not collided.
@@ -119,4 +119,6 @@ async def update_entry(
         await catalogue_service.update_entry(db, term, changes)
     except catalogue_service.NameTaken as taken:
         raise HTTPException(status.HTTP_409_CONFLICT, str(taken)) from taken
-    return await _read_one(db, membership, kind, term)
+    changed = await _read_one(db, membership, kind, term)
+    await db.commit()  # before the answer, so that reading again finds it
+    return changed

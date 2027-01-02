@@ -8,6 +8,7 @@ import {
   type CaptureStep,
 } from './capture';
 import type { Outline } from './outline';
+import { VERBS } from './stepDocuments';
 import { kindName } from './stepKinds';
 import { rankPains, RESOLVED, type RankedPain } from './painPoints';
 
@@ -62,6 +63,22 @@ function systemChanges(before: DiscoveryActivity, after: DiscoveryActivity): str
   return added ? [`Now uses ${added}`] : [];
 }
 
+/** "creates Project brief", for each thing a step does to a document. */
+function documentWork(step: DiscoveryActivity): string[] {
+  return distinct(
+    (step.documents ?? []).map(({ action, name }) => `${VERBS[action]} ${name}`)
+  );
+}
+
+function documentChanges(before: DiscoveryActivity, after: DiscoveryActivity): string[] {
+  const had = documentWork(before);
+  const has = documentWork(after);
+  return [
+    ...had.filter((work) => !has.includes(work)).map((work) => `No longer ${work}`),
+    ...has.filter((work) => !had.includes(work)).map((work) => `Now ${work}`),
+  ];
+}
+
 function whoChange(before: DiscoveryActivity, after: DiscoveryActivity): string[] {
   const was = before.participant?.trim() || 'nobody named';
   const is = after.participant?.trim() || 'nobody named';
@@ -101,6 +118,7 @@ function detailsOf(
     ...kindChange(before, after),
     ...whoChange(before, after),
     ...systemChanges(before, after),
+    ...documentChanges(before, after),
     ...(source(noRouteOf(after)) === noRouteOf(before)
       ? []
       : ['“No” goes somewhere else']),
