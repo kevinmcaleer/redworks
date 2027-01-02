@@ -15,40 +15,57 @@ function ProcessName({ name, readOnly, isNew, onRename, onDone }: ProcessNamePro
   const inputRef = useRef<HTMLInputElement>(null);
   // What is being typed, until it is saved or thrown away.
   const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isNew) inputRef.current?.select();
   }, [isNew]);
 
+  const change = (next: string | null) => {
+    setDraft(next);
+    setError(null);
+  };
+
   const save = () => {
     const wanted = draft?.trim();
     if (!wanted || wanted === name) {
-      setDraft(null);
+      change(null);
       return;
     }
-    void onRename(wanted)
-      .catch(() => undefined)
+    // A refused name goes back to the saved one, and says why.
+    onRename(wanted)
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : 'Could not rename the process'),
+      )
       .finally(() => setDraft(null));
   };
 
   if (readOnly) return <h1 className="process-name">{name}</h1>;
 
   return (
-    <input
-      ref={inputRef}
-      className="process-name"
-      aria-label="Process name"
-      maxLength={255}
-      // As wide as the name, with somewhere to click when it is short.
-      size={Math.max(24, (draft ?? name).length)}
-      value={draft ?? name}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={save}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') onDone();
-        if (event.key === 'Escape') setDraft(null);
-      }}
-    />
+    <>
+      <input
+        ref={inputRef}
+        className="process-name"
+        aria-label="Process name"
+        aria-invalid={error !== null}
+        maxLength={255}
+        // As wide as the name, with somewhere to click when it is short.
+        size={Math.max(24, (draft ?? name).length)}
+        value={draft ?? name}
+        onChange={(event) => change(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') onDone();
+          if (event.key === 'Escape') change(null);
+        }}
+      />
+      {error && (
+        <span role="alert" className="small text-danger">
+          {error}
+        </span>
+      )}
+    </>
   );
 }
 

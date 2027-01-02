@@ -18,6 +18,9 @@ class ProcessMapCreate(BaseModel):
     space_id: uuid.UUID | None = None
     #: process | decision (Roadmap 19).
     artifact_type: Literal["process", "decision"] = "process"
+    #: Number the name ("Untitled process 2") rather than refuse one in use.
+    #: For a name nobody chose; a typed one is theirs to change.
+    number_if_taken: bool = False
 
 
 class ProcessMapUpdate(BaseModel):

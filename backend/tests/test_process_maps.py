@@ -29,6 +29,48 @@ async def test_create_map_rejects_empty_name(client):
     assert response.status_code == 422
 
 
+async def test_a_placeholder_name_in_use_is_numbered(client):
+    """What "+ Process" sends: starting a second one must not fail."""
+    names = []
+    for _ in range(3):
+        response = await client.post(
+            "/api/maps", json={"name": "Untitled process", "number_if_taken": True}
+        )
+        assert response.status_code == 201, response.text
+        names.append(response.json()["name"])
+
+    assert names == ["Untitled process", "Untitled process 2", "Untitled process 3"]
+
+
+async def test_a_long_placeholder_name_leaves_room_for_its_number(client):
+    body = {"name": "x" * 255, "number_if_taken": True}
+    await client.post("/api/maps", json=body)
+
+    assert (await client.post("/api/maps", json=body)).status_code == 201
+
+
+async def test_creating_with_a_name_in_use_is_refused_with_the_reason(
+    client, process_map
+):
+    response = await client.post("/api/maps", json={"name": process_map.name})
+
+    assert response.status_code == 409
+    assert "already has that name" in response.json()["detail"]
+
+
+async def test_renaming_to_a_name_in_use_is_refused_with_the_reason(
+    client, process_map
+):
+    other = (await client.post("/api/maps", json={"name": "Invoicing"})).json()
+
+    response = await client.put(
+        f"/api/maps/{other['id']}", json={"name": "Test Map"}
+    )
+
+    assert response.status_code == 409
+    assert "already has that name" in response.json()["detail"]
+
+
 async def test_list_maps_returns_own_org_only(client, db_session, process_map):
     other_org = Organization(id=uuid.uuid4(), name="Other", slug="other")
     db_session.add(other_org)

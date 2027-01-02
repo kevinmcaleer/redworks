@@ -325,6 +325,10 @@ each other run in that sequence, so only blocks with no arrows can be dragged,
 and the order shows for the others in the outline. Processes keep the order
 they were made in, after the areas.
 
+**Process names are unique in an organisation**, archived ones included.
+"+ Process" asks for its placeholder with `number_if_taken`, so a second one is
+"Untitled process 2". A name somebody typed is refused with a 409 that says why.
+
 **A hand-over is entered once** (`process_links`, migration 020). In a process,
 "+ Link to another process" says it hands over to, or picks up from, another,
 and optionally what is handed over. Either end can add it, change what is

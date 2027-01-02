@@ -1,7 +1,9 @@
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import get_settings
@@ -97,6 +99,25 @@ app.include_router(catalogue.router, prefix="/api/catalogue", tags=["catalogue"]
 app.include_router(landscape.router, prefix="/api/landscape", tags=["landscape"])
 app.include_router(landscape.links_router, prefix="/api/maps", tags=["landscape"])
 app.include_router(glossary.router, prefix="/api/glossary", tags=["glossary"])
+
+
+@app.exception_handler(IntegrityError)
+async def name_in_use(_request: Request, error: IntegrityError) -> JSONResponse:
+    """Say so when a process name is taken, from whichever route it was given.
+
+    Caught here rather than checked in each route, so that two people choosing
+    the same name at once get the same answer. Anything else the database
+    refuses is a fault of ours and stays a 500.
+    """
+    if "uq_map_org_name" not in str(error.orig):
+        raise error
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={
+            "detail": "Another process already has that name, here or in the "
+            "archive. Choose a different one."
+        },
+    )
 
 
 @app.get("/health")
